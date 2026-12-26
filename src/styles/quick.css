@@ -1,0 +1,42 @@
+/* The quick bar: one line to search, ask or add. */
+html.capture-mode,body.capture-mode,body.capture-mode #root{background:transparent!important;overflow:hidden;height:100%;margin:0}
+.app.capture-app{display:block;min-height:0;height:100%;background:none!important}
+.app .quick-scrim{position:fixed;inset:0;z-index:900;display:flex;justify-content:center;align-items:flex-start;padding:13vh 18px 18px;background:rgb(4 8 16/.5)}
+.app .quick-scrim.is-popup{padding:10px 24px 34px;background:none}
+.app .quick-bar{width:min(660px,100%);max-height:min(520px,100%);display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:var(--bg-elev);border:1px solid var(--border-strong);box-shadow:0 18px 50px rgb(0 0 0/.38)}
+.app .is-popup .quick-bar{box-shadow:0 8px 24px rgb(0 0 0/.34)}
+.app .quick-line{display:flex;align-items:center;gap:13px;flex:none;padding:0 18px;min-height:62px}
+.app .quick-line>svg{flex:none;color:var(--text-dim)}
+.app .quick-line input,.app .quick-line input:is(:hover,:focus,:focus-visible){flex:1;min-width:0;height:62px;padding:0!important;border:0!important;outline:0!important;background:none!important;box-shadow:none!important;color:var(--text);font:450 18px/1.3 var(--font-ui)!important}
+.app .quick-line input::placeholder{color:var(--text-dim);opacity:1}
+.app .quick-bar ul{list-style:none;margin:0;padding:7px;overflow-y:auto;border-top:1px solid var(--border);scroll-padding:7px}
+.app .quick-bar ul:empty{display:none}
+.app .quick-bar li{display:flex;align-items:center;gap:13px;min-height:50px;padding:7px 11px;box-sizing:border-box;border-radius:11px;cursor:pointer;margin:0}
+.app .quick-bar li[aria-selected=true]{background:var(--accent-soft)}
+.app .quick-bar li>span:not(.tile):not(.face){flex:1;min-width:0;display:grid;gap:1px}
+.app .quick-bar li :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .quick-bar li strong{font-size:14.5px;font-weight:500;line-height:1.4}
+.app .quick-bar li small{font-size:12.5px;line-height:1.4;color:var(--text-dim)}
+.app .quick-bar li em{flex:none;font-style:normal;font-size:12.5px;color:var(--text-dim)}
+.app .quick-bar li[data-done] strong{color:var(--text-dim);text-decoration:line-through}
+.app .quick-note{display:flex;align-items:center;gap:10px;margin:0;padding:14px 19px;border-top:1px solid var(--border);font-size:14px}
+.app .quick-note[role=alert]{color:var(--bad)}
+.app .quick-note svg{color:hsl(155 55% 50%)}
+.app .quick-answer{padding:17px 20px 18px;overflow-y:auto;border-top:1px solid var(--border);font-size:14.5px;line-height:1.6;user-select:text}
+.app .quick-answer h2{margin:0 0 11px;font:600 15px/1.4 var(--font-ui);color:var(--text)}
+.app .quick-answer :is(p,ul,ol){margin:0 0 11px}
+.app .quick-answer ul{padding:0 0 0 20px;border:0;overflow:visible;list-style:disc}.app .quick-answer ol{padding-left:22px}
+.app .quick-answer li{display:list-item;min-height:0;padding:2px 0;cursor:auto}
+.app .quick-after{display:flex;gap:8px;padding-top:5px}
+@media(prefers-reduced-motion:no-preference){@keyframes quick-in{from{opacity:0;transform:translateY(-8px) scale(.985)}}.app .quick-bar{animation:quick-in .16s ease-out}}
+
+/* Its button at the foot of the sidebar, in the same place open or collapsed. */
+.app .sidebar .nav-search{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;margin:0;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev-2);box-shadow:none;color:var(--text-dim);font-size:13.5px;font-weight:450;text-align:left}
+.app .sidebar .nav-search:hover{border-color:var(--border-strong);color:var(--text)}
+.app .sidebar .nav-search svg{flex:none;width:19px;height:19px}
+.app .sidebar-quick-wrap{display:grid;gap:4px;padding-top:12px}
+.app .sidebar .nav-search span{flex:1}
+.app .sidebar .nav-search kbd{padding:0;border:0;background:none;box-shadow:none;font:450 12px var(--font-ui);color:var(--text-faint)}
+.app .sidebar.collapsed .nav-search{justify-content:center;padding:0}
+.app .sidebar-version{font:450 12px var(--font-ui)}
+@media(max-width:760px){.app .sidebar .nav-search{display:none}}

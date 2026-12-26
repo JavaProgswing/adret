@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import api from "../lib/api.js";
+import { Options } from "./ui/Options.jsx";
 
 const days=['','Order 1','Order 2','Order 3','Order 4','Order 5','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const orders=days.map((_,i)=>i).slice(1);
@@ -36,34 +37,27 @@ export default function ScheduleEditor() {
       <div className="row between">
         <div className="card-title">Class schedule</div>
         <div className="row" style={{ gap: 6 }}>
-          <button onClick={() => setShowImageImport(true)}>Import from image</button>
-          <button className="primary" onClick={() => setDraft(EMPTY)}>+ Add class</button>
+          <button className="ghost small" onClick={() => setShowImageImport(true)}>Import from image</button>
+          <button className="primary small" onClick={() => setDraft(EMPTY)}>+ Add class</button>
         </div>
       </div>
       {message&&<p role="status">{message}</p>}
       {!rows.length&&<p>No classes yet.</p>}
 
       {orders.filter(d=>byDay.get(d)?.length).map((d) => (
-        <div key={d} style={{ marginTop: 14 }}>
-          <strong>{days[d]}</strong>
-          <div>
-            {(byDay.get(d) || []).length === 0 && <div className="muted sub" style={{ marginTop: 6 }}>Nothing yet.</div>}
-            {(byDay.get(d) || []).map((r) => (
-              <div key={r.id} className="row" style={{ alignItems: "center", margin: "6px 0", gap: 8 }}>
-                <span className="pill mono">{r.start_time}–{r.end_time}</span>
-                <div style={{ flex: 1 }}>
-                  <div className="title">{r.subject}</div>
-                  <div className="sub muted">
-                    {r.code || "-"}{r.slot ? ` · slot ${r.slot}` : ""}{r.room ? ` · ${r.room}` : ""}{r.faculty ? ` · ${r.faculty}` : ""}
-                  </div>
-                </div>
-                <span className="pill">{r.kind}</span>
-                <button className="ghost" onClick={() => setDraft(r)}>Edit</button>
-                <button className="ghost" onClick={() => del(r.id)} title="Delete">✕</button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <section key={d} className="class-day">
+          <h4>{days[d]}</h4>
+          {byDay.get(d).map((r) => (
+            <div key={r.id} className="class-line">
+              <time>{r.start_time} to {r.end_time}</time>
+              <span className="set-text"><span className="set-name">{r.subject}</span>
+                <small>{[r.code, r.slot && "slot " + r.slot, r.room, r.faculty, r.kind !== "lecture" && r.kind].filter(Boolean).join(" · ")}</small></span>
+              <Options dots label={"Options for " + r.subject} width={150}>{(close) => <div className="menu-list">
+                <button type="button" onClick={() => { close(); setDraft(r); }}>Edit</button>
+                <button type="button" className="danger" onClick={() => { close(); del(r.id); }}>Delete</button></div>}</Options>
+            </div>
+          ))}
+        </section>
       ))}
 
       {draft && <ClassModal initial={draft} onClose={() => setDraft(null)} onSave={saveRow} />}

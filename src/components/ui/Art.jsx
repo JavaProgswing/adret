@@ -77,7 +77,10 @@ const SKIES={night:['#0b1230','#1d2f63','#37508f'],dawn:['#23356f','#c76f7f','#f
 const LAND={night:['#22346b','#16244f','#0c1638'],dawn:['#7d5c8c','#4b4275','#2b2b57'],day:['#7ba6dc','#3f73b5','#234f88'],dusk:['#7b4c80','#4a3568','#292250']};
 const STARS=[[60,22],[150,48],[250,16],[338,40],[430,20],[520,54],[610,18],[700,38],[792,14],[905,30],[985,56],[1070,20],[1120,48],[205,66],[560,30]];
 /** Today's landscape. The sky follows the clock; the climber follows today's points. */
-export function DayScene({now,points,goal,view='0 0 1140 150'}){
+// Shapes: the wide banner, a short card with text on its left, and a tall card with text above the peak.
+const FRAMES={wide:{view:'0 0 1140 150',top:0,sun:[470,560,86,58]},side:{view:'470 0 520 150',top:0,sun:[905,55,44,26]},tall:{view:'600 -170 520 320',top:-170,sun:[900,150,-30,70]}};
+export function DayScene({now,points,goal,shape='wide'}){
+  const {view,top,sun}=FRAMES[shape];
   const {phase,way}=skyAt(now),sky=SKIES[phase],land=LAND[phase];
   const share=goal?Math.min(1,(points||0)/goal):0;
   // The path up the left side of the peak, from its foot to the summit.
@@ -85,15 +88,15 @@ export function DayScene({now,points,goal,view='0 0 1140 150'}){
   return <svg className="day-scene" data-phase={phase} viewBox={view} preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
     <defs><linearGradient id="day-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={sky[0]}/><stop offset=".62" stopColor={sky[1]}/><stop offset="1" stopColor={sky[2]}/></linearGradient>
       <linearGradient id="day-shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#0a1230" stopOpacity=".55"/><stop offset=".6" stopColor="#0a1230" stopOpacity="0"/></linearGradient></defs>
-    <rect width="1140" height="150" fill="url(#day-sky)"/>
+    <rect y={top} width="1140" height={150-top} fill="url(#day-sky)"/>
     {phase==='night'&&STARS.map(([a,b],i)=><circle key={a} className="scene-star" cx={a} cy={b} r={i%3?1:1.500} fill="#fff" style={{animationDelay:(i%5)*.7+'s'}}/>)}
-    <circle cx={470+way*560} cy={86-Math.sin(way*Math.PI)*58} r={phase==='night'?13:17} fill={phase==='night'?'#e8edff':'#ffd27a'}/>
-    {phase!=='night'&&<g fill="#fff" className="scene-clouds"><path opacity=".5" d="M560 48q4-13 18-11 8-14 23-7 16-2 17 12 12 1 11 11h-66q-8-1-3-5z"/><path opacity=".34" d="M960 30q3-9 13-8 6-10 17-5 12-1 12 9 9 1 8 8h-48q-6-1-2-4z"/></g>}
+    <circle cx={sun[0]+way*sun[1]} cy={sun[2]-Math.sin(way*Math.PI)*sun[3]} r={phase==='night'?13:17} fill={phase==='night'?'#e8edff':'#ffd27a'}/>
+    {phase!=='night'&&<g fill="#fff" className="scene-clouds">{shape!=='side'&&<path opacity=".5" transform={shape==='tall'?'translate(380 -10)':undefined} d="M560 48q4-13 18-11 8-14 23-7 16-2 17 12 12 1 11 11h-66q-8-1-3-5z"/>}<path opacity=".34" transform={shape==='side'?'translate(-52)':undefined} d="M960 30q3-9 13-8 6-10 17-5 12-1 12 9 9 1 8 8h-48q-6-1-2-4z"/></g>}
     <path fill={land[0]} d="M0 128 120 92l90 26 130-48 120 50 110-32 130 40 150-22 140 20 150-46v70H0z"/>
     <path fill="#f4f8ff" d="M840 34q8-9 16 0l118 116H712z"/><path fill="#9db9ea" d="M848 30q5 0 8 4l118 116H872l-34-46 18-26z"/>
     <path fill={land[1]} d="M0 142q150-34 330-14t330 8 250 2 230-20v32H0z"/><path fill={land[2]} d="M0 150v-6q260-16 520-4t620-8v18z"/>
     {goal>0&&<g className="scene-climber" transform={`translate(${x} ${y})`}><path d="M0 2v-23" stroke="#fff" strokeWidth="2.200" strokeLinecap="round"/><path d="M1-21 17-15.500 1-10z" fill="#ff7a2f"/></g>}
-    <rect width="1140" height="150" fill="url(#day-shade)"/>
+    <rect y={top} width="1140" height={150-top} fill="url(#day-shade)"/>
   </svg>;
 }
 

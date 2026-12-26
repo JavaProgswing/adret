@@ -228,9 +228,14 @@ contextBridge.exposeInMainWorld("apex", {
     enabled: () => invoke("overlay:enabled"),
     toggle: (on) => invoke("overlay:toggle", on),
     setPosition: (pos) => invoke("overlay:setPosition", pos),
-    setIgnore: (ignore) => invoke("overlay:setIgnore", ignore), // hover ⇄ click-through
+    setIgnore: (ignore, follow) => invoke("overlay:setIgnore", ignore, follow), // hover ⇄ click-through
+    setWanted: (on) => invoke("overlay:wanted", on),
     taskTimes: (date) => invoke("overlay:taskTimes", date),
+    setShape: (rect) => invoke("overlay:shape", rect),
+    onOver: (h) => on("overlay:over", h),
     onPosition: (h) => on("overlay:position", h),
+    screens: () => invoke("overlay:screens"),
+    onChanged: (h) => on("overlay:changed", h),
   },
   // Obsidian daily notes + weekly reviews (electron/services/obsidian-daily.cjs).
   obsidian: {
@@ -322,7 +327,15 @@ contextBridge.exposeInMainWorld("apex", {
   ui: {
     onThemeChanged: (h) => on("ui:themeChanged", h),
   },
-  // Quick-capture popup window (main.cjs showCaptureWindow).
+  // Search, ask and add (electron/services/quick-search.cjs).
+  quick: {
+    find: (text) => invoke("quick:find", text),
+    apply: (input) => invoke("quick:apply", input),
+    changed: () => invoke("quick:changed"),
+    open: (target) => invoke("quick:open", target),
+    onChanged: (h) => on("quick:changed", h),
+  },
+  // Quick bar popup window (main.cjs showCaptureWindow).
   capture: {
     show: () => invoke("capture:show"),
     hide: () => invoke("capture:hide"),

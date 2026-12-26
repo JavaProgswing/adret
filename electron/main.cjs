@@ -439,6 +439,7 @@ app.whenReady().then(async () => {
   // adds its own records once, without replacing those existing collections.
   try { workspace.initializePlan({ budget: "normal" }); }
   catch (e) { console.warn("[workspace] starter plan could not be initialized:", e.message); }
+  try { db.prepareSetup(); } catch (e) { console.warn('[setup]', e.message); }
   if(!isolatedPreview) logAppOpen();
   createWindow();
   try { recall.init(emit); recall.setHooks({ escalate: flashFocusWindow }); } catch (e) { console.error("[recall] init failed:", e); }
@@ -717,11 +718,14 @@ function emitTrackerEvent(channel, payload) {
 // current task timer (and today's per-task time on hover). Renders the React
 // app's <Overlay> route (index.html#overlay). Off by default; toggled in
 // Settings. Position is corner-anchored and remembered.
-const OVERLAY_W = 300;
+// Room for the largest size, opened. The unused part is transparent and lets clicks through.
+const OVERLAY_W = 310;
 const OVERLAY_H = 260;
 function overlayPosition() {
   const { screen } = require("electron");
-  const wa = screen.getPrimaryDisplay().workArea;
+  // A screen that has been unplugged falls back to the main one.
+  const chosen = db.getSetting("overlay.display");
+  const wa = (screen.getAllDisplays().find((s) => String(s.id) === chosen) || screen.getPrimaryDisplay()).workArea;
   const m = 14;
   // Top positions sit below the caption-button strip (~40px) so the pill never
   // covers maximised windows' minimise/close buttons.
@@ -741,8 +745,22 @@ function overlayPosition() {
     default: return { x: right, y: top }; // top-right
   }
 }
+function placeOverlay() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  const { x, y } = overlayPosition();
+  // Set the size too: Windows rescales it when the screens use different zoom levels.
+  overlayWindow.setBounds({ x, y, width: OVERLAY_W, height: OVERLAY_H });
+}
+let watchingScreens = false;
+let overlayHover = null;
+let overlayShown = null;
 function createOverlayWindow() {
   if (overlayWindow && !overlayWindow.isDestroyed()) return overlayWindow;
+  if (!watchingScreens) {
+    watchingScreens = true;
+    const { screen } = require("electron");
+    for (const change of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(change, placeOverlay);
+  }
   const { x, y } = overlayPosition();
   overlayWindow = new BrowserWindow({
     width: OVERLAY_W, height: OVERLAY_H, x, y, show: false,
@@ -759,18 +777,20 @@ function createOverlayWindow() {
   overlayWindow.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
   // Click-through: pointer events pass to apps behind. The renderer flips this
   // off while the cursor is over the HUD (so hover/clicks work), back on after.
-  overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+  // No `forward` here: it watches every mouse move in Windows, which slows games.
+  overlayWindow.setIgnoreMouseEvents(true);
   if (isDev) overlayWindow.loadURL("http://localhost:5173#overlay");
   else overlayWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "overlay" });
-  require('./services/overlay-visibility.cjs').watchOverlay(overlayWindow,{app,BrowserWindow,foregroundProbe,db});
-  overlayWindow.once('closed',()=>{overlayWindow=null;});
+  overlayShown=require('./services/overlay-visibility.cjs').watchOverlay(overlayWindow,{app,BrowserWindow,foregroundProbe,db});
+  overlayHover=require('./services/overlay-hover.cjs').watchHover(overlayWindow,{screen:require('electron').screen});
+  overlayWindow.once('closed',()=>{overlayWindow=null;overlayHover=null;overlayShown=null;});
   return overlayWindow;
 }
-// ── Quick-capture popup ─────────────────────────────────────────────────────
-// Spotlight-style: top-centre of the display under the mouse, hides on Esc,
+// ── Quick bar popup ─────────────────────────────────────────────────────────
+// Search, ask and add from anywhere. Spotlight-style: top-centre of the display under the mouse, hides on Esc,
 // on save or when it loses focus. Renders index.html#capture.
-const CAPTURE_W = 660;
-const CAPTURE_H = 440; // room for a `?` answer; the transparent rest closes the popup when clicked
+const CAPTURE_W = 720;
+const CAPTURE_H = 560; // room for results and answers; the transparent rest closes the popup when clicked
 function createCaptureWindow() {
   if (captureWindow && !captureWindow.isDestroyed()) return captureWindow;
   captureWindow = new BrowserWindow({
@@ -817,6 +837,34 @@ ipcMain.handle("capture:hide", () => {
 });
 ipcMain.handle("capture:show", () => ({ ok: showCaptureWindow() }));
 
+// The quick bar works the same in the popup and inside Apex.
+ipcMain.handle("quick:find", (_e, text) => require("./services/quick-search.cjs").find(text));
+// The text is read again here, so a window can only ask for what the user typed.
+ipcMain.handle("quick:apply", async (e, input) => {
+  const actions = require("./services/assistant-actions.cjs");
+  const draft = actions.propose(String(input?.text || ""));
+  if (!draft) return { ok: false, error: "Write what to add." };
+  try {
+    const receipt = await actions.apply(draft, { ...draft, checkin: input?.checkin }, (p) => startTimerFromUI(e, p));
+    emit("focus:changed");
+    emit("quick:changed");
+    return { ok: true, ...receipt };
+  } catch (err) {
+    return { ok: false, error: draft.kind === "reminder" && !draft.starts ? "Add a time, for example at 6pm." : err.message };
+  }
+});
+ipcMain.handle("quick:changed", () => { emit("focus:changed"); emit("quick:changed"); return { ok: true }; });
+// Bring Apex forward on one item: { route } or { open: { kind, id, title } }.
+ipcMain.handle("quick:open", (_e, target) => {
+  try { if (captureWindow && !captureWindow.isDestroyed()) captureWindow.hide(); } catch {}
+  focusMainWindow();
+  const page = mainWindow?.webContents;
+  if (!page) return { ok: false };
+  if (page.isLoading()) page.once("did-finish-load", () => setTimeout(() => emit("nav:goto", target), 600));
+  else emit("nav:goto", target);
+  return { ok: true };
+});
+
 function destroyOverlayWindow() {
   if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.close();
   overlayWindow = null;
@@ -829,17 +877,26 @@ ipcMain.handle("overlay:toggle", (_e, on) => {
 });
 ipcMain.handle("overlay:setPosition", (_e, pos) => {
   db.setSetting("overlay.position", pos || "top-right");
-  if (overlayWindow && !overlayWindow.isDestroyed()) {
-    const { x, y } = overlayPosition();
-    overlayWindow.setPosition(x, y);
-    overlayWindow.webContents.send("overlay:position", pos || "top-right");
-  }
+  placeOverlay();
+  if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send("overlay:position", pos || "top-right");
   return { ok: true, position: pos };
 });
+ipcMain.handle("overlay:screens", () => {
+  const { screen } = require("electron");
+  const main = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((s, i) => ({
+    id: String(s.id), main: s.id === main,
+    name: (s.label || `Screen ${i + 1}`) + (s.id === main ? " (main)" : ""),
+  }));
+});
+// Where the pill sits inside its window, so the main process can tell when the mouse is on it.
+ipcMain.handle("overlay:wanted", (_e, on) => { overlayShown?.want(on); return { ok: true }; });
+ipcMain.handle("overlay:shape", (_e, rect) => { overlayHover?.setShape(rect); return { ok: true }; });
 // Renderer hover → make the HUD solid/interactive (false) or click-through (true).
-ipcMain.handle("overlay:setIgnore", (_e, ignore) => {
+// `follow` reports mouse moves while clicks pass through; only wanted while the mouse is on the pill.
+ipcMain.handle("overlay:setIgnore", (_e, ignore, follow) => {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.setIgnoreMouseEvents(!!ignore, { forward: true });
+    overlayWindow.setIgnoreMouseEvents(!!ignore, { forward: !!ignore && !!follow });
   }
   return { ok: true };
 });
@@ -1350,13 +1407,17 @@ function listOpenApps() {
 
 // --- settings ---
 ipcMain.handle("settings:get", (_e, key) => db.getSetting(key));
-ipcMain.handle("settings:set", (_e, key, value) => {
+ipcMain.handle("settings:set", (e, key, value) => {
   const out = db.setSetting(key, value);
-  // Appearance changes: tell the capture popup + overlay windows to re-theme.
+  // Appearance changes: tell the other windows to re-theme.
   if (String(key).startsWith("ui.")) {
-    for (const w of [captureWindow, overlayWindow]) {
-      try { if (w && !w.isDestroyed()) w.webContents.send("ui:themeChanged", { key }); } catch { /* ignore */ }
+    for (const w of [mainWindow, captureWindow, overlayWindow]) {
+      try { if (w && !w.isDestroyed() && w.webContents !== e.sender) w.webContents.send("ui:themeChanged", { key }); } catch { /* ignore */ }
     }
+  }
+  if (String(key).startsWith("overlay.")) {
+    if (key === "overlay.display") placeOverlay();
+    try { if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send("overlay:changed", { key }); } catch { /* ignore */ }
   }
   return out;
 });

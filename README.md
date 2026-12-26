@@ -22,8 +22,9 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 ## What it does
 
 - **Today**: one list with your tasks, the next step of each project and today's learning. A timer sits beside it.
+- **Search or add**: one box finds anything in Apex, answers a question or adds a task, note or reminder. **Ctrl+Shift+N** opens it from any app.
 - **Planner**: tasks, habits and a schedule that fits work around classes, events and coding contests.
-- **Time & focus**: focus timer, app activity by hour, daily limits, and a shield that brings you back when you drift.
+- **Time & focus**: focus timer with a floating pill, app activity by hour, daily limits, and a shield that brings you back when you drift.
 - **Notes and Journal**: works with an Obsidian vault or on its own. The journal can be locked with a passcode.
 - **Assistant**: plans your day, answers from your notes and writes recaps. It runs on your PC through [Ollama](https://ollama.com).
 - **Practice and Progress**: LeetCode and Codeforces practice with spaced reviews, weekly numbers, points and streaks.
@@ -31,6 +32,7 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 
 | | |
 |---|---|
+| ![Search, ask or add from one box](docs/screenshots/search.webp) | ![Floating timer settings](docs/screenshots/overlay.webp) |
 | ![App activity](docs/screenshots/activity.webp) | ![Schedule](docs/screenshots/schedule.webp) |
 | ![Assistant](docs/screenshots/assistant.webp) | ![Notes](docs/screenshots/notes.webp) |
 | ![Weekly summary](docs/screenshots/wrapped.webp) | ![Light theme](docs/screenshots/today-light.webp) |
@@ -64,6 +66,8 @@ npm run dist
 ```
 
 ### Set it up
+
+**Today** walks you through this the first time you open Apex. You can also do it in any order:
 
 1. **Planner > Schedule > Add** puts in your classes and events. The menu beside it can read a picture of your timetable.
 2. App tracking is on from the first start and stays on this PC. **Settings > Activity** turns it off. Daily limits for games, feeds and video are on too: change them in **Time & focus > Protection**.

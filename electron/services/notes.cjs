@@ -62,7 +62,7 @@ async function search(query, opts = {}) {
   const limit = opts.limit || 50;
   if (vault.enabled()) return vault.search(query, { limit });
   const ftsHits = db.searchNotes(query, { limit });
-  if (!embedEnabled() || !String(query || "").trim()) return ftsHits;
+  if (opts.quick || !embedEnabled() || !String(query || "").trim()) return ftsHits;
 
   // Semantic pass: embed the query, cosine-rank stored vectors, union with FTS.
   let qr;

@@ -5,6 +5,7 @@ import {prettyAppName} from '../../lib/appName.js';
 import {groupHue} from '../../lib/kinds.mjs';
 import api from '../../lib/api.js';
 import {Chevron,usePage} from '../ui/Options.jsx';
+import {ToggleRow} from '../ui/Rows.jsx';
 import {duration} from '../../hooks/useSessionLog.js';
 
 const time=ms=>duration(Math.round(ms/1000));
@@ -18,10 +19,10 @@ const mainHue=topics=>{
   return groupHue(Object.entries(sums).sort((a,b)=>b[1]-a[1])[0]?.[0]);
 };
 const controls=[
-  ['auto','Mark verified goals','Complete timed plan areas at their logged target and linked LeetCode tasks when you log Solved.'],
-  ['rest','Suggest breaks','Count active minutes across apps. A break or idle period resets the count.'],
-  ['drift','Flag possible distractions','Only during focus. Breaks, leisure and active exceptions stay quiet.'],
-  ['share','Share activity with local Assistant','Include app names, topics and active or idle minutes in work chats with workspace context.']
+  ['auto','Tick off finished goals','When you reach the logged time, or log a LeetCode problem as solved.'],
+  ['rest','Suggest breaks','Counts active minutes across apps.'],
+  ['drift','Point out distractions','Only during focus.'],
+  ['share','Share activity with the assistant','App names, topics and minutes. Stays on this PC.']
 ];
 
 export function ReviewControls(){
@@ -42,21 +43,20 @@ export function ReviewControls(){
     try{set(await api.tracker.options(patch));}catch(e){setError(e.message);}finally{setBusy(false);}
   }
   function toggle(key,title,help,disabled=false){
-    return <label key={key} className="preference-row"><span><strong>{title}</strong><small>{help}</small></span>
-      <input type="checkbox" role="switch" checked={!!prefs?.[key]} disabled={busy||!prefs||disabled} onChange={e=>change({[key]:e.target.checked})}/></label>;
+    return <ToggleRow key={key} label={title} sub={help} checked={!!prefs?.[key]} disabled={busy||!prefs||disabled} onChange={on=>change({[key]:on})}/>;
   }
   const choices=[...new Set([...(prefs?.apps||[]),...apps,'brave','chrome','msedge','firefox','code','idea64'])].filter(s=>!/^apex$/i.test(s));
-  return <section className="settings-panel auto-reviews"><h3>Automatic reviews</h3>
+  return <section className="settings-panel set-group auto-reviews"><h3>Automatic reviews</h3>
     {controls.map(c=>toggle(...c))}
-    <details><summary>Local screen checks · {prefs?.screen?'On':'Off'}</summary>
-      <p>During focus, Apex can send a preview of a selected foreground window and the focus goal to local Ollama every five minutes. Visible text may be sensitive. Apex keeps only the assessment.</p>
-      <div className="desk-row">{choices.slice(0,15).map(app=><button className="ghost small" type="button" key={app} disabled={!prefs||busy} aria-pressed={!!prefs?.apps.includes(app)}
-        onClick={()=>change({apps:prefs.apps.includes(app)?prefs.apps.filter(a=>a!==app):[...prefs.apps,app]})}>{pretty(app)}</button>)}</div>
-      <form className="desk-row" onSubmit={e=>{e.preventDefault();if(custom.trim()){change({apps:[...prefs.apps,custom.trim()]});setCustom('');}}}>
+    <details className="set-fold"><summary><span className="set-name">Screen checks</span><small>{prefs?.screen?'On':'Off'}</small></summary>
+      <p className="set-note">During focus, local AI looks at the apps you pick every five minutes and says if they fit your goal. Pictures are not kept.</p>
+      <div className="pick-chips">{choices.slice(0,15).map(app=><button type="button" key={app} disabled={!prefs||busy} aria-pressed={!!prefs?.apps.includes(app)}
+        onClick={()=>change({apps:prefs.apps.includes(app)?prefs.apps.filter(a=>a!==app):[...prefs.apps,app]})}>{appTitle(app)}</button>)}</div>
+      <form className="set-confirm" onSubmit={e=>{e.preventDefault();if(custom.trim()){change({apps:[...prefs.apps,custom.trim()]});setCustom('');}}}>
         <input className="fill" placeholder="Another app name" aria-label="Another app name" maxLength={64} value={custom} onChange={e=>setCustom(e.target.value)}/>
         <button className="ghost small" disabled={busy||!prefs||!custom.trim()}>Add app</button>
       </form>
-      {toggle('screen','Analyze selected windows',!prefs?.tracking?'Start desktop tracking first.':!prefs.apps.length?'Select an app first.':prefs.checking?'Checking locally…':prefs.lastCheck||'Requires a local vision model.',!prefs?.screen&&(!prefs?.apps.length||!prefs?.tracking))}
+      {toggle('screen','Check these apps',!prefs?.tracking?'Turn on Track app use first.':!prefs.apps.length?'Pick an app first.':prefs.checking?'Checking…':prefs.lastCheck||'Needs a local model that reads pictures.',!prefs?.screen&&(!prefs?.apps.length||!prefs?.tracking))}
     </details>
     {error&&<p role="alert">{error}</p>}
   </section>;

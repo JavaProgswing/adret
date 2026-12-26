@@ -1,0 +1,202 @@
+/* The floating timer, in its own window and as a preview in Settings. */
+.hud{--ink:hsl(var(--h) 62% 70%);--wash:hsl(var(--h) 62% 60%/.16);--zoom:1;
+  position:fixed;display:flex;flex-direction:column;box-sizing:border-box;zoom:var(--zoom);min-width:0;
+  background:var(--bg-elev);color:var(--text);border:1px solid var(--border-strong);border-radius:16px;overflow:hidden;
+  box-shadow:0 3px 12px rgb(0 0 0/.26);font-family:var(--font-ui);transition:opacity .16s}
+[data-theme=light] .hud{--ink:hsl(var(--h) 60% 33%);--wash:hsl(var(--h) 60% 45%/.13)}
+.hud[data-tone=dark]{--bg-elev:#171b22;--bg-elev-2:#262c36;--text:#eef1f6;--text-dim:#b0b8c6;--border:#2d3440;--border-strong:#3a4250;--accent:#9dbcff;--button:#3a69bb;--button-label:#fff;--hover:#ffffff12;--ink:hsl(var(--h) 62% 70%);--wash:hsl(var(--h) 62% 60%/.16)}
+.hud[data-tone=light]{--bg-elev:#fff;--bg-elev-2:#e9edf3;--text:#17202e;--text-dim:#4c5a6e;--border:#dde2ea;--border-strong:#c5cedb;--accent:#2857ae;--button:#2857ae;--button-label:#fff;--hover:#1720300f;--ink:hsl(var(--h) 60% 33%);--wash:hsl(var(--h) 60% 45%/.13)}
+.hud[data-color=accent]{--ink:var(--accent);--wash:color-mix(in srgb,var(--accent) 16%,transparent)}
+.hud[data-color=plain]{--ink:var(--text);--wash:var(--bg-elev-2)}
+.hud[data-size=s]{--zoom:.9}.hud[data-size=l]{--zoom:1.15}
+.hud[data-corner^=top]{top:8px}.hud[data-corner^=bottom]{bottom:8px;flex-direction:column-reverse}
+.hud[data-corner$=right]{right:8px}.hud[data-corner$=left]{left:8px}
+.hud[data-corner$=center]{left:50%;transform:translateX(-50%)}
+/* The full pill keeps one width, so opening it only adds the part below. */
+.hud[data-layout=standard]{width:252px}
+.hud:is([data-layout=compact],[data-layout=clock])[data-open]{width:236px}
+.hud .hud-head{display:flex;align-items:center;gap:11px;width:100%;box-sizing:border-box;margin:0;padding:8px 14px 8px 9px;border:0;border-radius:0;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;min-height:0}
+.hud button.hud-head:hover{background:var(--hover)}
+.hud-mark{position:relative;flex:none;display:grid;place-items:center;width:36px;height:36px;color:var(--ink);border-radius:50%;background:var(--wash)}
+.hud-mark>svg{grid-area:1/1}
+.hud[data-meter=ring] .hud-mark{background:none}
+.hud[data-meter=ring] .hud-mark>svg:first-child{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke:var(--bg-elev-2);stroke-width:3.4}
+.hud[data-meter=ring] .hud-mark circle+circle:last-child{stroke-linecap:round}
+.hud[data-meter=ring] .hud-mark>svg:first-child circle:last-child{stroke:var(--ink)}
+.hud-name{flex:1;min-width:0;display:grid}
+.hud-name :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hud-name strong{font-size:13.5px;font-weight:550;line-height:1.4}
+.hud-name small{font-size:12px;line-height:1.35;color:var(--text-dim);letter-spacing:0}
+.hud time{flex:none;margin-left:3px;font:600 20px/1 var(--font-ui);font-variant-numeric:tabular-nums;letter-spacing:-.4px;color:var(--text)}
+.hud-bar{display:block;height:3px;background:var(--ink)}
+/* Smaller layouts */
+.hud:is([data-layout=compact],[data-layout=clock]){border-radius:13px}
+.hud:is([data-layout=compact],[data-layout=clock]) .hud-head{padding:5px 11px 5px 6px;gap:8px}
+.hud:is([data-layout=compact],[data-layout=clock]) .hud-mark{width:26px;height:26px}
+.hud:is([data-layout=compact],[data-layout=clock]) .hud-mark>svg:last-child{width:12px;height:12px}
+.hud:is([data-layout=compact],[data-layout=clock]) .hud-name strong{font-size:13px}
+.hud:is([data-layout=compact],[data-layout=clock]) time{font-size:15px;letter-spacing:-.2px}
+.hud[data-layout=compact]{max-width:236px}
+/* Opened */
+.hud-detail{padding:8px 12px 12px;border-top:1px solid var(--border)}
+.hud[data-corner^=bottom] .hud-detail{border:0;border-bottom:1px solid var(--border)}
+.hud-line{display:flex;align-items:center;gap:8px}
+.hud-line p{flex:1;min-width:0;margin:0;font-size:12.5px;line-height:1.45;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud .hud-line button{flex:none;min-height:24px;margin-right:-6px;padding:2px 7px;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--text-dim);font:450 12.5px/1.3 var(--font-ui)}
+.hud .hud-line button:hover{background:var(--hover);color:var(--text)}
+.hud-line p[role=alert]{color:var(--bad);white-space:normal}
+.hud-totals{display:grid;grid-template-columns:repeat(3,1fr);padding:4px 0 10px}
+.hud-totals span{display:grid;gap:1px}
+.hud-totals small{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim)}
+.hud-totals i{width:7px;height:7px;border-radius:50%;background:hsl(155 55% 52%)}
+.hud-totals [data-kind=rest] i{background:hsl(262 60% 68%)}.hud-totals [data-kind=leisure] i{background:hsl(40 75% 56%)}
+.hud-totals b{font-size:14px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.hud-buttons{display:flex;gap:6px}
+.hud .hud-buttons button{flex:1 1 auto;min-width:0;min-height:30px;padding:5px 6px;border-radius:9px;font:500 12.5px/1.3 var(--font-ui);white-space:nowrap}
+.hud .hud-buttons button.ghost{background:color-mix(in srgb,var(--text) 9%,transparent);border:1px solid transparent;color:var(--text)}
+@media(prefers-reduced-motion:no-preference){@keyframes hud-in{from{opacity:0;transform:translateY(-4px)}}.hud-detail{animation:hud-in .16s ease-out}}
+@media(prefers-reduced-motion:reduce){.hud,.hud *{transition:none!important}}
+
+/* Settings: the preview is also the position picker. */
+.app .hud-stage{position:relative;height:236px;margin:14px 0 6px;border-radius:14px;overflow:hidden;border:1px solid var(--border);
+  background:linear-gradient(160deg,#26406b,#4b6f9e 52%,#8fb0c8)!important}
+.app .hud-stage::after{content:'';position:absolute;inset:auto 0 0;height:15px;background:rgb(12 18 32/.6)}
+.app .hud-stage[data-off] .hud{opacity:.35!important}
+.app .hud-stage .hud{position:absolute;z-index:1;transition:opacity .16s}
+.app .hud-stage .hud[data-corner^=bottom]{bottom:23px}
+.app .hud-spots{position:absolute;inset:10px 10px 25px;display:grid;grid-template:1fr 1fr/repeat(3,1fr);gap:8px}
+.app .hud-spots button{border:1px dashed transparent;border-radius:10px;background:none;box-shadow:none;min-height:0;padding:0;display:flex;color:#fff}
+.app .hud-spots button i{width:9px;height:9px;margin:13px;border-radius:50%;background:rgb(255 255 255/.55)}
+.app .hud-spots button:is(:hover,:focus-visible){border-color:rgb(255 255 255/.6);background:rgb(255 255 255/.08)}
+.app .hud-spots button[aria-pressed=true] i{visibility:hidden}
+.app .hud-spots button{justify-content:flex-start;align-items:flex-start}
+.app .hud-spots button:nth-child(3n+2){justify-content:center}.app .hud-spots button:nth-child(3n){justify-content:flex-end}
+.app .hud-spots button:nth-child(n+4){align-items:flex-end}
+
+/* Label left, choice right. */
+.app .set-row{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:52px;border-top:1px solid var(--border);font-size:14px}
+.app .set-row:first-of-type{border-top:0}
+.app .set-row>span:first-child{min-width:0}
+.app .set-row small{display:block;color:var(--text-dim);font-size:12.5px}
+.app .set-row select{width:auto;min-width:176px;max-width:260px}
+.app .set-row input[type=range]{width:176px;padding:0;accent-color:var(--accent)}
+.app .set-row output{min-width:42px;text-align:right;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.app .set-row .set-control{display:flex;align-items:center;gap:10px;flex:none}
+.app .seg-pick{display:inline-flex;padding:3px;gap:2px;border-radius:10px;background:var(--bg-elev-2)}
+.app .seg-pick button{min-height:28px;padding:4px 12px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--text-dim);font-size:13px;font-weight:500}
+.app .seg-pick button:hover{color:var(--text)}
+.app .seg-pick button[aria-checked=true]{background:var(--bg-elev);color:var(--text);box-shadow:0 1px 2px rgb(0 0 0/.18)}
+
+/* Appearance */
+.app .appearance h4{margin:16px 0 8px;font:500 13px/1.5 var(--font-ui);color:var(--text-dim)}
+.app .appearance .set-row:first-child{border:0}.app .appearance .set-row:last-child{border:0;margin-top:10px}
+.app .theme-grid.v2{display:grid;grid-template-columns:repeat(auto-fill,minmax(134px,1fr));gap:10px;margin:0 0 6px}
+.app .theme-card.v2{padding:5px 5px 7px;border-color:transparent;background:var(--bg-elev-2);transform:none}
+.app .theme-card.v2:hover{border-color:var(--border-strong)}
+.app .theme-card.v2[aria-checked=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.app .theme-preview{position:relative;display:block;height:66px}
+.app .theme-preview .tp-side{display:grid;align-content:start;gap:5px;padding:6px 3px;box-sizing:border-box}
+.app .theme-preview .tp-side i{height:3px;border-radius:2px;opacity:.35}.app .theme-preview .tp-side i:first-child{opacity:1}
+.app .accent-row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.app .accent-auto{display:inline-flex;align-items:center;gap:8px;min-height:30px;margin-right:4px;padding:4px 12px 4px 8px;border:1px solid var(--border);border-radius:999px;background:none;box-shadow:none;color:var(--text);font-size:13px;font-weight:500}
+.app .accent-auto i{width:14px;height:14px;border-radius:50%}
+.app .accent-auto[aria-checked=true]{border-color:var(--text)}
+.app .accent-dot{position:relative;flex:none;width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;background:var(--dot)!important;box-shadow:none;cursor:pointer}
+.app .accent-dot:is([aria-checked=true],[data-on]){box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+.app .accent-dot.custom:not([data-on]){background:conic-gradient(#f66,#fc5,#6d6,#5cd,#77f,#e6c,#f66)!important}
+.app .accent-dot input{position:absolute;inset:0;width:100%;height:100%;padding:0;opacity:0;cursor:pointer}
+
+/* Nothing smaller than 12px. */
+.app :is(.academia-row small,.schedule-agenda-deadline small,.reminder-item small,.note-library-item time,.note-library-item-preview,.muted.small,.pill,.module-toggle p){font-size:12px}
+.app .settings-panel>.focus-field>span{font-size:13px}
+/* Facts under a task read as one line. */
+.app .task-row-meta{gap:0}
+.app .task-row-meta>span+span::before{content:'·';margin:0 6px;color:var(--text-faint);font-weight:400}
+.app .task-row-meta>.pill{gap:0;padding-inline:0}
+.app .notes-studio .note-welcome:has(>.spot){align-items:center;justify-content:center;place-content:center}
+.app .reminder-item{gap:12px;padding-block:10px}
+.app .reminder-item+.reminder-item{margin-top:-16px}
+
+/* Every settings group: rows with the name left and the control right. */
+.app :is(.settings-page .settings-content,.time-hub) :is(.set-row,.settings-toggle-row.set-row,.settings-toggle-row.set-row:hover){display:flex!important;flex-direction:row;align-items:center;justify-content:space-between;gap:20px;min-height:54px;margin:0!important;padding:8px 0!important;border:0!important;border-top:1px solid var(--border)!important;border-radius:0!important;background:none!important;color:var(--text)!important;font-size:14px!important}
+.app :is(.settings-page .settings-content,.time-hub) :is(.set-group>.set-row.set-row:first-child,.set-group>h3+.set-row.set-row){border-top-color:transparent!important}
+.app :is(.settings-page,.time-hub) label.set-row{cursor:pointer}
+.app :is(.settings-page,.time-hub) .set-row[data-disabled]{opacity:.55;cursor:default}
+.app .set-text{flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere}
+.app .set-name{font-weight:400;font-size:14px;line-height:1.45;color:var(--text)}
+.app :is(.settings-page,.time-hub) .set-row small,.app .set-fold>summary small{font-size:12.5px;line-height:1.45;color:var(--text-dim)}
+.app :is(.settings-page,.time-hub) .set-row small[role=alert]{color:var(--bad)}
+.app :is(.settings-page,.time-hub) .set-control{display:flex;align-items:center;justify-content:flex-end;flex:none;gap:8px;max-width:62%}
+.app :is(.settings-page,.time-hub) .set-control button:not(.row-dots){min-height:32px;margin:0;padding:5px 13px;font-size:13px}
+.app :is(.settings-page,.time-hub) .set-control select{width:auto;min-width:0;max-width:260px;min-height:32px;padding-block:4px;margin:0}
+.app :is(.settings-page,.time-hub) .set-control input.set-number{width:72px;min-height:32px;margin:0;padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums}
+.app :is(.settings-page,.time-hub) .set-control input.set-textbox{width:250px;min-width:0;min-height:32px;margin:0;padding:4px 10px}
+.app .set-unit{min-width:36px;color:var(--text-dim);font-size:13px}
+.app .set-code{font-size:17px;letter-spacing:1.5px;font-variant-numeric:tabular-nums}
+.app :is(.settings-page,.time-hub) .set-group:not(.card,.settings-panel){margin:0}
+.app .settings-page .settings-content .settings-collapse>summary{display:flex;align-items:center;min-height:54px;padding:0!important}
+.app .settings-page .settings-content .settings-collapse-body{padding:0 0 12px!important}
+.app :is(.settings-page .settings-content,.time-hub) :is(.card,.settings-panel).set-group{padding:6px 0!important}
+.app .settings-page .settings-content .settings-panel.set-group>h3{margin:12px 0 0}
+.app :is(.settings-page,.time-hub) button.set-danger{color:color-mix(in srgb,var(--distraction) 78%,var(--text))}
+.app :is(.settings-page,.time-hub) .set-confirm{display:flex;gap:8px;padding:0 0 12px}
+.app :is(.settings-page,.time-hub) .set-confirm input{flex:1;max-width:280px;min-height:32px;margin:0}
+.app :is(.settings-page,.time-hub) .set-confirm button{min-height:32px}
+.app :is(.settings-page,.time-hub) .set-note{margin:4px 0 8px;font-size:13px;color:var(--text-dim)}
+.app :is(.settings-page .settings-content,.time-hub) details.set-fold{border-top:1px solid var(--border)}
+.app :is(.settings-page .settings-content,.time-hub) details.set-fold>summary{display:flex!important;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;min-height:54px;padding:0;font-weight:400}
+.app :is(.settings-page .settings-content,.time-hub) details.set-fold>summary::before{margin-left:auto;order:0}
+.app :is(.settings-page .settings-content,.time-hub) details.set-fold>summary>.set-name{order:2}
+.app :is(.settings-page .settings-content,.time-hub) details.set-fold>summary>small{order:1}
+.app .settings-page .recap-line{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.app .settings-page .recap-line>span{flex:1;min-width:0}
+.app .settings-page .recap-line strong{font-size:13px;font-weight:550}
+.app .settings-page .recap-line p{margin:3px 0 0;font-size:13px;line-height:1.5;color:var(--text-dim)}
+
+/* Older rows with a plain checkbox look the same. */
+.app :is(.settings-page .settings-content,.time-hub) .preference-row{min-height:54px;margin:0!important;padding:8px 0!important;gap:20px;border:0!important;border-top:1px solid var(--border)!important;color:var(--text)!important;font-size:14px!important}
+.app :is(.settings-page .settings-content,.time-hub) .preference-row :is(strong,label){font-weight:400;font-size:14px!important;margin:0;color:var(--text)!important}
+.app :is(.settings-page .settings-content,.time-hub) .preference-row small{margin-top:1px;font-size:12.5px;line-height:1.45}
+.app :is(.settings-page .settings-content,.time-hub) .preference-row select{width:auto;max-width:260px;min-height:32px;padding-block:4px}
+.app .pick-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
+.app .pick-chips button{min-height:30px;padding:4px 11px;border:1px solid var(--border);border-radius:999px;background:none;box-shadow:none;color:var(--text-dim);font-size:13px;font-weight:400}
+.app .pick-chips button:is(:hover,[aria-pressed=true]){border-color:var(--accent);color:var(--text)}
+.app .cat-add{display:flex;gap:8px;padding:6px 0 10px}
+.app .settings-page .cat-add :is(input,select){width:auto;min-height:34px;margin:0;padding-block:4px}
+.app .settings-page .cat-add input{flex:1;min-width:0;max-width:320px}
+
+/* Classes by day. */
+.app .class-day h4{margin:18px 0 4px;font:600 13px/1.5 var(--font-ui);color:var(--text-dim)}
+.app .class-line{display:flex;align-items:center;gap:16px;min-height:52px;border-top:1px solid var(--border)}
+.app .class-line time{flex:none;width:112px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--text-dim)}
+.app .class-line small{font-size:12.5px;color:var(--text-dim)}
+
+/* Weekly goals: one line each. */
+.app .goals-head{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--text-dim)}
+.app .goals-head>span{flex:1}
+.app .goal-line{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(80px,1.4fr) auto auto;align-items:center;gap:16px;min-height:54px;border-top:1px solid var(--border)}
+.app .goal-name{font-size:14px;overflow-wrap:anywhere}
+.app .goal-bar{height:6px;border-radius:3px;background:var(--bg-elev-2);overflow:hidden}
+.app .goal-bar i{display:block;height:100%;border-radius:3px;background:var(--accent);transition:width .2s}
+.app .goal-line[data-done] .goal-bar i{background:var(--productive)}
+.app .goal-count{display:flex;align-items:center;gap:2px;padding:2px;border-radius:9px;background:var(--bg-elev-2)}
+.app .goal-count b{min-width:58px;text-align:center;font-weight:550;font-size:13.5px;font-variant-numeric:tabular-nums}
+.app .goal-count small{font-size:13px;font-weight:400;color:var(--text-dim)}
+.app .goal-count button{width:30px;min-height:28px;padding:0;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--text);font-size:17px;line-height:1}
+.app .goal-count button:hover:not(:disabled){background:var(--hover)}
+.app .goal-sheet{width:min(440px,93vw)}
+.app .goal-sheet form{display:grid;gap:16px}
+.app .goal-ideas{display:flex;flex-wrap:wrap;gap:6px}
+.app .goal-ideas button{min-height:30px;padding:4px 11px;border:1px solid var(--border);border-radius:999px;background:none;box-shadow:none;color:var(--text-dim);font-size:13px;font-weight:400}
+.app .goal-ideas button:is(:hover,[aria-pressed=true]){border-color:var(--accent);color:var(--text)}
+.app .goal-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:900px){.app .goal-line{grid-template-columns:1fr auto auto}.app .goal-bar{grid-column:1/-1;grid-row:2;margin-bottom:10px}.app .settings-page .set-control input.set-textbox{width:170px}}
+.app .settings-page .journal-lock-settings .focus-field{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between;gap:20px;min-height:54px;margin:0;border-top:1px solid var(--border)}
+.app .settings-page .journal-lock-settings .focus-field span{font-size:14px;color:var(--text)}
+.app .settings-page .journal-lock-settings .focus-field input{flex:none;width:250px;min-height:32px;margin:0}
+.app .lock-actions{display:flex;flex-direction:row-reverse;gap:8px;padding:12px 0;border-top:1px solid var(--border)}
+/* One look for every switch. */
+.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]{flex:0 0 36px;width:36px;height:20px;background:var(--bg-elev-2);box-shadow:inset 0 0 0 1px var(--border)}
+.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]::before{background:var(--text-dim)}
+.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]:checked{box-shadow:none}
+.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]:checked::before{background:var(--bg);transform:translateX(16px)}

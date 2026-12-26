@@ -2,7 +2,7 @@
 
 How each part works, and how to set up the optional ones. For an overview see the [README](../README.md).
 
-**Use it:** [Today](#today) · [Planner](#planner) · [Time & focus](#time--focus) · [Notes](#notes) · [Journal](#journal) · [Assistant](#assistant) · [Practice](#practice) · [Progress](#progress) · [Network](#network) · [Quick capture](#quick-capture) · [Tray and notifications](#tray-and-notifications)
+**Use it:** [Today](#today) · [Planner](#planner) · [Time & focus](#time--focus) · [Notes](#notes) · [Journal](#journal) · [Assistant](#assistant) · [Practice](#practice) · [Progress](#progress) · [Network](#network) · [Search or add](#search-or-add) · [Tray and notifications](#tray-and-notifications)
 
 **Set it up:** [Local AI](#local-ai) · [Obsidian](#obsidian) · [Phone](#phone) · [Answer Lens](#answer-lens) · [SRM Academia](#srm-academia) · [Privacy](#privacy) · [For developers](#for-developers)
 
@@ -29,7 +29,7 @@ LeetCode and Codeforces contests are added for you with a **Register** link. Rou
 - **Protection > Distraction protection**: *Monitor* only records, *Shield* brings Apex forward when a distraction stays open, *Locked* cannot be stopped before the timer ends.
 - **Reminders**: your own reminders, contests, and when Apex may speak up.
 
-A small timer pill can stay on screen while you focus. It hides behind fullscreen apps. **Settings > Focus > Focus overlay** sets its place.
+A small timer pill can stay on screen while you focus. It hides behind fullscreen apps and lets clicks through. Rest the mouse on it to add five minutes, take a break or finish. **Hide** puts it away until the next timer. **Settings > Focus > Focus overlay** sets its place, screen, layout, size, colours and what opens it.
 
 ## Notes
 
@@ -88,22 +88,24 @@ Pick a set or a topic, start the timer and log how it went. A solved problem ret
 
 Explanations need Ollama. Reading, notes and progress work without it. AI text can be wrong, so check it against the code.
 
-**Settings > Appearance** can hide Network from the sidebar.
+**Settings > Appearance** can hide Network from the sidebar. It also holds the themes. **Match Windows** switches between one dark and one light theme of your choice.
 
-## Quick capture
+## Search or add
 
-**Ctrl+Shift+N** opens a small box from anywhere. Enter saves, Esc closes.
+**Ctrl+K** in Apex, or **Ctrl+Shift+N** from anywhere, opens one box. The button is at the foot of the sidebar. Type a few words to find tasks, projects, topics, notes, people, classes, pages and settings. Ask a question to get an answer from the local model. Anything else can be added as a task or a note. Use the arrow keys and Enter. Esc closes it. The journal is never searched.
 
 | Type | To get |
 |---|---|
 | `Email the lab report p1 30m due fri` | A task with priority, estimate and deadline |
+| `remind me to call the bank at 6pm` | A reminder |
+| `what is due this week` | An answer from your own tasks |
 | `note: …` | A note |
 | `j: …` | A line in today's journal, even while it is locked |
 | `d: …` | A line in today's Obsidian daily note |
 | `f: 50m Two Sum` | A focus block that starts now |
 | `? …` | An answer from the local model |
 
-Other shortcuts: **Ctrl+K** quick actions, **Ctrl+S** save, and in the built-in notes editor **Ctrl+N** new note and **Ctrl+E** preview.
+Other shortcuts: **Ctrl+S** save, and in the built-in notes editor **Ctrl+N** new note and **Ctrl+E** preview.
 
 ## Tray and notifications
 

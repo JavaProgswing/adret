@@ -109,7 +109,7 @@ function SidebarGroup({group,compact,current,navButton}) {
   </>;
 }
 
-export default function Sidebar({ current, onChange, pages, onPalette, onCapture, onReminders, reminderCount }) {
+export default function Sidebar({ current, onChange, pages, onSearch, onReminders, reminderCount }) {
   // Collapsed state persists across reboots via settings.ui.sidebar.
   const [wideCollapsed,setWideCollapsed]=useState(false);
   const [narrow,setNarrow]=useState(()=>window.matchMedia('(min-width:761px) and (max-width:980px)').matches);
@@ -213,21 +213,10 @@ export default function Sidebar({ current, onChange, pages, onPalette, onCapture
         </button>
       </nav>
       <div className="sidebar-quick-wrap">
-        <button type="button" className="nav-item nav-item-cmd" onClick={onCapture} aria-label="Capture a task, note or focus block" title="Quick capture"><span className="nav-icon" aria-hidden>{ICONS.notes}</span><span className="nav-label">Capture</span></button>
-        {!collapsed&&version&&<span className="sidebar-version">Apex {version}</span>}
-        <button
-          type="button"
-          className="nav-item nav-item-cmd"
-          onClick={() => {
-            setMobileMoreOpen(false);
-            onPalette();
-          }}
-          title="Quick actions"
-          aria-label="Open quick actions"
-        >
-          <span className="nav-icon" aria-hidden>+</span>
-          <span className="nav-label">Quick actions</span>
+        <button type="button" className="nav-search" onClick={()=>{setMobileMoreOpen(false);onSearch();}} title="Search, ask or add (Ctrl+K)" aria-label="Open search">
+          <Icon><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></Icon>{!collapsed&&<><span>Search or add</span><kbd>Ctrl K</kbd></>}
         </button>
+        {!collapsed&&version&&<span className="sidebar-version">Apex {version}</span>}
       </div>
       {mobileMoreOpen && (
         <div

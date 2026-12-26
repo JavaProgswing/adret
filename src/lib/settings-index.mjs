@@ -1,0 +1,54 @@
+// Every setting worth finding, so search can jump straight to it. `find` is the
+// on-screen heading text the search scrolls to after switching tab.
+export const SETTINGS_INDEX = [
+  {tab:'accountability',label:'Activity reminders & evening recap',find:'Activity reminders',section:'timing',keys:'recap ai return idle away leisure break overrun browsing reminder automatic night'},
+  {tab:'tracking',label:'Automatic reviews',find:'Automatic reviews',keys:'screen vision detection focus task goals auto complete AI Brave alerts breaks idle'},
+  {tab:"focus",label:"Weekly goals",find:"Weekly goals",keys:"targets progress weekly"},
+  {tab:'general',label:'Sidebar',find:'Show Network',keys:'navigation network sidebar hide'},
+  {tab:'accountability',label:'Reminders & focus checks',find:'Reminders',keys:'remind popup nudge work focus snooze accountability'},
+  {tab:'accountability',label:'Exams, projects & leisure exceptions',find:'Pause reminders',section:'exceptions',keys:'exceptions exemptions proof exam project leisure recovery vision allow'},
+  {tab:'assistant',label:'Local AI model',find:'Local AI model',keys:'ollama model assistant local qwen ai chat speed'},
+  {tab:'assistant',label:'Assistant permissions',find:'What the assistant can use',keys:'privacy ai assistant diary journal local cloud notes context recap overview'},
+  {tab:'assistant',label:'Journal lock & recovery',find:'Journal lock',keys:'passcode password lock recovery private reset journal'},
+  {tab:'assistant',label:'Conversation privacy',find:'Conversation privacy',keys:'delete save chats history privacy'},
+  {tab:'schedule',label:'SRM Academia',find:'SRM Academia',keys:'college classes sync sign in batch day order'},
+  {tab:'schedule',label:'Import timetable from image',find:'Class schedule',keys:'college classes photo screenshot OCR timetable'},
+  { tab: "general", label: "Theme presets", find: "Theme", keys: "appearance mode colour color dark light nord mocha midnight forest rose oled latte sand sky system windows" },
+  { tab: "general", label: "Accent colour", find: "Accent", keys: "accent color purple teal" },
+  { tab: "general", label: "High contrast", find: "High contrast", keys: "contrast readability oled" },
+  { tab: "general", label: "Start with Windows, tray", find: "Keep Apex running", keys: "startup autostart tray minimize close window" },
+  { tab: "accountability",section:"alerts", label: "Notifications", find: "Desktop notifications", keys: "notify reminders morning evening digest class deadline project practice alerts" },
+  { tab: "focus", label: "Folder lock", find: "Folder lock", keys: "lock games folders unlock roadmap hold" },
+  { tab: "focus", label: "Focus overlay", find: "Focus overlay", keys: "overlay hud pill always on top position fullscreen games video hide" },
+  { tab: "focus", label: "Planning reminders", find: "Planning reminders", keys: "planner drift nudge auto arm llm" },
+  { tab: "focus", label: "Screen recaps", find: "Screen recaps", keys: "recall screen capture check-in recap ai gemini" },
+  { tab: "tracking", label: "Activity tracking", find: "Track app use", keys: "tracker foreground apps idle nudge break work target" },
+  { tab: "tracking", label: "Bring Apex forward on distractions", find: "Bring Apex forward", keys: "strict guard distraction raise" },
+  { tab: "tracking", label: "App categories (productive / distraction)", find: "App categories", keys: "category reclassify productive distraction app rules" },
+  { tab: "mobile", label: "Phone pairing & sync", find: "Sync phone screen time", keys: "phone android pair sync cloud qr" },
+  { tab: "integrations", label: "Obsidian daily notes & reviews", find: "Daily notes & reviews", keys: "obsidian vault daily notes weekly review markdown" },
+  { tab: "integrations", label: "Answer Lens", find: "Answer Lens", keys: "overlay mcq questions answers screen phone adb solve tick" },
+  { tab: "assistant", label: "Ollama", find: "Ollama", keys: "ai llm model ollama host local auto-start" },
+  { tab: "assistant", label: "About you", find: "About you", keys: "profile name college major interests goals tone" },
+  { tab: "integrations", label: "Spotify focus music", find: "Spotify", keys: "music playlist spotify" },
+  { tab: "integrations", label: "LeetCode and Codeforces names", find: "Competitive programming", keys: "leetcode codeforces codechef handle username cp stats" },
+  { tab: "schedule", label: "Course materials", find: "Course materials", keys: "syllabus notes unit plan assistant" },
+  { tab: "integrations", label: "GitHub", find: "GitHub", keys: "github token username repos" },
+  { tab: "data", label: "Backup & restore", find: "Back up", keys: "backup restore export import database" },
+  { tab: "data", label: "Clear data", find: "Delete data", keys: "delete clear reset wipe activity schedule" },
+];
+
+export function searchSettings(q, limit = 8) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return SETTINGS_INDEX
+    .map((e) => {
+      const hay = `${e.label} ${e.keys} ${e.tab}`.toLowerCase();
+      const score = words.reduce((n, w) => n + (e.label.toLowerCase().includes(w) ? 3 : hay.includes(w) ? 1 : -100), 0);
+      return { e, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.e);
+}

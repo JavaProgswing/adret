@@ -1,5 +1,6 @@
 import {Chevron} from '../ui/Options.jsx';
 import {Options} from '../ui/Options.jsx';
+import {Spot} from '../ui/Art.jsx';
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import api from "../../lib/api.js";
 import { SegmentedTabs,PageHeader } from "../ui/ProductUI.jsx";
@@ -341,7 +342,7 @@ function NoteEditor({go}) {
           </div>
         </aside>}
         <section className="note-document" aria-label="Note editor">
-          {!draft?<div className="note-welcome">{list.length?<div className="note-resume"><h2>Recently edited</h2>{[...list].sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,5).map(n=><NoteRow key={n.id} n={n} active={false} onOpen={open} showFolder sort="updated"/>)}</div>:<p>No notes yet.</p>}</div>:<>
+          {!draft?<div className="note-welcome">{list.length&&!writingFocus?<Spot name="book"/>:list.length?<div className="note-resume"><h2>Recently edited</h2>{[...list].sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,5).map(n=><NoteRow key={n.id} n={n} active={false} onOpen={open} showFolder sort="updated"/>)}</div>:<p>No notes yet.</p>}</div>:<>
             <div className="note-document-toolbar"><div className="desk-row">
               {stack.length>0&&<button type="button" className="ghost small" aria-label="Previous note" onClick={()=>{open(stack.at(-1));setStack(a=>a.slice(0,-1));}}>←</button>}
               <SegmentedTabs items={MODES} value={mode} onChange={changeMode} label="Note mode"/></div><div className="note-document-actions"><button type="button" className="ghost small" onClick={askAboutNote}>Ask Apex</button><Options dots label="Note options" width={320}><div className="note-document-details"><small>{wordCount} words · {draft.folder||'All notes'}</small><label>Move to folder<input list="note-folders" value={draft.folder||''} placeholder="All notes" onChange={e=>edit({folder:e.target.value})} onBlur={()=>{flush();if(draft.folder)openFolder(draft.folder);}}/></label><datalist id="note-folders">{[...new Set(list.map(n=>n.folder).filter(Boolean))].sort().map(f=><option key={f} value={f}/>)}</datalist><div><button type="button" className="ghost small" onClick={togglePin}>{draft.pinned?'Unpin note':'Pin note'}</button>{vault.enabled&&<button type="button" className="ghost small" onClick={async()=>{if(await flush())api.notes.openInObsidian(draft.id);}}>Open in Obsidian</button>}<button type="button" className="ghost small" onClick={del}>Delete note</button></div></div></Options></div></div>

@@ -16,6 +16,7 @@
 // ───────────────────────────────────────────────────────────────────────────
 const { spawn } = require("node:child_process");
 const readline = require("node:readline");
+const os = require("node:os");
 
 const INTERVAL_MS = 1000;
 const IDLE_STOP_MS = 60_000;
@@ -106,6 +107,9 @@ function start() {
     return;
   }
 
+  // Games come first.
+  try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* normal priority still works */ }
+
   const rl = readline.createInterface({ input: child.stdout });
   rl.on("line", (line) => {
     let s;
@@ -163,7 +167,8 @@ function onFullscreen(fn) {
 }
 
 function isFullscreen() {
-  return Date.now() - latestAt <= 3000 && lastFullscreen;
+  // A busy game can hold the probe up for a few seconds.
+  return Date.now() - latestAt <= 10_000 && lastFullscreen;
 }
 
 /** App quit: stop for good. */

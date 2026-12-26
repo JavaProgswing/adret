@@ -4,6 +4,7 @@ import Projects from '../workspace/Projects.jsx';
 import {usePage} from '../ui/Options.jsx';
 import FocusReturnBar from '../FocusReturnBar.jsx';
 import Fold from '../ui/Fold.jsx';
+import FirstSteps from '../workspace/FirstSteps.jsx';
 import DayHeader from '../workspace/DayHeader.jsx';
 import {TimeSummary} from '../workspace/TimeSummary.jsx';
 import {useSessionLog,duration} from '../../hooks/useSessionLog.js';
@@ -106,6 +107,7 @@ export default function Workspace({
     window.addEventListener('apex:projects',show);
     return()=>window.removeEventListener('apex:projects',show);
   },[tab]);
+  useEffect(()=>{const show=()=>{setTab('Today');setTimeout(()=>setTab('Learning'));};window.addEventListener('apex:learning',show);return()=>window.removeEventListener('apex:learning',show);},[]);
   useEffect(()=>{const home=()=>{setTab('Today');setSearch('');};window.addEventListener('apex:home',home);return()=>window.removeEventListener('apex:home',home);},[]);
   useEffect(() => {
     load();
@@ -255,6 +257,7 @@ export default function Workspace({
     {loading ? <Empty>Opening your workspace…</Empty> : <>
     {tab === 'Today' && <>
       {logError&&<p role="alert">{logError}</p>}
+      <FirstSteps go={go} lanes={data.lanes} act={act}/>
       <TimeSummary compact log={log} timer={timer} goal={goal}/>
       {daily?.paused&&<div className="ws-notice">Time off · {daily.breaks[0].title}<button className="ghost small" onClick={()=>{sessionStorage.setItem('apex.schedule.timeOff','1');go('plan-schedule');}}>Manage</button></div>}
       <div className="day-layout">

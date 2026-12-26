@@ -1,27 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import api from "../lib/api.js";
-import QuickCaptureModal from "./QuickCaptureModal.jsx";
+import QuickBar from "./QuickBar.jsx";
 
-// Root of the quick-capture popup window (index.html#capture, main.cjs
-// showCaptureWindow). The window is kept hidden between uses; every
-// "capture:open" remounts the palette so it starts empty and focused.
+// Root of the quick bar window (index.html#capture, main.cjs showCaptureWindow).
+// The window stays loaded and hidden between uses, so the shortcut opens it at once.
 export default function CapturePopup() {
-  const [session, setSession] = useState(0);
-
-  useEffect(() => {
-    const off = api?.capture?.onOpen?.(() => setSession((n) => n + 1));
-    return () => off?.();
-  }, []);
-
-  const hide = () => api?.capture?.hide?.();
-
   return (
-    <QuickCaptureModal
-      key={session}
-      open
-      popup
-      onClose={hide}
-      onCreated={hide}
-    />
+    <div className="app capture-app">
+      <QuickBar open popup onClose={() => api.capture.hide()} onOpen={(target) => api.quick.open(target)} />
+    </div>
   );
 }

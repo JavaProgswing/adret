@@ -73,8 +73,11 @@ export default function People({go}) {
     const reveal=e=>show(e.detail);
     const id=sessionStorage.getItem('apex.followup');
     if(id){show(id);sessionStorage.removeItem('apex.followup');}
-    window.addEventListener('apex:followup',reveal);
-    return()=>window.removeEventListener('apex:followup',reveal);
+    const find=name=>{setNetTab('people');setFilter(f=>({...f,q:name,tag:'',source:'',only:''}));};
+    const person=e=>find(e.detail),named=sessionStorage.getItem('apex.person');
+    if(named){find(named);sessionStorage.removeItem('apex.person');}
+    window.addEventListener('apex:followup',reveal);window.addEventListener('apex:person',person);
+    return()=>{window.removeEventListener('apex:followup',reveal);window.removeEventListener('apex:person',person);};
   },[]);
   const [repoQuery, setRepoQuery] = useState("");
   const [people, setPeople] = useState([]);

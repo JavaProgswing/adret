@@ -345,6 +345,9 @@ button.primary{color:var(--primary-label,#080b10)!important}
 
 /* Assistant: chats left, conversation centred, message box at the bottom. */
 .app .main .product-page.assistant-page{display:flex;flex-direction:column;height:100%;padding-bottom:0}
+.app .main:has(>.assistant-page){display:flex;flex-direction:column}
+.app .main:has(>.assistant-page)>.running-link{flex:none;width:100%}
+.app .main:has(>.assistant-page)>.product-page.assistant-page{flex:1 1 0;height:auto;min-height:0}
 .app .ask-desk{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
 .app .ask-desk.with-history{grid-template-columns:230px minmax(0,1fr)}
 .app .ask-pane{display:flex;flex-direction:column;min-height:0;min-width:0;width:100%;max-width:760px;margin:0 auto}
@@ -372,6 +375,20 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .main .ask-box>div>.opt-trigger:hover{background:var(--hover);color:var(--text)}
 .app .ask-box .primary{margin-left:auto}
 .app .menu-list{display:grid;gap:2px}
+.app .menu-list details>summary{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:34px;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:500;color:var(--text);cursor:pointer}
+.app .menu-list details>summary:hover{background:var(--hover)}
+.app .menu-list details>:not(summary){margin-left:10px;width:calc(100% - 10px)}
+.app .menu-list label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;padding:4px 10px;font-size:13px;font-weight:400;color:var(--text)}
+.app .menu-list label input[type=checkbox]{flex:none;margin:0}
+.app .opt-menu .diary-library{gap:0}
+.app .diary-library .diary-jump{display:flex;gap:8px;margin:8px 0 4px}
+.app .diary-library .diary-jump input{flex:1;min-width:0}
+.app .diary-month h3{margin:14px 10px 4px;font:500 12.5px/1.5 var(--font-ui);letter-spacing:0;text-transform:none;color:var(--text-dim)}
+.app .diary-library .diary-entry{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;align-items:baseline;width:100%;min-height:36px;padding:7px 10px;border:0;border-radius:8px;background:none;box-shadow:none;text-align:left;color:var(--text)}
+.app .diary-library .diary-entry b{font-size:13px;font-weight:500}
+.app .diary-library .diary-entry span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:400;color:var(--text-dim)}
+.app .diary-library .diary-entry:hover{background:var(--hover)}
+.app .diary-library .diary-entry[aria-current]{background:var(--accent-soft)}
 .app .main .menu-list button,.app .menu-list button{justify-content:flex-start;text-align:left;background:transparent;border-color:transparent}
 .app .menu-list button:hover{background:var(--hover)}
 .app .ask-scope{display:grid;gap:12px}
@@ -460,7 +477,7 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .main .practice-page .practice-rec-meta .practice-difficulty-badge::first-letter{text-transform:uppercase}
 .app .main .practice-page .practice-difficulty-badge{display:inline-block}
 .app .main .planner-studio .pill{font-size:12.5px;background:none;padding:0;border:0;color:var(--text-dim)}
-.app .main :is(.week-dow,.week-order,.week-axis-label,.theme-group-label,.filter-field-label,.section-label){font-size:12px;text-transform:none;letter-spacing:0}
+.app .main :is(.week-dow,.week-order,.week-axis-label,.filter-field-label,.section-label){font-size:12px;text-transform:none;letter-spacing:0}
 .app .main .pager small{font-size:12.5px}
 .app .topic-people .link-button{text-decoration:none}.app .topic-people .link-button:hover{text-decoration:underline}
 .app .modal :is(.section-label,.card-title,h4){text-transform:none;letter-spacing:0;font-size:13.5px}

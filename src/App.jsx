@@ -1,12 +1,11 @@
 import Reminders from './components/Reminders.jsx';
-import React, {lazy,Suspense,useEffect,useState} from "react";
+import React, {lazy,Suspense,useEffect,useRef,useState} from "react";
 import FocusReturnBar from './components/FocusReturnBar.jsx';
 import AccountabilityPrompt from './components/AccountabilityPrompt.jsx';
 import {MODULES,normalizeRoute,activeModule,navigationModules} from './lib/modules.mjs';
 import Sidebar from "./components/Sidebar.jsx";
-import CommandPalette from "./components/CommandPalette.jsx";
-import QuickCaptureModal from "./components/QuickCaptureModal.jsx";
-import { applyTheme } from "./lib/theme.js";
+import QuickBar from "./components/QuickBar.jsx";
+import { applyTheme, followThemeChanges } from "./lib/theme.js";
 import PageErrorBoundary from "./components/PageErrorBoundary.jsx";
 import api from "./lib/api.js";
 import useRecallRecorder from "./hooks/useRecallRecorder.js";
@@ -58,9 +57,39 @@ export default function App() {
     window.addEventListener('apex:open-reminders',show);
     return()=>window.removeEventListener('apex:open-reminders',show);
   },[]);
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [plannerProposal, setPlannerProposal] = useState(null);
+
+  /** Open one thing from the quick bar, a notification or the overlay. */
+  function openItem(target){
+    if(target?.reminders){showInbox(target);return;}
+    if(target?.setup){if(page!=='today')navigate('today');window.dispatchEvent(new Event('apex:home'));setTimeout(()=>window.dispatchEvent(new Event('apex:setup')),80);return;}
+    const item=target?.open;
+    if(!item){if(target?.route)navigate(target.route);return;}
+    const {kind,id,title}=item;
+    // The page may already be on screen, so tell it as well as leaving word for its next start.
+    const tell=(name,detail)=>setTimeout(()=>window.dispatchEvent(new CustomEvent(name,{detail})),60);
+    if(kind==='task'||kind==='project')openReminder({kind,title});
+    else if(kind==='track'||kind==='topic'){
+      sessionStorage.setItem('study.group',item.track||title);
+      if(page==='today')tell('apex:learning',item.track||title);
+      else{sessionStorage.setItem('apex.workspaceTab','Learning');navigate('today');}
+    }else if(kind==='note'){
+      try{localStorage.setItem('apex.notes.lastOpen',String(id));}catch{}
+      if(page==='notes')tell('apex:note-open',{id});else navigate('notes');
+    }else if(kind==='person'){
+      if(page==='network')tell('apex:person',title);
+      else{sessionStorage.setItem('apex.person',title);navigate('network');}
+    }else if(kind==='class')navigate('plan-schedule');
+    else if(kind==='setting'){
+      if(page==='settings')tell('apex:setting',item);
+      else{sessionStorage.setItem('apex.settings.tab',item.tab);sessionStorage.setItem('apex.settings.find',item.find||'');navigate('settings');}
+    }else if(kind==='chat'||kind==='ask'){
+      const start=kind==='chat'?{chat:id}:{message:item.message};
+      if(page==='assistant')tell(kind==='chat'?'apex:recap':'apex:ask',kind==='chat'?{id}:start.message);
+      else{sessionStorage.setItem('apex.assistantStart',JSON.stringify(start));navigate('assistant');}
+    }
+  }
 
   function navigate(route) {
     if(page==='today'&&route==='today')window.dispatchEvent(new Event('apex:home'));
@@ -75,28 +104,21 @@ export default function App() {
   useEffect(() => {
     // Shared with the capture popup + focus overlay windows (src/lib/theme.js).
     applyTheme({ persistMigration: true });
+    return followThemeChanges();
   }, []);
 
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.ctrlKey || e.metaKey;
-      // Cmd/Ctrl+K still opens Quick Actions - that's the one shortcut
-      // users actually muscle-memorise. Ctrl+1..5 page jumps and
-      // Cmd+Shift+N quick capture were removed; they cluttered the UI
-      // labels for almost no real-world usage.
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setPaletteOpen((v) => !v);
+        setQuickOpen((v) => !v);
       }
-      if (e.key === "Escape") {
-        if (quickOpen) setQuickOpen(false);
-        else if (paletteOpen) setPaletteOpen(false);
-        else if (plannerProposal) setPlannerProposal(null);
-      }
+      if (e.key === "Escape" && !quickOpen && plannerProposal) setPlannerProposal(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [quickOpen, paletteOpen, plannerProposal]);
+  }, [quickOpen, plannerProposal]);
 
   // Keep the user's place between restarts and expose a useful window title.
   useEffect(() => {
@@ -104,13 +126,17 @@ export default function App() {
     document.title = `${PAGES[page].label} - Apex`;
   }, [page]);
 
-  // Subscribe to the global Ctrl/Cmd+Shift+N shortcut from main.cjs so the
-  // capture also opens when Apex isn't focused.
+  // The global shortcut (main.cjs) opens the popup; this is its in-app fallback.
   useEffect(() => {
     if (!api?.shortcuts?.onQuickCapture) return;
     const off = api.shortcuts.onQuickCapture(() => setQuickOpen(true));
     return () => off?.();
   }, []);
+  // Something was added or changed from the popup window.
+  useEffect(() => api.quick?.onChanged?.(() => {
+    window.dispatchEvent(new Event("apex:tasks-changed"));
+    window.dispatchEvent(new Event("apex:reminder-change"));
+  }), []);
 
   // Planner-agent live interventions. A proposal is either a suggestion
   // (Accept/Decline/Snooze) or an already-auto-armed block (Undo).
@@ -121,11 +147,12 @@ export default function App() {
   }, []);
 
   // Notification clicks route here (main emits nav:goto).
+  const openLatest=useRef(null);openLatest.current=openItem;
   useEffect(() => {
     const off = api?.notifier?.onNavGoto?.((p) => {
-      if(p?.reminders){showInbox(p);return;}
+      if(p?.reminders||p?.open||p?.setup){openLatest.current(p);return;}
       if(p?.recap){
-        if(document.querySelector('.assistant-conversation')){
+        if(document.querySelector('.assistant-page')){
           window.dispatchEvent(new CustomEvent('apex:recap',{detail:p.recap}));
           return;
         }
@@ -169,8 +196,7 @@ export default function App() {
           current={activeModule(page)}
         onChange={navigate}
         pages={NAV_PAGES}
-        onPalette={() => setPaletteOpen(true)}
-        onCapture={()=>setQuickOpen(true)}
+        onSearch={()=>setQuickOpen(true)}
       />
       <main className="main" id="main-content" tabIndex="-1">
         <AccountabilityPrompt go={navigate}/>
@@ -187,17 +213,7 @@ export default function App() {
         </PageErrorBoundary>
       </main>
       <SentinelIndicator go={navigate} />
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onNavigate={navigate}
-        pages={NAV_PAGES}
-      />
-      <QuickCaptureModal
-        open={quickOpen}
-        onClose={() => setQuickOpen(false)}
-        onCreated={() => { setQuickOpen(false); window.dispatchEvent(new Event("apex:tasks-changed")); }}
-      />
+      <QuickBar open={quickOpen} onClose={()=>setQuickOpen(false)} onOpen={openItem}/>
       {plannerProposal && (
         <PlannerProposalToast
           proposal={plannerProposal}

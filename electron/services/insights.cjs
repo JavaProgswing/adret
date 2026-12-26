@@ -130,19 +130,28 @@ function answer(message,now=new Date()){
     if(!plan.rows.length&&!plan.left.length)return 'Nothing is planned or due today, and no track is set for this weekday. Set track days in **Today → Learning → Order and days**.';
     const lines=plan.rows.map(r=>'- **'+r.from+' to '+r.to+'** '+plain(r.title)+'  \n  '+plain(r.detail));
     if(!plan.rows.length)lines.push('No room is left in your available hours today.');
-    return ['**What is left of today**',lines.join('\n'),plan.left.length?'**Does not fit today**  \n'+plan.left.map(l=>plain(l.title)).join('  \n'):'',
-      'Built from your classes, track days and due tasks. Nothing was saved.'].filter(Boolean).join('\n\n');
+    return ['**What is left of today**',lines.join('\n'),plan.left.length?'**Does not fit today**\n\n'+plan.left.map(l=>'- '+plain(l.title)).join('\n'):'',
+      ].filter(Boolean).join('\n\n');
   }
   const r=/\b(?:behind|off track|falling back|slipping)\b/i.test(text)||/^(?:how am i doing|what stands out)\b/i.test(text)?report(now):null;
   if(r&&text.length<120){
     const lines=r.tracks.map(t=>'- **'+plain(t.title)+'** '+(t.planned?t.sittings+' of '+t.planned+' planned sittings':'starts counting from its first planned day')+(t.next?'  \n  Next: '+plain(t.next.title):''));
     return ['**'+short(r.from)+' to '+short(r.to)+'**',lines.join('\n'),...r.findings.filter(f=>f.id!=='behind').slice(0,3).map(f=>'**'+plain(f.title)+'**  \n'+plain(f.detail))].filter(Boolean).join('\n\n');
   }
+  const ask=text.match(/^(?:what(?:'s| is| are)?|which tasks are|anything|show(?: me)?(?: what is)?) (?:my |all )?(?:is |tasks |things )?(?:due|overdue)\b(.{0,20}?)\??$/i);
+  if(ask){
+    const today=day(now),span=/\btoday\b/i.test(ask[1])?0:/\btomorrow\b/i.test(ask[1])?1:/\bmonth\b/i.test(ask[1])?30:7,until=shift(today,span);
+    const rows=workspace.list().tasks.filter(t=>(!t.kind||t.kind==='task')&&t.deadline).map(t=>({...t,on:day(new Date(t.deadline.length===10?t.deadline+'T12:00:00':t.deadline))}))
+      .filter(t=>t.on<=until).sort((a,b)=>a.on.localeCompare(b.on));
+    if(!rows.length)return 'Nothing is due '+({0:'today',1:'by tomorrow',7:'in the next seven days'}[span]||'in the next 30 days')+'.';
+    const group=(name,list)=>list.length?'**'+name+'**\n\n'+list.slice(0,12).map(t=>'- '+plain(t.title)+(t.on===today?'':': '+short(t.on))).join('\n'):'';
+    return [group('Overdue',rows.filter(t=>t.on<today)),group('Today',rows.filter(t=>t.on===today)),group('Coming up',rows.filter(t=>t.on>today))].filter(Boolean).join('\n\n');
+  }
   if(/^where (?:did|does|is) (?:all )?my (?:time|week)(?: go(?:ing)?)?\b.{0,20}$/i.test(text)){
     const w=report(now),t=w.totals,b=w.before;
     const row=(name,key)=>'- '+name+': **'+time(t[key])+'**'+(b[key]>=30?' (week before: '+time(b[key])+')':'');
     return ['**'+short(w.from)+' to '+short(w.to)+'**',[row('Timed focus','timed'),row('Work apps on this PC','pc'),row('Social, video and games on the phone','fun')].join('\n'),
-      w.apps.length?'**Biggest on the phone**  \n'+w.apps.map(a=>plain(a.name)+' · '+time(a.minutes)).join('  \n'):'','Timed focus and work apps overlap. Do not add them.'].filter(Boolean).join('\n\n');
+      w.apps.length?'**Biggest on the phone**\n\n'+w.apps.map(a=>'- '+plain(a.name)+': **'+time(a.minutes)+'**').join('\n'):''].filter(Boolean).join('\n\n');
   }
   return null;
 }

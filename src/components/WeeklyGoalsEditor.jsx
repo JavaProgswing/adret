@@ -1,184 +1,70 @@
-import React, { useEffect, useMemo, useState } from "react";
-import api from "../lib/api.js";
+import React,{useEffect,useRef,useState} from 'react';
+import api from '../lib/api.js';
+import {Options} from './ui/Options.jsx';
 
-// Preset goals commonly useful for a CS undergrad. Quick-add chips.
-const PRESETS = [
-  { title: "LeetCode problems", target: 10 },
-  { title: "DSA revision hours", target: 6 },
-  { title: "Side-project commits", target: 8 },
-  { title: "Pages read", target: 60 },
-  { title: "Gym sessions", target: 4 },
-  { title: "Deep-work hours", target: 12 },
-  { title: "Research paper skim", target: 2 },
-];
+const IDEAS=[['LeetCode problems',10],['DSA revision hours',6],['Side-project commits',8],['Pages read',60],['Gym sessions',4],['Deep-work hours',12],['Research papers',2]];
 
-export default function WeeklyGoalsEditor() {
-  const [goals, setGoals] = useState([]);
-  const [draft, setDraft] = useState(null);
-
-  useEffect(() => { reload(); }, []);
-  async function reload() { setGoals(await api.goals.list() || []); }
-
-  async function save(g) {
-    await api.goals.upsert(g);
-    setDraft(null);
-    reload();
+export default function WeeklyGoalsEditor(){
+  const [goals,setGoals]=useState([]),[draft,setDraft]=useState(null),[error,setError]=useState('');
+  const load=async()=>{try{setGoals(await api.goals.list()||[]);}catch(e){setError(e.message);}};
+  useEffect(()=>{load();},[]);
+  async function run(work){
+    setError('');
+    try{await work();}catch(e){setError(e.message||'Could not save this goal.');}
+    await load();
   }
-  async function remove(id) {
-    if (!confirm("Delete this goal?")) return;
-    await api.goals.delete(id);
-    reload();
-  }
-  async function reset() {
-    if (!confirm("Reset all progress to 0 for a new week?")) return;
-    await api.goals.resetWeek();
-    reload();
-  }
-  async function addPreset(p) {
-    await api.goals.upsert({ title: p.title, target: p.target, progress: 0, sort: 99 });
-    reload();
-  }
-  async function bumpProgress(g, delta) {
-    const next = Math.max(0, (g.progress || 0) + delta);
-    await api.goals.upsert({ ...g, progress: next });
-    reload();
-  }
-  async function setProgress(g, value) {
-    const next = Math.max(0, Math.min(Number(value) || 0, g.target * 2));
-    await api.goals.upsert({ ...g, progress: next });
-    reload();
-  }
-
-  // Only show presets that aren't already added (case-insensitive title match).
-  const remainingPresets = useMemo(() => {
-    const used = new Set(goals.map((g) => (g.title || "").toLowerCase().trim()));
-    return PRESETS.filter((p) => !used.has(p.title.toLowerCase().trim()));
-  }, [goals]);
-
-  const total = goals.length;
-  const done = goals.filter((g) => g.progress >= g.target).length;
-
-  return (
-    <div className="card weekly-goals" style={{ marginBottom: 16 }}>
-      <div className="row between wg-header">
-        <div>
-          <div className="muted small">
-            {total === 0
-              ? "No goals yet"
-              : `${done} of ${total} complete this week`}
-          </div>
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          {total > 0 && <button className="small ghost" onClick={reset}>Reset week</button>}
-          <button className="small primary" onClick={() => setDraft({ title: "", target: 1, progress: 0, sort: 99 })}>+ New goal</button>
-        </div>
-      </div>
-
-      {/* Preset quick-add chips */}
-      {remainingPresets.length > 0 && (
-        <div className="wg-presets">
-                    <div className="chip-row">
-            {remainingPresets.map((p) => (
-              <button
-                key={p.title}
-                className="chip chip-add"
-                onClick={() => addPreset(p)}
-                title={`Adds "${p.title}" with a target of ${p.target}`}
-              >
-                + {p.title} <small className="muted">· {p.target}</small>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Goal rows */}
-      <div className="wg-list">
-        {goals.map((g) => {
-          const pct = Math.min(100, Math.round(((g.progress || 0) / (g.target || 1)) * 100));
-          const isDone = g.progress >= g.target;
-          return (
-            <div key={g.id} className={`wg-row ${isDone ? "wg-done" : ""}`}>
-              <div className="row between wg-row-head">
-                <strong className="wg-title">{g.title}</strong>
-                <span className="wg-progress-label">
-                  <input
-                    type="number"
-                    min={0}
-                    value={g.progress ?? 0}
-                    onChange={(e) => setProgress(g, e.target.value)}
-                    className="wg-progress-input"
-                  />
-                  <span className="muted"> / {g.target}</span>
-                  <span className="wg-pct"> · {pct}%</span>
-                </span>
-              </div>
-              <div className="bar"><div className="bar-fill" style={{ width: `${pct}%` }} /></div>
-              <div className="row wg-actions">
-                <button className="small ghost" onClick={() => bumpProgress(g, -1)} aria-label="Decrement">−1</button>
-                <button className="small ghost" onClick={() => bumpProgress(g, 1)} aria-label="Increment">+1</button>
-                <div style={{ flex: 1 }} />
-                <button className="small ghost" onClick={() => setDraft(g)}>Edit</button>
-                <button className="small ghost danger" onClick={() => remove(g.id)}>Delete</button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {draft && <GoalModal initial={draft} onClose={() => setDraft(null)} onSave={save} />}
+  const count=(g,n)=>run(()=>api.goals.upsert({...g,progress:Math.max(0,Math.min(g.target*2,n))}));
+  // Every goal gets its place again, so old goals that share a number still move.
+  const move=(g,by)=>run(async()=>{
+    const list=goals.filter(x=>x.id!==g.id);
+    list.splice(Math.max(0,goals.indexOf(g)+by),0,g);
+    for(const [i,x] of list.entries())if(x.sort!==i)await api.goals.upsert({...x,sort:i});
+  });
+  const done=goals.filter(g=>g.progress>=g.target).length;
+  return <div className="goals">
+    <div className="goals-head">
+      <span>{goals.length?`${done} of ${goals.length} done this week`:'No goals yet'}</span>
+      <button type="button" className="ghost small" onClick={()=>setDraft({title:'',target:1,progress:0,sort:99})}>Add goal</button>
+      {goals.length>0&&<Options dots label="Weekly goal options" width={200}>{close=><div className="menu-list">
+        <button type="button" onClick={()=>{close();if(confirm('Set every goal back to 0?'))run(()=>api.goals.resetWeek());}}>Set all to 0</button></div>}</Options>}
     </div>
-  );
+    {error&&<p className="error" role="alert">{error}</p>}
+    {goals.map((g,i)=>{
+      const part=Math.min(100,Math.round((g.progress||0)/(g.target||1)*100));
+      return <div className="goal-line" key={g.id} data-done={g.progress>=g.target||undefined}>
+        <span className="goal-name">{g.title}</span>
+        <span className="goal-bar" role="progressbar" aria-label={g.title} aria-valuenow={part} aria-valuemin={0} aria-valuemax={100}><i style={{width:part+'%'}}/></span>
+        <span className="goal-count"><button type="button" aria-label={'One less: '+g.title} disabled={!g.progress} onClick={()=>count(g,g.progress-1)}>−</button>
+          <b>{g.progress||0}<small> / {g.target}</small></b>
+          <button type="button" aria-label={'One more: '+g.title} onClick={()=>count(g,(g.progress||0)+1)}>+</button></span>
+        <Options dots label={'Options for '+g.title} width={180}>{close=><div className="menu-list">
+          <button type="button" onClick={()=>{close();setDraft(g);}}>Edit</button>
+          {i>0&&<button type="button" onClick={()=>{close();move(g,-1);}}>Move up</button>}
+          {i<goals.length-1&&<button type="button" onClick={()=>{close();move(g,1);}}>Move down</button>}
+          <button type="button" className="danger" onClick={()=>{close();if(confirm(`Delete "${g.title}"?`))run(()=>api.goals.delete(g.id));}}>Delete</button>
+        </div>}</Options>
+      </div>;
+    })}
+    {draft&&<GoalDialog initial={draft} ideas={IDEAS.filter(([t])=>!goals.some(g=>g.title.trim().toLowerCase()===t.toLowerCase()))}
+      onClose={()=>setDraft(null)} onSave={g=>{setDraft(null);run(()=>api.goals.upsert(g));}}/>}
+  </div>;
 }
 
-function GoalModal({ initial, onClose, onSave }) {
-  const [g, setG] = useState(initial);
-  function set(k, v) { setG((x) => ({ ...x, [k]: v })); }
-  const canSave = !!g.title?.trim() && (g.target || 0) > 0;
-  return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={g.id ? "Edit goal" : "New goal"} style={{ width: 420 }}>
-        <h3 style={{ marginTop: 0 }}>{g.id ? "Edit goal" : "New goal"}</h3>
-        <div className="form-row">
-          <label>What are you tracking?</label>
-          <input
-            autoFocus
-            placeholder="e.g. LeetCode problems"
-            value={g.title}
-            onChange={(e) => set("title", e.target.value)}
-          />
-        </div>
-        <div className="grid-2">
-          <div className="form-row">
-            <label>Weekly target</label>
-            <input
-              type="number"
-              min={1}
-              value={g.target}
-              onChange={(e) => set("target", +e.target.value)}
-            />
-          </div>
-          <div className="form-row">
-            <label>Current progress</label>
-            <input
-              type="number"
-              min={0}
-              value={g.progress}
-              onChange={(e) => set("progress", +e.target.value)}
-            />
-          </div>
-        </div>
-        <div className="form-row">
-          <label className="muted small">Sort order (lower = higher in list)</label>
-          <input type="number" value={g.sort} onChange={(e) => set("sort", +e.target.value)} />
-        </div>
-        <div className="row" style={{ marginTop: 16, justifyContent: "flex-end", gap: 6 }}>
-          <button className="ghost" onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={() => onSave(g)} disabled={!canSave}>
-            {g.id ? "Save changes" : "Add goal"}
-          </button>
-        </div>
+function GoalDialog({initial,ideas,onClose,onSave}){
+  const box=useRef(null),[g,setG]=useState(initial);
+  useEffect(()=>{box.current.showModal();},[]);
+  const set=(k,v)=>setG(x=>({...x,[k]:v}));
+  const ready=g.title.trim()&&g.target>0;
+  return <dialog ref={box} className="apex-sheet goal-sheet" aria-label={g.id?'Edit goal':'New goal'} onClose={onClose} onMouseDown={e=>{if(e.target===box.current)box.current.close();}}>
+    <form onSubmit={e=>{e.preventDefault();if(ready)onSave({...g,title:g.title.trim()});}}>
+      <h2>{g.id?'Edit goal':'New goal'}</h2>
+      {!g.id&&ideas.length>0&&<div className="goal-ideas">{ideas.map(([title,target])=><button type="button" key={title} aria-pressed={g.title===title} onClick={()=>setG(x=>({...x,title,target}))}>{title}</button>)}</div>}
+      <label>Goal<input autoFocus value={g.title} placeholder="LeetCode problems" onChange={e=>set('title',e.target.value)}/></label>
+      <div className="goal-pair">
+        <label>Weekly target<input type="number" min={1} value={g.target} onChange={e=>set('target',+e.target.value)}/></label>
+        <label>Done so far<input type="number" min={0} value={g.progress} onChange={e=>set('progress',+e.target.value)}/></label>
       </div>
-    </div>
-  );
+      <div className="desk-actions"><button type="button" className="ghost" onClick={()=>box.current.close()}>Cancel</button><button className="primary" disabled={!ready}>{g.id?'Save':'Add goal'}</button></div>
+    </form>
+  </dialog>;
 }

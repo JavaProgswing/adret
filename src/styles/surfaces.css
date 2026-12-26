@@ -8,13 +8,6 @@
 .app .brand .brand-text{font-size:21px;letter-spacing:-.045em;text-transform:none;background:none;color:var(--text);-webkit-text-fill-color:currentColor;font-weight:680}
 .app select:not([multiple]),.app .opt-menu select{min-width:0;max-width:100%;text-overflow:ellipsis;border-radius:8px;border:1px solid var(--border);background-color:var(--bg-elev);color:var(--text);min-height:35px;line-height:1.4}
 select option{color:var(--text);background:var(--bg-elev)}
-@supports (appearance:base-select){
- .app select:not([multiple]):not([size]),.app select::picker(select){appearance:base-select}
- .app select::picker(select){border-radius:10px;background:var(--bg-elev);border:1px solid var(--border-strong);padding:5px;max-height: min(45vh,360px);box-shadow:0 12px 32px #0002;color:var(--text);max-width:min(92vw,460px)}
- .app select option{font-size:14px;line-height:1.45;padding:8px 10px;border-radius:6px;white-space:normal;overflow-wrap:anywhere}
- .app select option:is(:hover,:focus-visible,:checked){background:var(--accent-soft);color:var(--text)}
- .app select::picker-icon{font-size:12px;color:var(--text-dim)}
-}
 .app .opt-menu:popover-open{padding:14px;border-radius:12px;background:var(--bg-elev);color:var(--text);border:1px solid var(--border-strong);box-shadow:0 12px 36px #0002;max-width:calc(100vw - 18px)}
 .app .opt-menu .note-document-details,.app .opt-menu .note-document-details :is(label,div){display:grid;grid-template-columns:1fr;align-items:stretch;gap:8px;margin:0;padding:0;min-height:0;width:100%}
 .app .opt-menu .note-document-details input{height:38px;min-height:0;width:100%;padding:8px}

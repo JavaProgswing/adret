@@ -1,5 +1,5 @@
 import {Glyph} from '../ui/Art.jsx';
-import {Chevron} from '../ui/Options.jsx';
+import {Chevron,Options} from '../ui/Options.jsx';
 import {ReviewControls} from "../workspace/AppBreakdown.jsx";
 import AccountabilityPanel from '../AccountabilityPanel.jsx';
 import AssistantPreferences from '../AssistantPreferences.jsx';
@@ -11,8 +11,11 @@ import Academia from "../workspace/Academia.jsx";
 import WeeklyGoalsEditor from "../WeeklyGoalsEditor.jsx";
 import { prettyAppName } from "../../lib/appName.js";
 import { THEME_PRESETS, presetFor } from "../../lib/themes.js";
-import { applyTheme } from "../../lib/theme.js";
+import { applyTheme, chooseMode, chooseTheme } from "../../lib/theme.js";
 import LensModule from "../LensModule.jsx";
+import {searchSettings} from "../../lib/settings-index.mjs";
+import OverlaySettings, { SegPick } from "../workspace/OverlaySettings.jsx";
+import {Row,Switch,ToggleRow,NumberRow,TextRow} from "../ui/Rows.jsx";
 import SentinelPanel from "../SentinelPanel.jsx"; // [sentinel]
 
 const TABS = [
@@ -29,65 +32,12 @@ const TABS = [
 // Older deep links and saved tabs.
 const MOVED={goals:'focus',guide:'general',sentinel:'advanced'};
 
-// Every setting worth finding, so search can jump straight to it. `find` is the
-// on-screen heading text the search scrolls to after switching tab.
-const SETTINGS_INDEX = [
-  {tab:'accountability',label:'Activity reminders & evening recap',find:'Activity reminders',section:'timing',keys:'recap ai return idle away leisure break overrun browsing reminder automatic night'},
-  {tab:'tracking',label:'Automatic reviews',find:'Automatic reviews',keys:'screen vision detection focus task goals auto complete AI Brave alerts breaks idle'},
-  {tab:"focus",label:"Weekly goals",find:"Weekly goals",keys:"targets progress weekly"},
-  {tab:'general',label:'Sidebar',find:'Show Network',keys:'navigation network sidebar hide'},
-  {tab:'accountability',label:'Reminders & focus checks',find:'Reminders',keys:'remind popup nudge work focus snooze accountability'},
-  {tab:'accountability',label:'Exams, projects & leisure exceptions',find:'Pause reminders',section:'exceptions',keys:'exceptions exemptions proof exam project leisure recovery vision allow'},
-  {tab:'assistant',label:'Local AI model',find:'Local AI model',keys:'ollama model assistant local qwen ai chat speed'},
-  {tab:'assistant',label:'Assistant permissions',find:'What the assistant can use',keys:'privacy ai assistant diary journal local cloud notes context recap overview'},
-  {tab:'assistant',label:'Journal lock & recovery',find:'Journal lock',keys:'passcode password lock recovery private reset journal'},
-  {tab:'assistant',label:'Conversation privacy',find:'Conversation privacy',keys:'delete save chats history privacy'},
-  {tab:'schedule',label:'SRM Academia',find:'SRM Academia',keys:'college classes sync sign in batch day order'},
-  {tab:'schedule',label:'Import timetable from image',find:'Class schedule',keys:'college classes photo screenshot OCR timetable'},
-  { tab: "general", label: "Theme presets", find: "Theme", keys: "appearance mode colour color dark light nord mocha midnight forest rose oled latte sand sky system windows" },
-  { tab: "general", label: "Accent colour", find: "Accent", keys: "accent color purple teal" },
-  { tab: "general", label: "High contrast", find: "High contrast", keys: "contrast readability oled" },
-  { tab: "general", label: "Start with Windows, tray", find: "Keep Apex running", keys: "startup autostart tray minimize close window" },
-  { tab: "accountability",section:"alerts", label: "Notifications", find: "Desktop notifications", keys: "notify reminders morning evening digest class deadline project practice alerts" },
-  { tab: "focus", label: "Folder lock", find: "Folder lock", keys: "lock games folders unlock roadmap hold" },
-  { tab: "focus", label: "Focus overlay (timer pill)", find: "Focus overlay", keys: "overlay hud pill always on top position fullscreen games video hide" },
-  { tab: "focus", label: "Planning reminders", find: "Planning reminders", keys: "planner drift nudge auto arm llm" },
-  { tab: "focus", label: "Screen recaps", find: "Screen recaps", keys: "recall screen capture check-in recap ai gemini" },
-  { tab: "tracking", label: "Activity tracking", find: "Track app use", keys: "tracker foreground apps idle nudge break work target" },
-  { tab: "tracking", label: "Bring Apex forward on distractions", find: "Bring Apex forward", keys: "strict guard distraction raise" },
-  { tab: "tracking", label: "App categories (productive / distraction)", find: "App categories", keys: "category reclassify productive distraction app rules" },
-  { tab: "mobile", label: "Phone pairing & sync", find: "Connected", keys: "phone android pair sync cloud qr" },
-  { tab: "integrations", label: "Obsidian daily notes & reviews", find: "Daily notes & reviews", keys: "obsidian vault daily notes weekly review markdown" },
-  { tab: "integrations", label: "Answer Lens module", find: "Answer Lens", keys: "overlay mcq questions answers screen phone adb solve tick" },
-  { tab: "assistant", label: "Ollama", find: "Ollama", keys: "ai llm model ollama host local auto-start" },
-  { tab: "assistant", label: "About you", find: "About you", keys: "profile name college major interests goals tone" },
-  { tab: "integrations", label: "Spotify focus music", find: "Spotify", keys: "music playlist spotify" },
-  { tab: "integrations", label: "GitHub", find: "GitHub", keys: "github token username repos" },
-  { tab: "data", label: "Backup & restore", find: "Backup", keys: "backup restore export import database" },
-  { tab: "data", label: "Clear data", find: "Clear", keys: "delete clear reset wipe" },
-];
-
-function searchSettings(q) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  return SETTINGS_INDEX
-    .map((e) => {
-      const hay = `${e.label} ${e.keys} ${e.tab}`.toLowerCase();
-      const score = words.reduce((n, w) => n + (e.label.toLowerCase().includes(w) ? 3 : hay.includes(w) ? 1 : -100), 0);
-      return { e, score };
-    })
-    .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 8)
-    .map((x) => x.e);
-}
-
 // After switching tab, scroll the matching heading into view and flash its card.
 function revealSetting(find) {
   const root = document.querySelector(".settings-content");
   if (!root) return;
   const want = find.toLowerCase();
-  const el = [...root.querySelectorAll(".card-title, .settings-section-label, summary, h3, strong, .collapse-title, button")]
+  const el = [...root.querySelectorAll(".card-title, .set-name, .settings-section-label, summary, h3, strong, .collapse-title, button")]
     .find((n) => n.textContent.trim().toLowerCase().startsWith(want));
   if (!el) { root.scrollTo?.({ top: 0, behavior: "smooth" }); return; }
   for(let a=el;a&&a!==root;a=a.parentElement)if(a.tagName==='DETAILS')a.open=true;
@@ -138,6 +88,14 @@ export default function Settings({ go }) {
   },[tab]);
 
   useEffect(() => { reload(); }, []);
+  // A setting picked in the quick bar.
+  useEffect(()=>{
+    const find=sessionStorage.getItem('apex.settings.find');sessionStorage.removeItem('apex.settings.find');
+    if(find)setTimeout(()=>revealSetting(find),450);
+    const show=e=>pick(e.detail);
+    window.addEventListener('apex:setting',show);
+    return()=>window.removeEventListener('apex:setting',show);
+  },[]);
   async function reload() {try{setAll(await api.settings.all()||{});}catch(e){setMsg(e.message||'Could not load settings.');}}
 
   async function save(key,value) {
@@ -215,7 +173,7 @@ export default function Settings({ go }) {
 
       {tab === "focus" && (
         <>
-          <FocusOverlayCard />
+          <OverlaySettings Switch={Switch}/>
           <Collapse title="Weekly goals"><WeeklyGoalsEditor /></Collapse>
           <Collapse title="Planning reminders"><PlannerAgentCard /></Collapse>
           <Collapse title="Folder lock"><FocusLockTab /></Collapse>
@@ -266,50 +224,7 @@ export default function Settings({ go }) {
   );
 }
 
-// Reusable toggle row - label + optional sublabel on the left, a proper
-// macOS-style switch on the right. Use this for any boolean setting so
-// they all read the same.
-function ToggleRow({ label, sub, checked, onChange, disabled }) {
-  return (
-    <label
-      className={"settings-toggle-row" + (disabled ? " disabled" : "")}
-    >
-      <div className="settings-toggle-text">
-        <div className="settings-toggle-label">{label}</div>
-        {sub && <small className="muted settings-toggle-sub">{sub}</small>}
-      </div>
-      <span className={"settings-switch" + (checked ? " on" : "")}>
-        <input
-          type="checkbox"
-          checked={!!checked}
-          disabled={disabled}
-          onChange={(e) => onChange?.(e.target.checked)}
-        />
-        <span className="settings-switch-track" aria-hidden>
-          <span className="settings-switch-thumb" />
-        </span>
-      </span>
-    </label>
-  );
-}
 
-// Bare switch for card headers (same look as ToggleRow's).
-function Switch({ checked, onChange, disabled, label }) {
-  return (
-    <label className={"settings-switch" + (checked ? " on" : "")} title={label} style={{ cursor: disabled ? "default" : "pointer" }}>
-      <input
-        type="checkbox"
-        checked={!!checked}
-        disabled={disabled}
-        aria-label={label}
-        onChange={(e) => onChange?.(e.target.checked)}
-      />
-      <span className="settings-switch-track" aria-hidden>
-        <span className="settings-switch-thumb" />
-      </span>
-    </label>
-  );
-}
 
 // Tiny collapsible - uses <details> so screen readers handle it natively.
 // Wrap rarely-touched sections so the primary content (auth + editor) is
@@ -346,7 +261,7 @@ function FocusLockTab() {
       api.folderLock.onBlocked?.(refresh),
       api.folderLock.onReleased?.((p) => {
         refresh();
-        flash(p?.reason === "goals-complete" ? "Goals reached — folders unlocked." : "Folder lock off.");
+        flash(p?.reason === "goals-complete" ? "Goals reached, folders unlocked." : "Folder lock off.");
       }),
     ].filter(Boolean);
     return () => offs.forEach((o) => { try { o(); } catch { /* ignore */ } });
@@ -384,8 +299,9 @@ function FocusLockTab() {
   async function arm() {
     if (!status?.folders?.length) { flash("Add at least one folder to lock first."); return; }
     if (!status?.threshold) { flash("Set how many goals must be done to unlock."); return; }
+    if (status.hold && !confirm(`You cannot turn this off until ${status.threshold} goals are done. Lock now?`)) return;
     setBusy(true);
-    try { setStatus(await api.folderLock.arm({})); flash("Lock armed."); }
+    try { setStatus(await api.folderLock.arm({})); }
     finally { setBusy(false); }
   }
   async function disarm() {
@@ -394,7 +310,6 @@ function FocusLockTab() {
       const r = await api.folderLock.stop();
       setStatus(r);
       if (r && r.ok === false) flash(r.message || "Can't unlock yet.");
-      else flash("Lock off.");
     } finally { setBusy(false); }
   }
 
@@ -404,75 +319,19 @@ function FocusLockTab() {
   const supported = st.supported !== false;
   const holdLocked = st.armed && st.hold && !st.satisfied;
 
+  if (!supported) return <p className="muted">Folder lock works on Windows only.</p>;
+  const state = !st.armed ? "Apps in these folders close until enough goals are done."
+    : left ? `On. ${left} more goal${left === 1 ? "" : "s"} to unlock.` : "Goals reached, unlocking.";
   return (
-    <>
-
-      {!supported && (
-        <div className="muted" style={{ marginBottom: 8 }}>
-          Folder lock works on Windows only.
-        </div>
-      )}
-      <div className="folderlock-list">
-        {(st.folders || []).length === 0 && (
-          <small className="muted">Apps in these folders close until enough goals are done.</small>
-        )}
-        {(st.folders || []).map((f) => (
-          <div
-            key={f}
-            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "6px 0" }}
-          >
-            <code style={{ wordBreak: "break-all" }}>{f}</code>
-            <button className="ghost danger" onClick={() => removeFolder(f)} disabled={holdLocked}>Remove</button>
-          </div>
-        ))}
-      </div>
-      <div className="desk-row" style={{ margin: "10px 0" }}>
-        <button className="ghost small" onClick={addFolder} disabled={busy || holdLocked}>Add folder</button>
-        <button className="ghost small" onClick={importRoadmap} disabled={busy}>Import goals from a file</button>
-      </div>
-
-      <hr className="soft" />
-      <div className="form-row" style={{ maxWidth: 280 }}>
-        <label>Unlock after this many goals done</label>
-        <input
-          type="number" min={1} max={st.total || 28} step={1}
-          style={{ width: "100%" }}
-          value={threshold}
-          onChange={(e) => setStatus({ ...st, threshold: parseInt(e.target.value, 10) || 0 })}
-          onBlur={(e) => setThreshold(e.target.value)}
-          disabled={holdLocked}
-        />
-      </div>
-      <ToggleRow
-        label="Hold mode"
-        sub="Can’t turn the lock off until the goals are done."
-        checked={!!st.hold}
-        onChange={setHold}
-        disabled={holdLocked}
-      />
-
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", margin: "10px 0" }}>
-        {st.armed ? (
-          <button className="danger" onClick={disarm} disabled={busy}>
-            {holdLocked ? "Locked until goals are done" : "Turn lock off"}
-          </button>
-        ) : (
-          <button className="primary" onClick={arm} disabled={busy || !supported}>Turn lock on</button>
-        )}
-        <small className="muted">
-          {st.armed
-            ? (left ? `${left} more goal${left === 1 ? "" : "s"} to unlock` : "Goals reached, unlocking")
-            : ""}
-        </small>
-      </div>
-
-      {note && (
-        <div className="muted" style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, background: "var(--surface-2, rgba(127,127,127,.08))" }}>
-          {note}
-        </div>
-      )}
-
-    </>
+    <div className="set-group">
+      <ToggleRow label="Lock folders" sub={state} checked={!!st.armed} disabled={busy || holdLocked} onChange={(on) => on ? arm() : disarm()} />
+      {(st.folders || []).map((f) => <Row key={f} label={f}><button type="button" className="ghost small" aria-label={"Remove " + f} onClick={() => removeFolder(f)} disabled={holdLocked}>Remove</button></Row>)}
+      <Row label={st.folders?.length ? "Another folder" : "No folders yet"}><button type="button" className="ghost small" onClick={addFolder} disabled={busy || holdLocked}>Add folder</button></Row>
+      <Row label="Goals" sub={st.total ? `${done} of ${st.total} done` : "Import a roadmap file to count them"}><button type="button" className="ghost small" onClick={importRoadmap} disabled={busy}>Import</button></Row>
+      <NumberRow label="Goals to finish first" min={1} max={st.total || 28} value={threshold} disabled={holdLocked} onSave={setThreshold} />
+      <ToggleRow label="Hold mode" sub="The lock stays on until the goals are done." checked={!!st.hold} onChange={setHold} disabled={holdLocked} />
+      {note && <p className="set-note" role="status">{note}</p>}
+    </div>
   );
 }
 
@@ -485,25 +344,10 @@ function ScheduleTab({ all, setAll, save }) {
         title="Day order"
         hint="Choose a known date for the five-day rotation"
       >
-        <div className="row" style={{ gap: 14, alignItems: "flex-end", flexWrap: "wrap" }}>
-          <div className="form-row" style={{ margin: 0 }}>
-            <label>Anchor date</label>
-            <input
-              type="date"
-              value={all["timetable.anchorDate"] || ""}
-              onChange={(e) => setAll({ ...all, "timetable.anchorDate": e.target.value })}
-              onBlur={(e) => save("timetable.anchorDate", e.target.value)}
-            />
-          </div>
-          <div className="form-row" style={{ margin: 0 }}>
-            <label>Day order on that date</label>
-            <select
-              value={all["timetable.anchorOrder"] || "1"}
-              onChange={(e) => { setAll({ ...all, "timetable.anchorOrder": e.target.value }); save("timetable.anchorOrder", e.target.value); }}
-            >
-              {[1, 2, 3, 4, 5].map((i) => <option key={i} value={i}>{i}</option>)}
-            </select>
-          </div>
+        <div className="set-group">
+          <Row label="A date you know"><input type="date" aria-label="Known date" value={all["timetable.anchorDate"] || ""} onChange={(e) => setAll({ ...all, "timetable.anchorDate": e.target.value })} onBlur={(e) => save("timetable.anchorDate", e.target.value)} /></Row>
+          <Row label="Day order on that date"><select aria-label="Day order on that date" value={all["timetable.anchorOrder"] || "1"} onChange={(e) => { setAll({ ...all, "timetable.anchorOrder": e.target.value }); save("timetable.anchorOrder", e.target.value); }}>
+            {[1, 2, 3, 4, 5].map((i) => <option key={i} value={i}>{i}</option>)}</select></Row>
         </div>
       </Collapse>
 
@@ -523,6 +367,7 @@ function ScheduleTab({ all, setAll, save }) {
 // Per-course syllabus / unit-plan / notes. Materials with "Include in AI"
 // on get stitched into every Ollama prompt so academic suggestions are
 // grounded in the actual coursework.
+const KINDS = { syllabus: "Syllabus", unit_plan: "Unit plan", notes: "Notes", reference: "Reference" };
 function CourseMaterialsCard() {
   const [items, setItems] = useState([]);
   const [courses, setCourses] = useState([]);
@@ -540,8 +385,6 @@ function CourseMaterialsCard() {
 
   useEffect(() => {
     refresh();
-    const interval = setInterval(refresh, 5000);
-    return () => clearInterval(interval);
   }, []);
 
   async function toggleAi(it) {
@@ -566,76 +409,18 @@ function CourseMaterialsCard() {
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [items]);
 
-  const totalIncluded = items.filter((i) => i.include_in_ai).length;
-
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="row between" style={{ alignItems: "baseline" }}>
-        <small className="hint">The assistant uses the ones you include. They stay on this PC.</small>
-        <div className="row" style={{ gap: 6 }}>
-          {items.length > 0 && <span className="pill">{totalIncluded} of {items.length} included</span>}
-          <button className="primary small" onClick={() => setAdding(true)}>
-            + Add material
-          </button>
-        </div>
-      </div>
-
-
-      {groups.length > 0 && (
-        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 12 }}>
-          {groups.map(([code, list]) => (
-            <div key={code} className="course-mat-group">
-              <div className="section-label" style={{ marginBottom: 6 }}>
-                {code === "-" ? "General" : code}
-                {list[0]?.course_name && (
-                  <span className="muted" style={{ marginLeft: 6 }}>
-                    {list[0].course_name}
-                  </span>
-                )}
-              </div>
-              <div className="course-mat-list">
-                {list.map((it) => (
-                  <div key={it.id} className="course-mat-row">
-                    <div className="course-mat-row-body">
-                      <div className="course-mat-row-head">
-                        <strong>{it.title || it.kind}</strong>
-                        <span className="pill gray">{it.kind}</span>
-                        <small className="muted">
-                          {(it.body_len ?? it.body?.length ?? 0).toLocaleString()} chars
-                        </small>
-                      </div>
-                      <small className="muted" style={{ display: "block" }}>
-                        updated {it.updated_at ? new Date(it.updated_at + "Z").toLocaleDateString() : "-"}
-                      </small>
-                    </div>
-                    <div className="course-mat-row-actions">
-                      <label className="switch" title={it.include_in_ai ? "Stop sending to AI" : "Include in AI prompts"}>
-                        <input
-                          type="checkbox"
-                          checked={!!it.include_in_ai}
-                          onChange={() => toggleAi(it)}
-                        />
-                        <span>AI</span>
-                      </label>
-                      <button className="ghost xsmall" onClick={() => setEditing(it)}>Edit</button>
-                      <button className="ghost xsmall" onClick={() => remove(it)} title="Delete">✕</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {(adding || editing) && (
-        <CourseMaterialEditor
-          courses={courses}
-          material={editing}
-          onClose={() => { setAdding(false); setEditing(null); }}
-          onSaved={() => { setAdding(false); setEditing(null); refresh(); }}
-        />
-      )}
+    <div className="set-group">
+      <Row label={items.length ? `${items.length} file${items.length === 1 ? "" : "s"}` : "No materials yet"} sub="The assistant reads the ones you switch on. They stay on this PC.">
+        <button type="button" className="ghost small" onClick={() => setAdding(true)}>Add</button></Row>
+      {groups.flatMap(([, list]) => list).map((it) => <Row key={it.id} label={it.title || KINDS[it.kind] || it.kind} sub={[it.course_name || it.course_code || "General", KINDS[it.kind] || it.kind].join(" · ")}>
+        <Switch label={"Use in answers: " + (it.title || it.kind)} checked={!!it.include_in_ai} onChange={() => toggleAi(it)} />
+        <Options dots label="Material options" width={160}>{(close) => <div className="menu-list">
+          <button type="button" onClick={() => { close(); setEditing(it); }}>Edit</button>
+          <button type="button" className="danger" onClick={() => { close(); remove(it); }}>Delete</button></div>}</Options></Row>)}
+      {(adding || editing) && <CourseMaterialEditor courses={courses} material={editing}
+        onClose={() => { setAdding(false); setEditing(null); }}
+        onSaved={() => { setAdding(false); setEditing(null); refresh(); }} />}
     </div>
   );
 }
@@ -710,7 +495,7 @@ function CourseMaterialEditor({ courses, material, onClose, onSaved }) {
                 value={form.course_code || ""}
                 onChange={(e) => pickCourse(e.target.value)}
               >
-                <option value="">- general (no course) -</option>
+                <option value="">General</option>
                 {courses.map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.code} · {c.subject}
@@ -748,26 +533,23 @@ function CourseMaterialEditor({ courses, material, onClose, onSaved }) {
         </div>
         <div className="form-row">
           <label className="row between" style={{ alignItems: "center" }}>
-            <span>Body - paste syllabus / notes</span>
+            <span>Text</span>
             <button
               type="button"
               className="ghost xsmall"
               onClick={pickFile}
               title="Read .txt or .md from disk"
             >
-              📄 Import file…
+              Import a file
             </button>
           </label>
           <textarea
             rows={14}
             value={form.body}
-            placeholder="Paste your syllabus / unit plan / notes here. Plain text only - Apex feeds (a slice of) this into every academic AI prompt."
+            placeholder="Paste your syllabus, unit plan or notes"
             onChange={(e) => setForm({ ...form, body: e.target.value })}
           />
-          <small className="muted" style={{ marginTop: 4 }}>
-            {form.body.length.toLocaleString()} chars · cap is ~6 KB into the
-            prompt; longer bodies are sliced.
-          </small>
+          {form.body.length > 6000 && <small className="muted">Long text is shortened to its first part.</small>}
         </div>
         <div className="form-row">
           <label className="row" style={{ gap: 8, alignItems: "center" }}>
@@ -776,7 +558,7 @@ function CourseMaterialEditor({ courses, material, onClose, onSaved }) {
               checked={form.include_in_ai}
               onChange={(e) => setForm({ ...form, include_in_ai: e.target.checked })}
             />
-            <span>Include in AI prompts (recommendations, plan, burnout, etc.)</span>
+            <span>Use in answers</span>
           </label>
         </div>
         {err && <div className="error">{err}</div>}
@@ -787,70 +569,6 @@ function CourseMaterialEditor({ courses, material, onClose, onSaved }) {
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-// Transparent always-on-top focus HUD: shows the current task timer + today's
-// per-task time, hover-expands, corner-anchored (changeable).
-function FocusOverlayCard() {
-  const [on, setOn] = useState(false);
-  const [pos, setPos] = useState("top-right");
-  const [presence, setPresence] = useState("focus");
-  const [hud,setHud]=useState({style:'standard',tone:'auto',opacity:'100'});
-  useEffect(()=>{api.settings.get('ui.timerOverlay').then(v=>{if(v)setHud(JSON.parse(v));}).catch(()=>{});},[]);
-  const [problem,report]=useState('');
-  async function display(key,value){
-    const next={...hud,[key]:value};
-    try{await api.settings.set('ui.timerOverlay',JSON.stringify(next));setHud(next);report('');}catch(e){report(e.message);}
-  }
-  const [hideFull, setHideFull] = useState(true);
-  useEffect(() => {
-    api.settings?.get?.("overlay.hideFullscreen").then((v) => setHideFull(v !== "0")).catch(() => {});
-    api.overlay?.enabled?.().then((v) => setOn(!!v)).catch(() => {});
-    api.settings?.get?.("overlay.position").then((v) => { if (v) setPos(v); }).catch(() => {});
-    api.settings?.get?.("overlay.presence").then((v) => { if (v) setPresence(v); }).catch(() => {});
-  }, []);
-  function toggle(v) { setOn(v); api.overlay?.toggle?.(v); }
-  function move(p) { setPos(p); api.overlay?.setPosition?.(p); }
-  function changePresence(v) { setPresence(v); api.settings?.set?.("overlay.presence", v); }
-  function changeHideFull(v) { setHideFull(v); api.settings?.set?.("overlay.hideFullscreen", v ? "1" : "0"); }
-  return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="row between" style={{ alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <div className="card-title" style={{ margin: 0 }}>Focus overlay</div>
-        </div>
-        <div className="row" style={{ gap: 10, alignItems: "center" }}>
-          <select value={presence} onChange={(e) => changePresence(e.target.value)} disabled={!on} title="When it shows">
-            <option value="focus">While a timer runs</option>
-            <option value="smart">Faint until it matters</option>
-            <option value="always">Always visible</option>
-          </select>
-          <select value={pos} onChange={(e) => move(e.target.value)} disabled={!on} title="Corner">
-            <option value="top-right">Top right</option>
-            <option value="top-center">Top centre</option>
-            <option value="top-left">Top left</option>
-            <option value="bottom-right">Bottom right</option>
-            <option value="bottom-center">Bottom centre</option>
-            <option value="bottom-left">Bottom left</option>
-          </select>
-          <Switch checked={on} onChange={toggle} label="Focus overlay" />
-        </div>
-      </div>
-      <div className="hud-prefs">
-        {[['style','Layout',[['standard','Task and timer'],['compact','Compact'],['clock','Timer only']]],
-          ['tone','Colour',[['auto','Match app'],['dark','Dark'],['light','Light']]],
-          ['opacity','Opacity',[['100','100%'],['85','85%'],['70','70%'],['55','55%']]]].map(([key,label,opts])=>
-           <label key={key}>{label}<select aria-label={'Overlay '+label} value={hud[key]} onChange={e=>display(key,e.target.value)}>
-             {opts.map(([v,t])=><option key={v} value={v}>{t}</option>)}
-           </select></label>)}
-      </div>
-      {problem&&<p role="alert">{problem}</p>}
-      <label className="row" style={{ gap: 8, alignItems: "center", margin: "10px 0 0", cursor: on ? "pointer" : "default" }}>
-        <input type="checkbox" checked={hideFull} disabled={!on} onChange={(e) => changeHideFull(e.target.checked)} />
-        <span>Hide over fullscreen apps</span>
-      </label>
     </div>
   );
 }
@@ -909,107 +627,30 @@ function ObsidianCard({ setMsg }) {
     ? `${st.vaultName}${st.vaultSource === "notes" ? " (same vault as Notes)" : ""}`
     : "No vault chosen";
 
+  const pref = (key, label, sub, disabled) => <ToggleRow label={label} sub={sub} disabled={disabled} checked={flag(key)} onChange={(on) => set({ [key]: on })} />;
+  const place = st?.vault ? `Today: ${st.daily.today}` : "";
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="row between" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
-        <div style={{ minWidth: 260, flex: 1 }}>
-          <div className="card-title" style={{ margin: 0 }}>Daily notes &amp; reviews</div>
-          <small className="muted">
-            {st?.ready
-              ? <>Writing to <b>{vaultLabel}</b>. Today: <code>{st.daily.today}</code></>
-              : st?.reason || "Loading…"}
-          </small>
-        </div>
-        <Switch
-          checked={!!st?.enabled}
-          disabled={!st?.vault}
-          onChange={(v) => set({ "obsidian.daily.enabled": v })}
-          label="Obsidian daily notes"
-        />
-      </div>
-
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 12, alignItems: "center" }}>
-        <small className="muted" style={{ minWidth: 120 }}>Vault: {vaultLabel}</small>
-        {st?.detected && (
-          <button className="primary small" disabled={!!busy} onClick={() => run("detect", () => api.obsidian.useDetectedVault())}>
-            Use “{st.detected.split(/[\\/]/).pop()}”
-          </button>
-        )}
-        <button className="ghost small" disabled={!!busy} onClick={() => run("pick", () => api.obsidian.pickVault())}>
-          {st?.vault ? "Change folder…" : "Pick folder…"}
-        </button>
-      </div>
-
-      {st?.vault && (
-        <small className="muted" style={{ display: "block", marginTop: 6 }}>
-          From your Obsidian daily-notes settings: folder <code>{st.daily.folder || "/"}</code>, format <code>{st.daily.format}</code>
-          {st.daily.template ? <>, template <code>{st.daily.template}</code></> : null}.
-        </small>
-      )}
-
-      <div style={{ display: "grid", gap: 6, marginTop: 12 }}>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: 0 }}>
-          <input type="checkbox" checked={flag("obsidian.daily.logFocus")} onChange={(e) => set({ "obsidian.daily.logFocus": e.target.checked })} />
-          <span>Log each finished focus block (one line, with how it ended)</span>
-        </label>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: "0 0 0 24px" }}>
-          <input type="checkbox" disabled={!flag("obsidian.daily.logFocus")} checked={flag("obsidian.daily.logAllTimers")} onChange={(e) => set({ "obsidian.daily.logAllTimers": e.target.checked })} />
-          <span className="muted">Also rest / leisure timers</span>
-        </label>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: 0 }}>
-          <input type="checkbox" checked={flag("obsidian.daily.autoSummary")} onChange={(e) => set({ "obsidian.daily.autoSummary": e.target.checked })} />
-          <span>Day summary when you close the day (and for days the app missed)</span>
-        </label>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: 0 }}>
-          <input type="checkbox" checked={flag("obsidian.reviews.weeklyReminder")} onChange={(e) => set({ "obsidian.reviews.weeklyReminder": e.target.checked })} />
-          <span>Sunday evening: write the weekly review and tell me</span>
-        </label>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: 0 }}>
-          <input type="checkbox" checked={flag("obsidian.reviews.aiReflection")} onChange={(e) => set({ "obsidian.reviews.aiReflection": e.target.checked })} />
-          <span>Local AI reflection in the weekly review <small className="muted">(Ollama · numbers only, never your journal)</small></span>
-        </label>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: 0 }}>
-          <input type="checkbox" checked={flag("obsidian.daily.aiNextStep")} onChange={(e) => set({ "obsidian.daily.aiNextStep": e.target.checked })} />
-          <span>“Tomorrow:” suggestion in the day summary <small className="muted">(Ollama · picks from open tasks)</small></span>
-        </label>
-      </div>
-
-      <details style={{ marginTop: 10 }}>
-        <summary className="muted" style={{ cursor: "pointer" }}>Headings &amp; folders</summary>
-        <div style={{ display: "grid", gridTemplateColumns: "max-content minmax(160px, 260px)", gap: "6px 12px", marginTop: 8, alignItems: "center" }}>
-          {[
-            ["obsidian.daily.captureHeading", "Quick captures"],
-            ["obsidian.daily.focusHeading", "Focus blocks"],
-            ["obsidian.daily.summaryHeading", "Day summary"],
-            ["obsidian.reviews.folder", "Weekly reviews folder"],
-          ].map(([key, label]) => (
-            <React.Fragment key={key}>
-              <small className="muted">{label}</small>
-              <input
-                value={headings[key] ?? ""}
-                onChange={(e) => setHeadings((h) => ({ ...h, [key]: e.target.value }))}
-                onBlur={() => saveHeading(key)}
-                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-              />
-            </React.Fragment>
-          ))}
-        </div>
-      </details>
-
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 14 }}>
-        <button className="ghost small" disabled={!st?.vault || !!busy} onClick={() => run("today", () => api.obsidian.openToday())}>
-          Open today's note
-        </button>
-        <button className="ghost small" disabled={!st?.ready || !!busy} onClick={() => run("summary", () => api.obsidian.writeDaySummary())}>
-          {busy === "summary" ? "Writing…" : "Write today's summary"}
-        </button>
-        <button className="primary small" disabled={!st?.ready || !!busy} onClick={() => run("week", () => api.obsidian.writeWeeklyReview({ open: true }))}>
-          {busy === "week" ? "Writing…" : "Weekly review"}
-        </button>
-      </div>
-      <small className="muted" style={{ display: "block", marginTop: 8 }}>
-        Your notes are edited in place; generated blocks are replaced, never duplicated. The private journal is never written to the vault.
-      </small>
+    <div className="set-group">
+      <Row label="Vault" sub={vaultLabel}>
+        {st?.detected && <button type="button" className="primary small" disabled={!!busy} onClick={() => run("detect", () => api.obsidian.useDetectedVault())}>Use “{st.detected.split(/[\\/]/).pop()}”</button>}
+        <button type="button" className="ghost small" disabled={!!busy} onClick={() => run("pick", () => api.obsidian.pickVault())}>{st?.vault ? "Change" : "Choose folder"}</button></Row>
+      <ToggleRow label="Daily notes & reviews" sub={st?.ready ? place : st?.reason || "Loading…"} checked={!!st?.enabled} disabled={!st?.vault} onChange={(v) => set({ "obsidian.daily.enabled": v })} />
+      {st?.enabled && <>
+        {pref("obsidian.daily.logFocus", "Add each focus block")}
+        {pref("obsidian.daily.logAllTimers", "Add breaks and leisure too", undefined, !flag("obsidian.daily.logFocus"))}
+        {pref("obsidian.daily.autoSummary", "Add a summary at the end of the day")}
+        {pref("obsidian.daily.aiNextStep", "Suggest a step for tomorrow", "Local AI picks from your open tasks.")}
+        {pref("obsidian.reviews.weeklyReminder", "Write a weekly review on Sunday evening")}
+        {pref("obsidian.reviews.aiReflection", "Add a reflection to the weekly review", "Local AI reads the numbers, never your journal.")}
+        <Row label="Write now">
+          <button type="button" className="ghost small" disabled={!st?.vault || !!busy} onClick={() => run("today", () => api.obsidian.openToday())}>Open today</button>
+          <button type="button" className="ghost small" disabled={!st?.ready || !!busy} onClick={() => run("summary", () => api.obsidian.writeDaySummary())}>{busy === "summary" ? "Writing…" : "Day summary"}</button>
+          <button type="button" className="ghost small" disabled={!st?.ready || !!busy} onClick={() => run("week", () => api.obsidian.writeWeeklyReview({ open: true }))}>{busy === "week" ? "Writing…" : "Weekly review"}</button></Row>
+        <details className="set-fold"><summary><span className="set-name">Headings and folder</span></summary>
+          {[["obsidian.daily.captureHeading", "Quick notes"], ["obsidian.daily.focusHeading", "Focus blocks"], ["obsidian.daily.summaryHeading", "Day summary"], ["obsidian.reviews.folder", "Weekly reviews folder"]].map(([key, label]) =>
+            <TextRow key={key} label={label} value={headings[key] ?? ""} onChange={(v) => setHeadings((h) => ({ ...h, [key]: v }))} onSave={() => saveHeading(key)} />)}
+        </details>
+      </>}
     </div>
   );
 }
@@ -1017,15 +658,6 @@ function ObsidianCard({ setMsg }) {
 // Planner agent: enable the always-on loop, pick the LLM route, and opt into
 // auto-acting (arming a focus block for you on high-confidence drift).
 function PlannerAgentCard() {
-  const [dayStrip, setDayStrip] = useState(true);
-  useEffect(() => {
-    api.settings?.get?.("dashboard.dayPlan.visible").then((v) => setDayStrip(v !== "0")).catch(() => {});
-  }, []);
-  function toggleDayStrip(v) {
-    setDayStrip(v);
-    api.settings?.set?.("dashboard.dayPlan.visible", v ? "1" : "0");
-    if (v) api.settings?.set?.("dashboard.dayPlan.snoozedOn", "");
-  }
   const [on, setOn] = useState(true);
   const [autoAct, setAutoAct] = useState(false);
   const [model, setModel] = useState("auto");
@@ -1043,31 +675,14 @@ function PlannerAgentCard() {
   function setAuto(v) { setAutoAct(v); api.settings?.set?.("planner.autoAct", v ? "1" : "0"); }
   function pickModel(m) { setModel(m); api.settings?.set?.("planner.model", m); }
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="row between" style={{ alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <div className="card-title" style={{ margin: 0 }}>Suggest a next step when I drift</div>
-        </div>
-        <Switch checked={on} onChange={toggle} label="Planner agent" />
-      </div>
-      <div className="row" style={{ gap: 24, alignItems: "center", justifyContent: "flex-start", flexWrap: "wrap", marginTop: 12 }}>
-        <label className="row" style={{ gap: 6, alignItems: "center", margin: 0, flexShrink: 0 }}>
-          <span className="muted">Model</span>
-          <select value={model} onChange={(e) => pickModel(e.target.value)} disabled={!on}>
-            <option value="auto">Automatic</option>
-            <option value="local">Local only</option>
-            <option value="cloud" disabled={!hasCloud}>Gemini</option>
-          </select>
-        </label>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: 0, cursor: on ? "pointer" : "default", maxWidth: 420 }}>
-          <input type="checkbox" checked={autoAct} disabled={!on} onChange={(e) => setAuto(e.target.checked)} style={{ flexShrink: 0 }} />
-          <span>Start a focus block for me when I drift far</span>
-        </label>
-        <label className="row" style={{ gap: 8, alignItems: "center", margin: 0, cursor: "pointer" }}>
-          <input type="checkbox" checked={dayStrip} onChange={(e) => toggleDayStrip(e.target.checked)} style={{ flexShrink: 0 }} />
-          <span>Show “Your day” on Today</span>
-        </label>
-      </div>
+    <div className="set-group">
+      <ToggleRow label="Suggest a next step when I drift" checked={on} onChange={toggle} />
+      <ToggleRow label="Start a focus block for me when I drift far" checked={autoAct} disabled={!on} onChange={setAuto} />
+      <Row label="Written by" disabled={!on}><select aria-label="Model for suggestions" value={model} onChange={(e) => pickModel(e.target.value)} disabled={!on}>
+        <option value="auto">Automatic</option>
+        <option value="local">This PC only</option>
+        <option value="cloud" disabled={!hasCloud}>Gemini</option>
+      </select></Row>
     </div>
   );
 }
@@ -1096,53 +711,16 @@ function ActivityTab({ all, setAll, save, setMsg }) {
     setMsg("Tracking off.");
   }
 
+  const number = (key, fallback) => ({ value: Number(all[key] || fallback), onSave: (n) => { setAll({ ...all, [key]: String(n) }); save(key, String(n)); } });
   return (
     <>
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card set-group">
         <ToggleRow label="Track app use" checked={!!status?.running} disabled={loading||!status} onChange={(on) => on ? start() : stop()} />
-        <div className="settings-divider" />
-        <div className="grid-2">
-          <div className="form-row">
-            <label>Break reminder after (minutes)</label>
-            <input type="number" min={10} max={240} step={5}
-              value={all["activity.nudgeAfterMin"] || 45}
-              onChange={(e) => setAll({ ...all, "activity.nudgeAfterMin": e.target.value })}
-              onBlur={(e) => save("activity.nudgeAfterMin", e.target.value)} />
-          </div>
-          <div className="form-row">
-            <label>Count as away after (minutes)</label>
-            <input type="number" min={1} max={60} step={1}
-              value={all["activity.idleThresholdMin"] || 5}
-              onChange={(e) => setAll({ ...all, "activity.idleThresholdMin": e.target.value })}
-              onBlur={(e) => save("activity.idleThresholdMin", e.target.value)} />
-          </div>
-          <div className="form-row">
-            <label>Distraction warning after (minutes)</label>
-            <input type="number" min={2} max={120} step={1}
-              value={all["activity.distractionNudgeMin"] || 10}
-              onChange={(e) => setAll({ ...all, "activity.distractionNudgeMin": e.target.value })}
-              onBlur={(e) => save("activity.distractionNudgeMin", e.target.value)} />
-          </div>
-          <div className="form-row">
-            <label>Weekly work target (hours)</label>
-            <input type="number" min={0} max={100} step={1}
-              value={all["activity.weeklyTargetHours"] ?? 35}
-              onChange={(e) => setAll({ ...all, "activity.weeklyTargetHours": e.target.value })}
-              onBlur={(e) => save("activity.weeklyTargetHours", e.target.value)} />
-          </div>
-          <div className="form-row">
-            <label className="row" style={{ gap: 8, alignItems: "center", cursor: "pointer" }}>
-              <input type="checkbox"
-                checked={all["timer.strictGuard"] === "1"}
-                onChange={(e) => {
-                  const v = e.target.checked ? "1" : "0";
-                  setAll({ ...all, "timer.strictGuard": v });
-                  save("timer.strictGuard", v);
-                }} />
-              <span>Bring Apex forward on distractions during focus</span>
-            </label>
-          </div>
-        </div>
+        <NumberRow label="Remind me to take a break after" unit="min" min={10} max={240} step={5} {...number("activity.nudgeAfterMin", 45)} />
+        <NumberRow label="Count me as away after" unit="min" min={1} max={60} {...number("activity.idleThresholdMin", 5)} />
+        <NumberRow label="Warn about a distraction after" unit="min" min={2} max={120} {...number("activity.distractionNudgeMin", 10)} />
+        <NumberRow label="Weekly work target" unit="hours" min={0} max={100} value={Number(all["activity.weeklyTargetHours"] ?? 35)} onSave={(n) => { setAll({ ...all, "activity.weeklyTargetHours": String(n) }); save("activity.weeklyTargetHours", String(n)); }} />
+        <ToggleRow label="Bring Apex forward on distractions during focus" checked={all["timer.strictGuard"] === "1"} onChange={(on) => { const v = on ? "1" : "0"; setAll({ ...all, "timer.strictGuard": v }); save("timer.strictGuard", v); }} />
       </div>
 
       <div className="card">
@@ -1162,6 +740,7 @@ function fmtHM(mins) {
   return `${h}h ${m}m`;
 }
 
+const CATEGORIES = [["productive", "Productive"], ["neutral", "Neutral"], ["distraction", "Distraction"], ["leisure", "Leisure"], ["rest", "Rest"], ["other", "Other"]];
 function CategorizationOverrides() {
   const [list, setList] = useState([]);
   const [form, setForm] = useState({ app: "", category: "productive" });
@@ -1217,74 +796,16 @@ function CategorizationOverrides() {
 
   return (
     <div className="cat-overrides">
-      <form
-        className="cat-overrides-form"
-        onSubmit={(e) => { e.preventDefault(); add(); }}
-      >
-        <input
-          placeholder="App name from recent activity"
-          value={form.app}
-          onChange={(e) => setForm({ ...form, app: e.target.value })}
-        />
-        <select
-          value={form.category}
-          onChange={(e) => setForm({ ...form, category: e.target.value })}
-        >
-          <option value="productive">Productive</option>
-          <option value="neutral">Neutral</option>
-          <option value="distraction">Distraction</option>
-          <option value="leisure">Leisure</option>
-          <option value="rest">Rest</option>
-          <option value="other">Other</option>
-        </select>
-        <button className="primary" type="submit">Add</button>
+      <form className="cat-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input aria-label="App" placeholder="App name" value={form.app} onChange={(e) => setForm({ ...form, app: e.target.value })} />
+        <select aria-label="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{CATEGORIES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+        <button className="ghost small" type="submit" disabled={!form.app.trim()}>Add</button>
       </form>
-      <div className="cat-recent-apps" aria-label="Recent apps">
-        {recentApps.length === 0 ? (
-          <small className="muted">Recent apps appear here once the tracker records activity.</small>
-        ) : (
-          recentApps.map((app) => (
-            <button
-              key={app}
-              type="button"
-              className={form.app.toLowerCase() === app.toLowerCase() ? "active" : ""}
-              onClick={() => setForm((f) => ({ ...f, app }))}
-              title={app}
-            >
-              {prettyAppName(app)}
-            </button>
-          ))
-        )}
-      </div>
-      {err && <small className="error" style={{ display: "block", marginBottom: 8 }}>{err}</small>}
-
-      {list.length === 0 ? (
-        <div className="cat-overrides-empty muted">
-          No changes yet.
-        </div>
-      ) : (
-        <ul className="cat-overrides-list">
-          {list.map((x) => (
-            <li key={x.app} className="cat-overrides-row">
-              <div className="cat-overrides-app">
-                <span title={x.app}>{prettyAppName(x.app)}</span>
-              </div>
-              <span className={`pill cat-overrides-pill cat-${x.category}`}>
-                {x.category}
-              </span>
-              <button
-                type="button"
-                className="ghost xsmall"
-                onClick={() => remove(x.app)}
-                title="Remove override"
-                aria-label={`Remove override for ${x.app}`}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {recentApps.length > 0 && <div className="pick-chips" aria-label="Recent apps">{recentApps.map((app) => <button key={app} type="button" aria-pressed={form.app.toLowerCase() === app.toLowerCase()} onClick={() => setForm((f) => ({ ...f, app }))}>{prettyAppName(app)}</button>)}</div>}
+      {err && <p className="error" role="alert">{err}</p>}
+      {list.map((x) => <Row key={x.app} label={prettyAppName(x.app)}>
+        <select aria-label={"Category for " + x.app} value={x.category} onChange={async (e) => { await api.settings.set("activity.overrides." + x.app, e.target.value); refresh(); }}>{CATEGORIES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+        <button type="button" className="ghost small" aria-label={"Remove " + x.app} onClick={() => remove(x.app)}>Remove</button></Row>)}
     </div>
   );
 }
@@ -1327,7 +848,7 @@ function LanHubPanel({ setMsg }) {
   const phones = s.devices || [];
   const time = (value) => new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
+    <div className="card set-group">
       <ToggleRow
         label="Sync over Wi-Fi when the server is down"
         sub={s.error || "Not encrypted, so only use it on networks you trust."}
@@ -1335,21 +856,11 @@ function LanHubPanel({ setMsg }) {
         disabled={busy === "toggle"}
         onChange={() => run("toggle", () => api.lanHub.setEnabled(!s.enabled))}
       />
-      {phones.map((d) => (
-        <div className="settings-line" key={d.id}>
-          <div className="fill">
-            <span>{d.name}</span>
-            <small className="muted">Last seen {time(d.last_seen_at)}</small>
-          </div>
-          <button type="button" className="ghost small" disabled={busy === "unlink:" + d.id} onClick={() => run("unlink:" + d.id, () => api.lanHub.unlink(d.id))}>Unlink</button>
-        </div>
-      ))}
-      {s.running && <div className="settings-line">
-        {s.code
-          ? <div className="fill"><strong className="pairing-qr-code" style={{ margin: 0 }}>{s.code.code}</strong><small className="muted">Until {new Date(s.code.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></div>
-          : <span className="fill">Link a phone by code</span>}
-        <button type="button" className="ghost small" disabled={busy === "code"} onClick={() => run("code", api.lanHub.newCode)}>{s.code ? "New code" : "Show code"}</button>
-      </div>}
+      {phones.map((d) => <Row key={d.id} label={d.name} sub={"Last seen " + time(d.last_seen_at)}>
+        <button type="button" className="ghost small" disabled={busy === "unlink:" + d.id} onClick={() => run("unlink:" + d.id, () => api.lanHub.unlink(d.id))}>Unlink</button></Row>)}
+      {s.running && <Row label="Link a phone by code" sub={s.code ? "Works until " + new Date(s.code.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : undefined}>
+        {s.code && <strong className="set-code">{s.code.code}</strong>}
+        <button type="button" className="ghost small" disabled={busy === "code"} onClick={() => run("code", api.lanHub.newCode)}>{s.code ? "New code" : "Show code"}</button></Row>}
     </div>
   );
 }
@@ -1472,17 +983,13 @@ function CloudWellbeingPanel({ save, setMsg }) {
   const ready = !!apiBase && !!adminToken;
 
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="desk-row">
-        <div className="fill">
-          <div className="card-title" style={{ margin: 0 }}>{paired ? "Connected" : "Not connected"}</div>
-          {status?.lastSyncAt && <small className="muted">Last sync {time(status.lastSyncAt)}</small>}
-        </div>
+    <div className="card set-group">
+      <Row label={paired ? "Connected" : "Not connected"} sub={status?.lastSyncAt ? "Last sync " + time(status.lastSyncAt) : paired ? undefined : "Add your server below, then connect."}>
         {paired && <button type="button" className="ghost small" onClick={syncNow} disabled={busy === "sync"}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>}
         {paired
           ? <button type="button" className="primary small" onClick={phoneCode} disabled={busy === "code" || !ready}>Add a phone</button>
           : <button type="button" className="primary small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>{busy === "pair" ? "Connecting…" : "Connect this PC"}</button>}
-      </div>
+      </Row>
 
       {code && (
         <div className="pairing-qr-card">
@@ -1496,40 +1003,22 @@ function CloudWellbeingPanel({ save, setMsg }) {
       )}
 
       {paired && tokenDead && (
-        <div className="desk-row" role="alert">
-          <span className="fill error">This PC was unlinked from another device, so sync has stopped.</span>
-          <button type="button" className="primary small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>Connect again</button>
-        </div>
+        <Row alert label="Sync has stopped" sub="This PC was unlinked from another device.">
+          <button type="button" className="primary small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>Connect again</button></Row>
       )}
       {status?.lastError && !tokenDead && <p className="error" role="alert">Last sync failed: {status.lastError}</p>}
 
-      <div className="settings-divider" />
       <ToggleRow label="Sync phone screen time automatically" checked={!!status?.auto} disabled={!paired} onChange={toggleAuto} />
 
-      {paired && devices.map((d) => (
-        <div key={d.id} className="settings-line">
-          <div className="fill">
-            <span>{d.name}{d.id === selfId ? " (this PC)" : ""}</span>
-            {d.last_seen_at && <small className="muted">Last seen {time(d.last_seen_at)}</small>}
-          </div>
-          <button type="button" className="ghost small" onClick={() => unlink(d)} disabled={busy === "unlink:" + d.id}>Unlink</button>
-        </div>
-      ))}
+      {paired && devices.map((d) => <Row key={d.id} label={d.name + (d.id === selfId ? " (this PC)" : "")} sub={d.last_seen_at ? "Last seen " + time(d.last_seen_at) : undefined}>
+        <button type="button" className="ghost small" onClick={() => unlink(d)} disabled={busy === "unlink:" + d.id}>Unlink</button></Row>)}
 
-      <details className="settings-more" open={status && !paired ? true : undefined}>
-        <summary>Server</summary>
-        <div className="form-row">
-          <label>Address</label>
-          <input value={apiBase} placeholder="https://apex.example.com" onChange={(e) => setApiBase(e.target.value)} onBlur={() => save("cloud.apiBase", apiBase)} />
-        </div>
-        <div className="form-row">
-          <label>Server password</label>
-          <input type="password" value={adminToken} onChange={(e) => setAdminToken(e.target.value)} onBlur={() => save("cloud.adminToken", adminToken)} />
-        </div>
-        <div className="desk-row">
-          {paired && <button type="button" className="ghost small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>Connect again</button>}
-          <button type="button" className="ghost small" onClick={openWebApp} disabled={busy === "web" || !apiBase}>Open Apex in a browser</button>
-        </div>
+      <details className="set-fold" open={status && !paired ? true : undefined}>
+        <summary><span className="set-name">Server</span></summary>
+        <TextRow label="Address" placeholder="https://apex.example.com" value={apiBase} onChange={setApiBase} onSave={(v) => save("cloud.apiBase", v)} />
+        <TextRow label="Server password" type="password" value={adminToken} onChange={setAdminToken} onSave={(v) => save("cloud.adminToken", v)} />
+        <Row label="Apex in a browser"><button type="button" className="ghost small" onClick={openWebApp} disabled={busy === "web" || !apiBase}>Open</button></Row>
+        {paired && <Row label="Pair this PC again"><button type="button" className="ghost small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>Connect again</button></Row>}
       </details>
     </div>
   );
@@ -1545,45 +1034,19 @@ function CpTab({ all, setAll, save }) {
     finally { setLoading(false); }
   }
 
+  const names = { leetcode: "LeetCode", codeforces: "Codeforces", codechef: "CodeChef" };
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="card-title">My handles</div>
-      <HandleRow k="cp.leetcode"   label="LeetCode"   all={all} setAll={setAll} save={save} />
-      <HandleRow k="cp.codeforces" label="Codeforces" all={all} setAll={setAll} save={save} />
-      <HandleRow k="cp.codechef"   label="CodeChef"   all={all} setAll={setAll} save={save} />
-      <div className="row" style={{ marginTop: 8 }}>
-        <button className="primary" onClick={refreshSelf} disabled={loading}>
-          {loading ? "Refreshing…" : "Refresh stats"}
-        </button>
-      </div>
-      {selfStats?.results && (
-        <div style={{ marginTop: 10 }}>
-          {Object.entries(selfStats.results).map(([plat, r]) => (
-            <div key={plat} className="sub" style={{ marginTop: 6 }}>
-              <strong>{({leetcode:"LeetCode",codeforces:"Codeforces",codechef:"CodeChef"})[plat]||plat}</strong>: {r.ok
-                ? `@${r.handle} · solved ${r.totalSolved ?? "-"}${r.rating ? ` · rating ${r.rating}` : ""}`
-                : <span className="muted">error - {r.error}</span>}
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="set-group">
+      {Object.entries(names).map(([id, name]) => {
+        const r = selfStats?.results?.[id], key = "cp." + id;
+        const sub = !r ? undefined : r.ok ? `${r.totalSolved ?? 0} solved${r.rating ? `, rating ${r.rating}` : ""}` : r.error;
+        return <TextRow key={id} label={name} sub={sub} placeholder="Username" value={all[key] || ""} onChange={(v) => setAll({ ...all, [key]: v })} onSave={(v) => save(key, v)} />;
+      })}
+      <Row label="My numbers"><button type="button" className="ghost small" onClick={refreshSelf} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></Row>
     </div>
   );
 }
 
-function HandleRow({ k, label, all, setAll, save }) {
-  return (
-    <div className="form-row">
-      <label>{label}</label>
-      <input
-        value={all[k] || ""}
-        placeholder={`your ${label} username`}
-        onChange={(e) => setAll({ ...all, [k]: e.target.value })}
-        onBlur={(e) => save(k, e.target.value)}
-      />
-    </div>
-  );
-}
 
 function OllamaTab({ all, setAll, save }) {
   const [models, setModels] = useState([]);
@@ -1631,22 +1094,18 @@ function OllamaTab({ all, setAll, save }) {
 
   return (
     <>
-      <div className="settings-panel">
-        <div className="desk-row">
-          <h3 className="fill" style={{ margin: 0 }}>Ollama</h3>
-          {ok ? <span className="muted">Running</span> : ok === null ? null : <button className="primary small" onClick={startOllama} disabled={starting}>{starting ? "Starting…" : "Start"}</button>}
-        </div>
-        {startMsg && <p className="error" role="alert">{startMsg}</p>}
+      <div className="settings-panel set-group">
+        <h3>Ollama</h3>
+        <Row label={ok ? "Running" : ok === null ? "Checking" : "Not running"} sub={startMsg || undefined} alert={!!startMsg}>
+          {ok === false && <button type="button" className="primary small" onClick={startOllama} disabled={starting}>{starting ? "Starting…" : "Start"}</button>}</Row>
         <ToggleRow label="Start with Apex" checked={autoStart} onChange={(on) => { setAll({ ...all, "ollama.autoStart": String(on) }); save("ollama.autoStart", String(on)); }} />
-        <div className="settings-line">
-          <span className="fill">Model for plans, reviews and recaps</span>
-          <select aria-label="Model for plans, reviews and recaps" value={all["ollama.model"] || ""} style={{ width: "auto", maxWidth: 260 }}
+        <Row label="Model for plans, reviews and recaps">
+          <select aria-label="Model for plans, reviews and recaps" value={all["ollama.model"] || ""}
             onChange={(e) => { setAll({ ...all, "ollama.model": e.target.value }); save("ollama.model", e.target.value); }}>
             <option value="">Automatic{best ? ` (${best})` : ""}</option>
             {all["ollama.model"] && !models.includes(all["ollama.model"]) && <option value={all["ollama.model"]}>{all["ollama.model"]}</option>}
             {models.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </div>
+          </select></Row>
       </div>
 
       <Collapse title="About you">
@@ -1704,7 +1163,7 @@ function OllamaTab({ all, setAll, save }) {
             value={all["user.aboutMe"] || ""}
             onChange={(e) => setAll({ ...all, "user.aboutMe": e.target.value })}
             onBlur={(e) => save("user.aboutMe", e.target.value)}
-            style={{ fontFamily: "var(--font-code)", fontSize: 12, lineHeight: 1.5 }}
+            
           />
         </div>
       </div>
@@ -1718,61 +1177,43 @@ function OllamaTab({ all, setAll, save }) {
 // user can see exactly what each URL/prefix combo did.
 function GithubTab({ all, setAll, save }) {
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="card-title">GitHub</div>
-      <div className="form-row">
-        <label>Username</label>
-        <input
-          type="text"
-          value={all["github.username"] || ""}
-          placeholder="e.g. ada-lovelace"
-          onChange={(e) => setAll({ ...all, "github.username": e.target.value })}
-          onBlur={(e) => save("github.username", e.target.value.trim())}
-        />
-      </div>
-      <div className="form-row" style={{ marginTop: 10 }}>
-        <label>Access token (optional)</label>
-        <input type="password" value={all["github.token"] || ""} placeholder="ghp_…"
-          onChange={(e) => setAll({ ...all, "github.token": e.target.value })}
-          onBlur={(e) => save("github.token", e.target.value)} />
-      </div>
+    <div className="set-group">
+      <TextRow label="Username" value={all["github.username"] || ""} onChange={(v) => setAll({ ...all, "github.username": v })} onSave={(v) => save("github.username", v)} />
+      <TextRow label="Access token" sub="Optional. Raises GitHub's limits." type="password" value={all["github.token"] || ""} onChange={(v) => setAll({ ...all, "github.token": v })} onSave={(v) => save("github.token", v)} />
     </div>
   );
 }
 
 function DangerZone({ setMsg }) {
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
+    <div className="set-group">
       <DangerRow
-        label="Clear activity history"
+        label="Activity history"
         sub="Deletes recorded sessions and time entries. Tasks, schedule and goals stay."
         confirmWord="clear"
-        buttonLabel="Clear activity"
+        buttonLabel="Clear"
         onConfirm={async () => {
           const r = await api.activity?.clearAll?.();
           if (r?.ok) setMsg("Activity history cleared.");
           else setMsg("Failed: " + (r?.error || "unknown"));
         }}
       />
-      <hr className="soft" />
       <DangerRow
-        label="Clear schedule"
+        label="Schedule"
         sub="Deletes every class, calendar entry and course material."
         confirmWord="clear schedule"
-        buttonLabel="Clear schedule"
+        buttonLabel="Clear"
         onConfirm={async () => {
           const r = await api.schedule?.clearAll?.();
           if (r?.ok) setMsg("Schedule cleared. Re-sync or import to repopulate.");
           else setMsg("Failed: " + (r?.error || "unknown"));
         }}
       />
-      <hr className="soft" />
       <DangerRow
-        label="Clear activity and schedule"
+        label="Activity and schedule"
         sub="Tasks, notes, goals and connections stay."
-        confirmWord="DELETE EVERYTHING"
-        buttonLabel="Clear both"
-        destructive
+        confirmWord="clear both"
+        buttonLabel="Clear"
         onConfirm={async () => {
           const a = await api.activity?.clearAll?.();
           const b = await api.schedule?.clearAll?.();
@@ -1784,92 +1225,48 @@ function DangerZone({ setMsg }) {
   );
 }
 
-function DangerRow({ label, sub, confirmWord, buttonLabel, onConfirm, destructive }) {
-  const [stage, setStage] = useState("idle"); // idle | confirming | running
-  const [input, setInput] = useState("");
-  const matches = input.trim().toLowerCase() === confirmWord.toLowerCase();
-  return (
-    <div className="row between" style={{ gap: 12, alignItems: "flex-start", padding: "10px 0" }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <strong>{label}</strong>
-        <small className="muted" style={{ display: "block", marginTop: 4 }}>
-          {sub}
-        </small>
-        {stage === "confirming" && (
-          <div className="row" style={{ gap: 6, marginTop: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <small className="muted">
-              Type <code>{confirmWord}</code> to confirm:
-            </small>
-            <input
-              autoFocus
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              style={{ flex: 1, minWidth: 160, maxWidth: 320, height: 30 }}
-              placeholder={confirmWord}
-            />
-            <button
-              type="button"
-              className={destructive ? "primary" : "primary"}
-              disabled={!matches || stage === "running"}
-              onClick={async () => {
-                setStage("running");
-                try { await onConfirm(); } finally {
-                  setStage("idle"); setInput("");
-                }
-              }}
-              style={destructive ? { background: "var(--distraction)", color: "#fff" } : undefined}
-            >
-              {stage === "running" ? "Clearing…" : "Confirm"}
-            </button>
-            <button
-              type="button"
-              className="ghost xsmall"
-              onClick={() => { setStage("idle"); setInput(""); }}
-            >
-              Cancel
-            </button>
-          </div>
-        )}
-      </div>
-      {stage === "idle" && (
-        <button
-          type="button"
-          className={destructive ? "ghost" : "ghost"}
-          onClick={() => setStage("confirming")}
-          style={destructive ? { borderColor: "var(--distraction)", color: "var(--distraction)" } : undefined}
-        >
-          {buttonLabel}
-        </button>
-      )}
-    </div>
-  );
+function DangerRow({ label, sub, confirmWord, buttonLabel, onConfirm }) {
+  const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [input, setInput] = useState("");
+  const close = () => { setAsking(false); setInput(""); };
+  async function go(e) {
+    e.preventDefault();
+    if (input.trim().toLowerCase() !== confirmWord || busy) return;
+    setBusy(true);
+    try { await onConfirm(); } finally { setBusy(false); close(); }
+  }
+  return <>
+    <Row label={label} sub={sub}>{!asking && <button type="button" className="ghost small set-danger" aria-label={buttonLabel + " " + label.toLowerCase()} onClick={() => setAsking(true)}>{buttonLabel}</button>}</Row>
+    {asking && <form className="set-confirm" onSubmit={go}>
+      <input autoFocus aria-label={`Type ${confirmWord} to confirm`} placeholder={`Type "${confirmWord}"`} value={input} onChange={(e) => setInput(e.target.value)} />
+      <button className="small danger" disabled={busy || input.trim().toLowerCase() !== confirmWord}>{busy ? "Clearing…" : "Clear for good"}</button>
+      <button type="button" className="ghost small" onClick={close}>Cancel</button>
+    </form>}
+  </>;
 }
 
 function BackupTab({ setMsg }) {
   const [dbInfo, setDbInfo] = useState(null);
-  useEffect(() => { api.backup.info().then(setDbInfo); }, []);
+  const [last, setLast] = useState("");
+  useEffect(() => { api.backup.info().then(setDbInfo); api.settings.get("backup.lastAt").then((v) => setLast(v || "")).catch(() => {}); }, []);
 
   async function exportDb() {
     const res = await api.backup.export();
-    if (res.ok) { setMsg("Backed up to " + res.path); setTimeout(() => setMsg(null), 3000); }
+    if (res.ok) { const now = new Date().toISOString(); setLast(now); api.settings.set("backup.lastAt", now).catch(() => {}); setMsg("Backed up to " + res.path); setTimeout(() => setMsg(null), 3000); }
     else if (!res.canceled) setMsg("Error: " + (res.error || "unknown"));
   }
   async function importDb() {
     const res = await api.backup.import();
-    if (res.ok) setMsg("Database replaced - Apex will relaunch.");
+    if (res.ok) setMsg("Backup restored. Apex will restart.");
     else if (!res.canceled) setMsg("Error: " + (res.error || "unknown"));
   }
 
+  const when = (value) => new Date(value).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      {dbInfo?.modified && <p className="muted" style={{ marginBottom: 10 }}>Last saved {new Date(dbInfo.modified).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, {(dbInfo.sizeBytes / 1048576).toFixed(1)} MB</p>}
-      <div className="row">
-        <button className="primary" onClick={exportDb}>Save a backup</button>
-        <button onClick={importDb}>Restore a backup</button>
-      </div>
-      <small className="hint" style={{ display: "block", marginTop: 8 }}>
-        Restoring replaces everything in Apex. Your current data is kept beside it as apex-prev.sqlite.
-      </small>
+    <div className="card set-group">
+      <Row label="Back up" sub={[last && "Last backup " + when(last), dbInfo?.sizeBytes && (dbInfo.sizeBytes / 1048576).toFixed(0) + " MB"].filter(Boolean).join(", ")}>
+        <button type="button" className="primary small" onClick={exportDb}>Save a backup</button></Row>
+      <Row label="Restore" sub="Replaces everything in Apex. Your current data is kept as a copy.">
+        <button type="button" className="ghost small" onClick={importDb}>Choose a backup</button></Row>
     </div>
   );
 }
@@ -1940,121 +1337,7 @@ function SpotifyTab({ setMsg }) {
     await refresh();
   }
 
-  return (
-    <>
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="row between" style={{ alignItems: "baseline" }}>
-          <div>
-            <div className="card-title" style={{ margin: 0 }}>Spotify</div>
-          </div>
-          <span
-            className={"pill " + (status.connected ? "teal" : "gray")}
-            title={status.connected ? "Connected" : "Not connected"}
-          >
-            {status.connected ? "connected" : "off"}
-          </span>
-        </div>
-
-        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-          {!status.connected ? (
-            <button className="primary" onClick={connect} disabled={busy}>
-              {busy ? "Opening…" : "Connect Spotify"}
-            </button>
-          ) : (
-            <>
-              <small className="muted">
-                Signed in as{" "}
-                <strong>{status.user?.displayName || status.user?.id || "-"}</strong>
-              </small>
-              <button className="ghost" onClick={disconnect}>Disconnect</button>
-            </>
-          )}
-          <button
-            type="button"
-            className="ghost xsmall"
-            onClick={() => setShowCustomId((v) => !v)}
-            title="Use your own Spotify Developer client_id"
-          >
-            {showCustomId ? "Hide" : "Use my own Spotify app"}
-          </button>
-        </div>
-
-        {showCustomId && (
-          <div className="form-row" style={{ marginTop: 10 }}>
-            <label>
-              Custom client_id <small className="muted">(optional - yours from developer.spotify.com)</small>
-            </label>
-            <div className="row" style={{ gap: 6 }}>
-              <input
-                value={customId}
-                placeholder="leave blank to use the bundled default"
-                onChange={(e) => setCustomId(e.target.value)}
-                style={{ flex: 1 }}
-              />
-              <button className="ghost" onClick={saveClientId}>Save</button>
-            </div>
-            <small className="hint" style={{ marginTop: 4 }}>
-              If using your own, register{" "}
-              <code>http://127.0.0.1:8000/callback</code> as a redirect URI.
-            </small>
-          </div>
-        )}
-
-        {status.connected && status.needsReconnectForPlaylistWrite && (
-          <div
-            className="notice warn"
-            style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}
-          >
-            <span style={{ flex: 1, minWidth: 220 }}>
-              Spotify is connected, but this token is missing playlist write permission.
-              Reconnect once to let Apex create/update Zen focus playlists.
-            </span>
-            <button className="ghost small" onClick={connect} disabled={busy}>
-              Reconnect Spotify
-            </button>
-          </div>
-        )}
-      </div>
-
-      {status.connected && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="card-title">Focus playlist</div>
-
-          {status.focusPlaylistUri ? (
-            <div
-              className="row"
-              style={{
-                alignItems: "center",
-                gap: 10,
-                padding: "8px 10px",
-                border: "1px solid var(--border)",
-                borderRadius: 8,
-                background: "var(--bg-elev)",
-              }}
-            >
-              <span style={{ fontSize: 18 }}>▶</span>
-              <strong style={{ flex: 1 }}>{status.focusPlaylistName || "(unnamed)"}</strong>
-              <button className="ghost xsmall" onClick={clearPlaylist}>Clear</button>
-            </div>
-          ) : (
-            <small className="muted">No focus playlist set yet.</small>
-          )}
-
-          <div className="row" style={{ gap: 8, marginTop: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <label className="switch" title="Start the focus playlist on productive timer">
-              <input
-                type="checkbox"
-                checked={!!status.autoPlayFocus}
-                onChange={toggleAutoPlay}
-                disabled={!status.focusPlaylistUri}
-              />
-              <span>Play when a focus timer starts</span>
-            </label>
-            <button
-              className="ghost xsmall"
-              type="button"
-              disabled={!status.focusPlaylistUri}
-              onClick={async () => {
+  async function playNow() {
                 setMsg("Testing focus playlist…");
                 const r = await api.spotify.playFocusPlaylist();
                 if (r?.ok) {
@@ -2066,30 +1349,28 @@ function SpotifyTab({ setMsg }) {
                 } else {
                   setMsg("Test failed: " + (r?.error || "unknown"));
                 }
-              }}
-              title="Try playing the focus playlist right now"
-            >
-              Play now
-            </button>
-          </div>
+  }
 
-          <small className="hint" style={{ display: "block", marginTop: 8 }}>Needs Spotify Premium and Spotify open on a device.</small>
-
-          <hr className="soft" />
-
-          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button className="ghost" onClick={loadMine}>My playlists</button>
-            <input
-              value={search}
-              placeholder="Search playlists…"
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && doSearch()}
-              style={{ flex: 1, minWidth: 200 }}
-            />
-            <button className="ghost" onClick={doSearch} disabled={!search.trim()}>
-              Search
-            </button>
-          </div>
+  return (
+    <>
+      <div className="set-group">
+        <Row label={status.connected ? status.user?.displayName || status.user?.id || "Connected" : "Not connected"} sub="Needs Spotify Premium and Spotify open on a device.">
+          {status.connected ? <button type="button" className="ghost small" onClick={disconnect}>Disconnect</button>
+            : <button type="button" className="primary small" onClick={connect} disabled={busy}>{busy ? "Opening…" : "Connect"}</button>}</Row>
+        {status.connected && status.needsReconnectForPlaylistWrite && <Row label="Apex cannot change playlists yet" sub="Connect once more to allow it."><button type="button" className="ghost small" onClick={connect} disabled={busy}>Connect again</button></Row>}
+        <details className="set-fold"><summary><span className="set-name">Use my own Spotify app</span></summary>
+          <Row label="Client ID" sub="Redirect address: http://127.0.0.1:8000/callback"><input className="set-textbox" aria-label="Spotify client ID" value={customId} onChange={(e) => setCustomId(e.target.value)} />
+            <button type="button" className="ghost small" onClick={saveClientId}>Save</button></Row>
+        </details>
+      </div>
+      {status.connected && (
+        <div className="set-group">
+          <Row label="Focus playlist" sub={status.focusPlaylistUri ? status.focusPlaylistName || "Unnamed" : "None chosen"}>
+            {status.focusPlaylistUri && <><button type="button" className="ghost small" onClick={playNow}>Play</button><button type="button" className="ghost small" onClick={clearPlaylist}>Clear</button></>}</Row>
+          <ToggleRow label="Play when a focus timer starts" checked={!!status.autoPlayFocus} disabled={!status.focusPlaylistUri} onChange={toggleAutoPlay} />
+          <Row label="Find a playlist">
+            <input className="set-textbox" aria-label="Search playlists" value={search} placeholder="Search" onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSearch()} />
+            <button type="button" className="ghost small" onClick={loadMine}>My playlists</button></Row>
 
           {(searchResults.length > 0 || playlists.length > 0) && (
             <div
@@ -2241,107 +1522,53 @@ function RecallTab({ setMsg }) {
   }
 
   const remMin = status.active ? Math.ceil((status.remainingSeconds || 0) / 60) : 0;
+  const cloud = modelMode !== "local";
+  async function keep(s) {
+    const n = await api.notes?.create?.({ title: `Focus: ${s.focus_task || "review"} · ${(s.started_at || "").slice(0, 10)}`, body: s.summary || "", source: "recall", ref_id: String(s.id), tags: ["focus"] });
+    setMsg(n && n.id ? "Saved to Notes." : "Could not save the note.");
+  }
   return (
-    <>
-      <div className="card" style={{ marginBottom: 16 }}>
-        {status.active ? (
-          <div className="desk-row">
-            <div className="fill">
-              <strong>Recording{status.focusTask ? `: ${status.focusTask}` : ""}</strong>
-              <small className="muted" style={{ display: "block" }}>{status.summarizing ? "Writing the recap" : status.focusTask ? "Ends with your focus session" : `${remMin} min left`}</small>
-            </div>
-            {!status.focusTask && <button onClick={stop} disabled={busy}>Stop and write recap</button>}
-          </div>
-        ) : (
-          <div className="desk-row">
-            <label className="fill">Watch the screen and write a recap</label>
-            <select aria-label="Recap length" value={windowMin} onChange={(e) => setWindowMin(e.target.value)} style={{ width: "auto" }}>
-              {[15, 30, 60, 90, 120].map((n) => <option key={n} value={n}>{n} min</option>)}
-            </select>
-            <button className="primary small" onClick={start} disabled={busy}>Start</button>
-          </div>
-        )}
-        <div className="settings-divider" />
-        <ToggleRow label="Include sound" checked={audio} onChange={toggle("recall.audio", setAudio)} />
-        <div className="settings-divider" />
-        <ToggleRow label="Show recaps on the phone" checked={sync} onChange={toggle("recall.sync", setSync)} />
-        <div className="settings-divider" />
-        <div className="settings-line">
-          <span className="fill">Written by</span>
-          <select aria-label="Recap model" value={modelMode} onChange={(e) => setSel("recall.model", setModelMode)(e.target.value)} style={{ width: "auto" }}>
-            <option value="local">This PC only</option>
-            <option value="auto">Automatic</option>
-            <option value="cloud">Gemini first</option>
-          </select>
-        </div>
-        {modelMode !== "local" && <>
-          <small className="muted">Gemini sends screenshots to Google. Google may train on data from free keys.</small>
-          <ToggleRow label="Prefer this PC when it can" checked={preferLocal} onChange={toggle("recall.preferLocal", setPreferLocal)} />
-          <ToggleRow label="Use Gemini for the next recap" checked={deep} disabled={!hasKey} onChange={setDeep} />
-          <div className="settings-line">
-            <span className="fill">Gemini model</span>
-            <select aria-label="Gemini model" value={geminiModel} onChange={(e) => setSel("recall.geminiModel", setGeminiModel)(e.target.value)} style={{ width: "auto" }}>
-              <option value="gemini-2.5-flash-lite">2.5 Flash-Lite</option>
-              <option value="gemini-2.5-flash">2.5 Flash</option>
-              <option value="gemini-2.0-flash-lite">2.0 Flash-Lite</option>
-              <option value="gemini-3.1-flash-lite">3.1 Flash-Lite</option>
-              {!["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash-lite", "gemini-3.1-flash-lite"].includes(geminiModel) && <option value={geminiModel}>{geminiModel}</option>}
-            </select>
-          </div>
-          <div className="desk-row">
-            <input className="fill" type="password" aria-label="Gemini key" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder={hasKey ? "Gemini key saved" : "Gemini key"} />
-            <button className="ghost small" onClick={saveKey} disabled={!keyInput.trim() && !hasKey}>{keyInput.trim() || !hasKey ? "Save" : "Remove key"}</button>
-            {hasKey && <button className="ghost small" onClick={testKey}>Check key</button>}
-          </div>
-          {cloudMsg && <small className="muted" role="status">{cloudMsg}</small>}
-        </>}
-      </div>
-
-      <details className="card recall-history">
-        <summary>
-          <span><strong>Past recaps</strong> <span className="muted">{summaries.length}</span></span>
-        </summary>
-        <div className="recall-history-body">
-          {summaries.length > 0 && (
-            <div className="row between recall-history-actions">
-              <span />
-              <button className="ghost small danger" onClick={clearAll}>Clear all</button>
-            </div>
-          )}
-        {summaries.length === 0 ? (
-          <small className="muted">No recaps yet.</small>
-        ) : (
-          summaries.map((s) => (
-            <div key={s.id} className="recall-history-row">
-              <time>{(s.started_at || "").slice(0, 10)}</time>
-              <div>
-                <strong>
-                  {(s.started_at || "").slice(11, 16)}–{(s.ended_at || "").slice(11, 16)}
-                  {s.focus_task ? `, ${s.focus_task}` : ""}
-                </strong>
-                <small className="muted">{s.summary}</small>
-              </div>
-              <div className="row" style={{ gap: 4, flexShrink: 0 }}>
-                <button
-                  className="ghost xsmall"
-                  title="Save this recap as a searchable note"
-                  onClick={async () => {
-                    const title = `Focus: ${s.focus_task || "review"} · ${(s.started_at || "").slice(0, 10)}`;
-                    const n = await api.notes?.create?.({
-                      title, body: s.summary || "", source: "recall",
-                      ref_id: String(s.id), tags: ["focus"],
-                    });
-                    setMsg(n && n.id ? "Saved recap to Notes." : "Could not save note.");
-                  }}
-                >Save as note</button>
-                <button className="ghost xsmall danger" title="Delete this recap" onClick={() => removeRecap(s.id)}>Remove</button>
-              </div>
-            </div>
-          ))
-        )}
-        </div>
+    <div className="set-group">
+      {status.active
+        ? <Row label={"Recording" + (status.focusTask ? `: ${status.focusTask}` : "")} sub={status.summarizing ? "Writing the recap" : status.focusTask ? "Ends with your focus session" : `${remMin} min left`}>
+            {!status.focusTask && <button type="button" className="ghost small" onClick={stop} disabled={busy}>Stop and write recap</button>}</Row>
+        : <Row label="Record a recap" sub="Watches the screen, then writes what you did.">
+            <select aria-label="Recap length" value={windowMin} onChange={(e) => setWindowMin(e.target.value)}>{[15, 30, 60, 90, 120].map((n) => <option key={n} value={n}>{n} min</option>)}</select>
+            <button type="button" className="primary small" onClick={start} disabled={busy}>Start</button></Row>}
+      <ToggleRow label="Include sound" checked={audio} onChange={toggle("recall.audio", setAudio)} />
+      <ToggleRow label="Show recaps on the phone" checked={sync} onChange={toggle("recall.sync", setSync)} />
+      <Row label="Written by" sub={cloud ? "Gemini sends screenshots to Google, which may train on data from free keys." : undefined}>
+        <select aria-label="Recap model" value={modelMode} onChange={(e) => setSel("recall.model", setModelMode)(e.target.value)}>
+          <option value="local">This PC only</option>
+          <option value="auto">Automatic</option>
+          <option value="cloud">Gemini first</option>
+        </select></Row>
+      {cloud && <>
+        <ToggleRow label="Prefer this PC when it can" checked={preferLocal} onChange={toggle("recall.preferLocal", setPreferLocal)} />
+        <ToggleRow label="Use Gemini for the next recap" checked={deep} disabled={!hasKey} onChange={setDeep} />
+        <Row label="Gemini model"><select aria-label="Gemini model" value={geminiModel} onChange={(e) => setSel("recall.geminiModel", setGeminiModel)(e.target.value)}>
+          <option value="gemini-2.5-flash-lite">2.5 Flash-Lite</option>
+          <option value="gemini-2.5-flash">2.5 Flash</option>
+          <option value="gemini-2.0-flash-lite">2.0 Flash-Lite</option>
+          <option value="gemini-3.1-flash-lite">3.1 Flash-Lite</option>
+          {!["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash-lite", "gemini-3.1-flash-lite"].includes(geminiModel) && <option value={geminiModel}>{geminiModel}</option>}
+        </select></Row>
+        <Row label="Gemini key" sub={cloudMsg || (hasKey ? "Saved" : undefined)}>
+          <input className="set-textbox" type="password" aria-label="Gemini key" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} />
+          <button type="button" className="ghost small" onClick={saveKey} disabled={!keyInput.trim() && !hasKey}>{keyInput.trim() || !hasKey ? "Save" : "Remove"}</button>
+          {hasKey && <button type="button" className="ghost small" onClick={testKey}>Check</button>}</Row>
+      </>}
+      <details className="set-fold">
+        <summary><span className="set-name">Past recaps</span><small>{summaries.length || "None"}</small></summary>
+        {summaries.map((s) => <div key={s.id} className="recap-line">
+          <span><strong>{new Date(s.started_at).toLocaleDateString([], { day: "numeric", month: "short" })}, {(s.started_at || "").slice(11, 16)} to {(s.ended_at || "").slice(11, 16)}{s.focus_task ? ` · ${s.focus_task}` : ""}</strong><p>{s.summary}</p></span>
+          <Options dots label="Recap options" width={180}>{(close) => <div className="menu-list">
+            <button type="button" onClick={() => { close(); keep(s); }}>Save as a note</button>
+            <button type="button" className="danger" onClick={() => { close(); removeRecap(s.id); }}>Delete</button></div>}</Options>
+        </div>)}
+        {summaries.length > 0 && <button type="button" className="ghost small set-danger" onClick={clearAll}>Delete all recaps</button>}
       </details>
-    </>
+    </div>
   );
 }
 
@@ -2351,118 +1578,54 @@ function RecallTab({ setMsg }) {
 // Mini mock-up of a page in the preset's colours.
 function ThemePreview({ p }) {
   const v = p.preview;
-  const pane = (bg, card, text, accent) => (
-    <span className="tp-pane" style={{ background: bg }}>
-      <span className="tp-side" style={{ background: card }} />
-      <span className="tp-card" style={{ background: card }}>
-        <i style={{ background: text, width: "62%" }} />
-        <i style={{ background: text, width: "40%", opacity: 0.5 }} />
-        <b style={{ background: accent }} />
+  return (
+    <span className="theme-preview" style={{ background: v.bg }}>
+      <span className="tp-side" style={{ background: v.card }}><i style={{ background: v.accent }} /><i style={{ background: v.text }} /><i style={{ background: v.text }} /></span>
+      <span className="tp-card" style={{ background: v.card }}>
+        <i style={{ background: v.text, width: "62%" }} />
+        <i style={{ background: v.text, width: "40%", opacity: 0.5 }} />
+        <b style={{ background: v.accent }} />
       </span>
     </span>
   );
-  return (
-    <span className={"theme-preview" + (v.alt ? " split" : "")}>
-      {pane(v.bg, v.card, v.text, v.accent)}
-      {v.alt && pane(v.alt, "#ffffff", "#111827", "#6c4cf5")}
-    </span>
-  );
 }
-
+const ACCENTS = [["Amber", "#fbbf24"], ["Orange", "#f97316"], ["Pink", "#ec4899"], ["Violet", "#8b5cf6"], ["Blue", "#3b82f6"], ["Cyan", "#06b6d4"], ["Green", "#10b981"], ["Red", "#ef4444"]];
 function AppearanceTab({ all, setAll, save }) {
-  const current = all["ui.themePreset"] || presetFor(null, all["ui.theme"]).id;
-  const customAccent = all["ui.customAccent"] || "";
-
-  // Curated accents the user can set on top of any theme.
-  const ACCENTS = [
-    { name: "honey",      hex: "#e8a23a" },
-    { name: "amber",      hex: "#fbbf24" },
-    { name: "tangerine",  hex: "#f97316" },
-    { name: "rose",       hex: "#ec4899" },
-    { name: "violet",     hex: "#8b5cf6" },
-    { name: "indigo",     hex: "#6366f1" },
-    { name: "sky",        hex: "#3b82f6" },
-    { name: "cyan",       hex: "#06b6d4" },
-    { name: "emerald",    hex: "#10b981" },
-    { name: "lime",       hex: "#84cc16" },
-    { name: "ruby",       hex: "#ef4444" },
-    { name: "ivory",      hex: "#e6edf3" },
-  ];
-
-  async function setTheme(id) {
-    const preset = presetFor(id);
-    const mode = preset.mode === "auto"
-      ? (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark")
-      : preset.mode;
-    setAll({ ...all, "ui.themePreset": id, "ui.theme": mode });
-    await api.settings.set("ui.theme", mode);
-    await save("ui.themePreset", id);
+  const current = presetFor(all["ui.themePreset"], all["ui.theme"]);
+  const mode = current.mode;
+  const accent = all["ui.customAccent"] || "";
+  const own = accent && !ACCENTS.some(([, hex]) => hex === accent);
+  const chosen = { dark: presetFor(all["ui.themeDark"], "dark").id, light: presetFor(all["ui.themeLight"], "light").id };
+  // In "Match Windows" both sets show, and picking one keeps following Windows.
+  async function pick(p) {
+    if (mode !== "auto") { const changes = await chooseTheme(p.id); return setAll((old) => ({ ...old, ...changes })); }
+    const key = p.mode === "dark" ? "ui.themeDark" : "ui.themeLight";
+    setAll((old) => ({ ...old, [key]: p.id }));
+    await save(key, p.id);
     applyTheme();
   }
-  function setAccent(hex) {
-    const v = (hex || "").trim();
-    setAll({ ...all, "ui.customAccent": v });
-    Promise.resolve(save("ui.customAccent", v)).then(() => applyTheme());
+  async function setMode(next) { const changes = await chooseMode(next); setAll((old) => ({ ...old, ...changes })); }
+  async function setAccent(hex) {
+    setAll((old) => ({ ...old, "ui.customAccent": hex }));
+    await save("ui.customAccent", hex);
+    applyTheme();
   }
-
+  const grid = (kind) => <div className="theme-grid v2" role="radiogroup" aria-label={kind === "dark" ? "Dark themes" : "Light themes"}>
+    {THEME_PRESETS.filter((p) => p.mode === kind).map((p) => <button key={p.id} type="button" role="radio" className="theme-card v2"
+      aria-checked={(mode === "auto" ? chosen[kind] : current.id) === p.id} onClick={() => pick(p)}><ThemePreview p={p} /><span className="theme-card-name">{p.label}</span></button>)}
+  </div>;
   return (
     <>
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="desk-row">
-          <h3 className="fill">Theme</h3>
-          <select aria-label="Theme preset" value={current} style={{width:'auto'}} onChange={e=>setTheme(e.target.value)}>
-            {THEME_PRESETS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}
-          </select>
-        </div>
-        {['dark','light'].map(mode=><div key={mode} className="theme-group">
-          <div className="theme-group-label">{mode==='dark'?'Dark':'Light'}</div>
-          <div className="theme-grid v2 curated">
-            {THEME_PRESETS.filter(p=>(p.featured||['graphite','paper'].includes(p.id))&&p.mode===mode).map(p=><button key={p.id} type="button"
-              className={'theme-card v2'+(current===p.id?' active':'')} onClick={()=>setTheme(p.id)} aria-pressed={current===p.id}>
-              <ThemePreview p={p}/><span className="theme-card-name">{p.label}</span>
-            </button>)}
-          </div>
-        </div>)}
+      <div className="card appearance">
+        <div className="set-row"><span>Theme</span><SegPick label="Theme mode" value={mode} items={[["dark", "Dark"], ["light", "Light"], ["auto", "Match Windows"]]} onChange={setMode} /></div>
+        {mode === "auto" ? <><h4>When Windows is dark</h4>{grid("dark")}<h4>When Windows is light</h4>{grid("light")}</> : grid(mode)}
+        <div className="set-row"><span>Accent</span><span className="accent-row" role="radiogroup" aria-label="Accent">
+          <button type="button" role="radio" className="accent-auto" aria-checked={!accent} onClick={() => setAccent("")}><i style={{ background: current.preview.accent }} />From theme</button>
+          {ACCENTS.map(([name, hex]) => <button key={hex} type="button" role="radio" className="accent-dot" aria-label={name} title={name} aria-checked={accent === hex} style={{ "--dot": hex }} onClick={() => setAccent(hex)} />)}
+          <label className="accent-dot custom" title="Any colour" data-on={own || undefined} style={own ? { "--dot": accent } : undefined}><input type="color" aria-label="Any colour" value={accent || current.preview.accent} onChange={(e) => setAccent(e.target.value)} /></label>
+        </span></div>
       </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-title">Accent</div>
-        <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          {ACCENTS.map((a) => (
-            <button
-              key={a.hex}
-              type="button"
-              className={"accent-chip" + (customAccent === a.hex ? " active" : "")}
-              onClick={() => setAccent(a.hex)}
-              title={a.name} aria-label={a.name}
-              style={{
-                background: a.hex,
-                width: 28, height: 28, borderRadius: "50%",
-                border: customAccent === a.hex
-                  ? "3px solid var(--text)"
-                  : "2px solid var(--border)",
-                cursor: "pointer",
-              }}
-            />
-          ))}
-          <span className="muted" style={{ marginLeft: 8 }}>or</span>
-          <input
-            type="color"
-            value={customAccent || "#e8a23a"}
-            onChange={(e) => setAccent(e.target.value)}
-            style={{ width: 36, height: 32, padding: 0, border: "1px solid var(--border)", borderRadius: 6, background: "transparent" }}
-            title="Pick any colour"
-          />
-          {customAccent && (
-            <button className="ghost xsmall" type="button" onClick={() => setAccent("")}>
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
-
       <ContrastCard all={all} setAll={setAll} save={save} />
-
       <SystemStartupCard all={all} setAll={setAll} save={save} />
     </>
   );
@@ -2514,14 +1677,13 @@ function SystemStartupCard({ all, setAll, save }) {
   const autoOn = (all["ui.autostart"] ?? "0") === "1";
   const osOn = !!status?.openAtLogin;
   return (
-    <div className="card system-startup-card" style={{ marginBottom: 16 }}>
+    <div className="card set-group">
       <ToggleRow
         label="Keep Apex running when I close the window"
         sub={trayOn?"Use Quit Apex in the tray to exit.":"Closing the window quits Apex and stops reminders."}
         checked={trayOn}
         onChange={(v) => flip("ui.minimizeToTray", v)}
       />
-      <div className="settings-divider" />
       <ToggleRow
         label="Start Apex with Windows"
         sub={trayOn ? "Starts hidden in the tray" : undefined}
@@ -2575,13 +1737,12 @@ function ContrastCard({ all, setAll, save }) {
     else delete document.documentElement.dataset.contrast;
   }
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
+    <div className="card set-group">
       <ToggleRow
         label="High contrast"
         checked={v}
         onChange={set}
       />
-      <div className="settings-divider" />
       <ToggleRow label="Show Network in the sidebar" checked={!hidden.includes("network")} onChange={showNetwork} />
     </div>
   );

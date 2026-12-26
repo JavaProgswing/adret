@@ -900,6 +900,13 @@ function incrementGoalProgress(id, by = 1) {
   });
   return updated;
 }
+// Only somebody with nothing recorded yet is offered the setup steps.
+function prepareSetup() {
+  if (getSetting("setup.state")) return getSetting("setup.state");
+  const used = ["tasks", "classes", "day_notes", "activity_sessions", "notes"].some((table) => db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get());
+  setSetting("setup.state", used ? "done" : "open");
+  return used ? "done" : "open";
+}
 // Exported helper so init-ordering / manual re-seeding both work.
 function seedWeeklyGoals() {
   const row = db.prepare("SELECT COUNT(*) AS c FROM weekly_goals").get();
@@ -2207,6 +2214,20 @@ function listTimeEntriesOn(date) {
     .prepare(`SELECT * FROM time_entries WHERE date = ? ORDER BY id DESC`)
     .all(date);
 }
+// The same minute can be saved up to three times: as the app in front, as a
+// window that was merely open behind it, and as the running timer. Open windows
+// never count, and a timer only counts for what the app log does not cover.
+function activityMinutes(from, to) {
+  return db.prepare(
+    `SELECT date, category, MAX(apps, timed) + other AS mins FROM (
+       SELECT date, category,
+         COALESCE(SUM(CASE WHEN source = 'desktop' THEN minutes END), 0) AS apps,
+         COALESCE(SUM(CASE WHEN source = 'timer' THEN minutes END), 0) AS timed,
+         COALESCE(SUM(CASE WHEN source NOT IN ('desktop','timer','desktop-open') THEN minutes END), 0) AS other
+       FROM activity_sessions WHERE date BETWEEN ? AND ? GROUP BY date, category)
+     ORDER BY date`,
+  ).all(from, to);
+}
 function activityTotalsOn(date) {
   const t = db
     .prepare(
@@ -2214,12 +2235,7 @@ function activityTotalsOn(date) {
      FROM time_entries WHERE date = ? GROUP BY category`,
     )
     .all(date);
-  const s = db
-    .prepare(
-      `SELECT category, COALESCE(SUM(minutes), 0) AS mins
-     FROM activity_sessions WHERE date = ? GROUP BY category`,
-    )
-    .all(date);
+  const s = activityMinutes(date, date);
   const out = {
     productive: 0,
     distraction: 0,
@@ -2236,21 +2252,12 @@ function activityTotalsOn(date) {
 // 7-day average by category, used by the compact burnout card + Ollama
 // burnoutCheck to diff today vs. the week.
 function activityTrend(days = 7) {
-  const rows = db
-    .prepare(
-      `
-    SELECT date, category, SUM(minutes) as mins
-    FROM (
-      SELECT date, category, minutes FROM time_entries
-      UNION ALL
-      SELECT date, category, minutes FROM activity_sessions
-    )
-    WHERE date >= date('now', ?)
-    GROUP BY date, category
-    ORDER BY date ASC
-  `,
-    )
-    .all(`-${days} days`);
+  const from = new Date();
+  from.setDate(from.getDate() - days);
+  const rows = [
+    ...activityMinutes(isoDate(from), "9999-12-31"),
+    ...db.prepare("SELECT date, category, SUM(minutes) AS mins FROM time_entries WHERE date >= ? GROUP BY date, category").all(isoDate(from)),
+  ].sort((a, b) => a.date.localeCompare(b.date));
 
   const map = new Map();
 
@@ -2281,26 +2288,18 @@ function activityTrend(days = 7) {
 }
 // Weekly work-hours: productive minutes per day for the current Mon–Sun week,
 // against the user's target (settings key activity.weeklyTargetHours).
-// Counts focused desktop sessions + manual time entries; excludes the
-// 'desktop-open' presence lane so background windows can't inflate the total.
+// Counts apps in front or timers, whichever is longer, plus manual entries.
 function weekWorkSummary() {
   const now = new Date();
   const dow = (now.getDay() + 6) % 7; // 0 = Monday
   const mon = new Date(now);
   mon.setDate(now.getDate() - dow);
   const monKey = isoDate(mon);
-  const rows = db
-    .prepare(
-      `SELECT date, COALESCE(SUM(mins), 0) AS mins FROM (
-         SELECT date, minutes AS mins FROM activity_sessions
-           WHERE category = 'productive' AND source != 'desktop-open' AND date >= ?
-         UNION ALL
-         SELECT date, minutes AS mins FROM time_entries
-           WHERE category = 'productive' AND date >= ?
-       ) GROUP BY date`,
-    )
-    .all(monKey, monKey);
-  const byDate = new Map(rows.map((r) => [r.date, r.mins]));
+  const byDate = new Map();
+  for (const r of [
+    ...activityMinutes(monKey, "9999-12-31").filter((r) => r.category === "productive"),
+    ...db.prepare("SELECT date, SUM(minutes) AS mins FROM time_entries WHERE category = 'productive' AND date >= ? GROUP BY date").all(monKey),
+  ]) byDate.set(r.date, (byDate.get(r.date) || 0) + r.mins);
   const days = [];
   for (let i = 0; i < 7; i++) {
     const d = new Date(mon);
@@ -2425,7 +2424,7 @@ function topAppsOn(date, limit = 10) {
       `SELECT app, category, SUM(minutes) AS minutes,
               GROUP_CONCAT(DISTINCT source) AS sources
      FROM activity_sessions WHERE date = ?
-       AND source NOT IN ('timer', 'manual')
+       AND source NOT IN ('timer', 'manual', 'desktop-open')
      GROUP BY app ORDER BY minutes DESC LIMIT ?`,
     )
     .all(date, limit);
@@ -2437,7 +2436,7 @@ function topAppsRange(startIso, endIso, limit = 10) {
               GROUP_CONCAT(DISTINCT source) AS sources,
               COUNT(DISTINCT date) AS days
      FROM activity_sessions WHERE date >= ? AND date <= ?
-       AND source NOT IN ('timer', 'manual')
+       AND source NOT IN ('timer', 'manual', 'desktop-open')
        AND app != 'Idle (away)'
      GROUP BY app ORDER BY minutes DESC LIMIT ?`,
     )
@@ -2457,7 +2456,9 @@ function hourProfile(startIso, endIso) {
   const rows = db
     .prepare(
       `SELECT date, category, started_at, ended_at, minutes FROM activity_sessions
-        WHERE date >= ? AND date <= ? AND minutes > 0 AND app != 'Idle (away)'`,
+        WHERE date >= ? AND date <= ? AND minutes > 0 AND app != 'Idle (away)'
+          AND source != 'desktop-open'
+          AND (source != 'timer' OR date NOT IN (SELECT date FROM activity_sessions WHERE source = 'desktop'))`,
     )
     .all(startIso, endIso);
   const dates = new Set();
@@ -2939,7 +2940,7 @@ function daySummaryOn(date = isoDate(new Date())) {
     checkin: getCheckinByDate(iso),
     totals: activityTotalsOn(iso),
     topApps: topAppsOn(iso, 10),
-    focusBlocks: focusBlocksOn(iso, 12),
+    focusBlocks: focusBlocksOn(iso, 50),
     distractions: distractionLogOn(iso, 24),
     zenSessions: zenSessionsOn(iso, 12),
     closeEvents: appCloseEventsOn(iso, 24),
@@ -3395,6 +3396,7 @@ module.exports = {
   activityTotalsOn,
   activityTrend,
   weekWorkSummary,
+  prepareSetup,
   addActivitySession,
   upsertActivitySession,
   topAppsOn,

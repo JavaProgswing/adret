@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import Overlay from "./components/Overlay.jsx";
 import CapturePopup from "./components/CapturePopup.jsx";
 import { applyTheme, followThemeChanges } from "./lib/theme.js";
+import { installSelectMenu } from "./lib/select-menu.js";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "./styles/workspace.css";
@@ -20,6 +21,9 @@ import "./styles/updates.css";
 import "./styles/surfaces.css";
 import "./styles/theme.css";
 import "./styles/lively.css";
+import "./styles/overlay.css";
+import "./styles/quick.css";
+import "./styles/controls.css";
 
 // The focus HUD runs in its own transparent BrowserWindow loaded at
 // index.html#overlay. Render the tiny <Overlay> there instead of the full app,
@@ -40,5 +44,7 @@ if (isCapture || isOverlay) {
   applyTheme();
   followThemeChanges();
 }
+
+if (!isOverlay) installSelectMenu();
 
 createRoot(document.getElementById("root")).render(isOverlay ? <Overlay /> : isCapture ? <CapturePopup /> : <App />);

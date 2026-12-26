@@ -1,5 +1,6 @@
 import React,{useState,useEffect} from 'react';
 import api from '../lib/api.js';
+import {Row,ToggleRow} from './ui/Rows.jsx';
 export function LocalGuidance({enabled,expanded=false}){
   const [saved,setSaved]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(true),[error,fail]=useState('');
   useEffect(()=>{
@@ -48,38 +49,31 @@ export default function AssistantPreferences({go,onNotice,children}) {
       setHistory(await api.assistant.history());
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  const rows=[['workspace','Workspace context','Allow your plan, tasks and recorded progress when selected.'],['notes','Selected notes','Only notes you explicitly select are included.'],['diary','Selected diary entries','Requires your journal lock and explicit consent for the chosen day.'],['cloud','Cloud requests','Make Ollama cloud available for work conversations. Diary mode stays local.']];
+  const rows=[['workspace','Plan, tasks and progress'],['notes','Notes','Only the ones you pick in a chat.'],['diary','Diary','Only the day you pick. Needs the journal lock.'],['cloud','Ollama cloud models','For work chats. Your diary never leaves this PC.']];
   return <div className="assistant-preferences setting-choices">
-    <section className="settings-panel">
-      <h3>Assistant model</h3>
-      <div className="desk-row">
-        <select className="fill" aria-label="Local AI model" value={prefs?.model||''} disabled={!prefs||busy||loading} onChange={e=>save({model:e.target.value})}>
+    <section className="settings-panel set-group">
+      <Row label="Assistant model" sub={available&&!available.names.length?'No models found. Start Ollama below.':undefined}>
+        <select aria-label="Local AI model" value={prefs?.model||''} disabled={!prefs||busy||loading} onChange={e=>save({model:e.target.value})}>
           <option value="">{loading?'Looking for models…':'Automatic'+(available?.recommended?' · '+available.recommended:'')}</option>
           {prefs?.model&&!available?.names.includes(prefs.model)&&<option value={prefs.model}>{prefs.model} (unavailable)</option>}
           {available?.names.map(name=><option key={name} value={name}>{name}</option>)}
         </select>
         <button className="ghost small" disabled={loading||busy} onClick={refresh}>Refresh</button>
-      </div>
+      </Row>
       {error&&<p role="alert">{error}</p>}
-      {available&&!available.names.length&&<p>No models found. Start Ollama below.</p>}
     </section>
-    <section className="settings-panel"><h3>What the assistant can use</h3>
-      {prefs&&rows.map(([key,title,detail])=><label className="preference-row" key={key}>
-        <span><strong>{title}</strong><small>{detail}</small></span>
-        <input type="checkbox" role="switch" checked={prefs[key]} disabled={busy||(key==='diary'&&!prefs.journalLock)} onChange={e=>save({[key]:e.target.checked})}/>
-      </label>)}
+    <section className="settings-panel set-group"><h3>What the assistant can use</h3>
+      {prefs&&rows.map(([key,title,detail])=><ToggleRow key={key} label={title} sub={detail} checked={prefs[key]} disabled={busy||(key==='diary'&&!prefs.journalLock)} onChange={on=>save({[key]:on})}/>)}
     </section>
     {children}
     <LocalGuidance enabled={prefs?.workspace}/>
-    <section className="settings-panel"><h3>Conversation privacy</h3>
-      {history&&<label className="preference-row"><span><strong>Save work chats on this computer</strong>
-        <small>Diary and attached-note chats stay temporary. Turning this off keeps earlier chats.</small></span>
-        <input type="checkbox" role="switch" checked={history.enabled} disabled={busy} onChange={e=>save({history:e.target.checked})}/></label>}
-      <button type="button" className="ghost small" disabled={busy||!history?.chats.length} onClick={async()=>{
+    <section className="settings-panel set-group"><h3>Conversation privacy</h3>
+      {history&&<ToggleRow label="Save work chats on this PC" sub="Chats about your diary or notes are never saved." checked={history.enabled} disabled={busy} onChange={on=>save({history:on})}/>}
+      <Row label="Saved chats" sub={(history?.chats.length||0)+' on this PC'}><button type="button" className="ghost small set-danger" disabled={busy||!history?.chats.length} onClick={async()=>{
         if(confirm('Delete all saved work conversations from this computer?')){
           try{setHistory(await api.assistant.forget('all'));}catch(e){setError(e.message);}
         }
-      }}>Delete saved chats ({history?.chats.length||0})</button>
+      }}>Delete all</button></Row>
     </section>
     <JournalLockSettings onChange={async()=>setPrefs(await api.assistant.preferences())} onNotice={onNotice}/>
   </div>;
@@ -99,5 +93,5 @@ function JournalLockSettings({onChange,onNotice}) {
       setIssued(result.recoveryCode||'');setCurrent('');setNext('');setRecovery('');setState(await api.dayNotes.isUnlocked());await onChange();onNotice?.(remove?'Journal lock removed. Private diary conversations are unavailable.':'Journal passcode updated. Keep the new recovery code safe.');
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  return <section className="settings-panel journal-lock-settings"><h3>Journal lock</h3><p>Hides the journal inside Apex. It does not encrypt the files.</p>{state&&<><div className="row"><span className="muted fill">{state.passcode?'On':'Off'}</span>{state.passcode&&<button className="link-button" type="button" onClick={()=>{setMode(mode==='recovery'?'passcode':'recovery');setError('');setCurrent('');setNext('');setRecovery('');}}>{mode==='recovery'?'Use current passcode':'Use recovery code'}</button>}</div><form onSubmit={change}>{mode==='recovery'?<label className="focus-field"><span>Recovery code</span><input type="password" autoComplete="off" value={recovery} onChange={e=>setRecovery(e.target.value)} required/></label>:state.passcode&&<label className="focus-field"><span>Current passcode</span><input type="password" autoComplete="current-password" value={current} onChange={e=>setCurrent(e.target.value)} required/></label>}<label className="focus-field"><span>New passcode</span><input type="password" autoComplete="new-password" minLength={4} value={next} onChange={e=>setNext(e.target.value)} required/></label><div className="row" style={{flexWrap:'wrap'}}><button className="primary" type="submit" disabled={busy||next.length<4}>{state.passcode?'Update passcode':'Enable journal lock'}</button>{state.passcode&&mode==='passcode'&&<button className="ghost" type="button" disabled={busy||!current} onClick={e=>change(e,true)}>Remove lock</button>}</div></form></>}{error&&<p role="alert" className="error">{error}</p>}{issued&&<div className="journal-recovery"><strong>Save this new recovery code</strong><code>{issued}</code><p>This replaces your old recovery code and is shown only once.</p><button type="button" className="ghost small" onClick={()=>setIssued('')}>I've stored it safely</button></div>}</section>;
+  return <section className="settings-panel set-group journal-lock-settings"><h3>Journal lock</h3>{state&&<><Row label={state.passcode?'On':'Off'} sub="Hides the journal inside Apex. It does not encrypt the files.">{state.passcode&&<button className="ghost small" type="button" onClick={()=>{setMode(mode==='recovery'?'passcode':'recovery');setError('');setCurrent('');setNext('');setRecovery('');}}>{mode==='recovery'?'Use my passcode':'Use recovery code'}</button>}</Row><form onSubmit={change}>{mode==='recovery'?<label className="focus-field"><span>Recovery code</span><input type="password" autoComplete="off" value={recovery} onChange={e=>setRecovery(e.target.value)} required/></label>:state.passcode&&<label className="focus-field"><span>Current passcode</span><input type="password" autoComplete="current-password" value={current} onChange={e=>setCurrent(e.target.value)} required/></label>}<label className="focus-field"><span>New passcode</span><input type="password" autoComplete="new-password" minLength={4} value={next} onChange={e=>setNext(e.target.value)} required/></label><div className="lock-actions"><button className="primary small" type="submit" disabled={busy||next.length<4}>{state.passcode?'Change passcode':'Turn on'}</button>{state.passcode&&mode==='passcode'&&<button className="ghost small set-danger" type="button" disabled={busy||!current} onClick={e=>change(e,true)}>Remove lock</button>}</div></form></>}{error&&<p role="alert" className="error">{error}</p>}{issued&&<div className="journal-recovery"><strong>Save this new recovery code</strong><code>{issued}</code><p>This replaces your old recovery code and is shown only once.</p><button type="button" className="ghost small" onClick={()=>setIssued('')}>I've stored it safely</button></div>}</section>;
 }

@@ -116,7 +116,7 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
   const resumeMinutes=remembered('focus',25);
   return <section className="block-panel" ref={panel} aria-label="Session timer" data-kind={timer?.category||(work?'productive':mode)}>
     {timer?<div className="block-running">
-      <div className="timer-scene"><DayScene now={now?new Date(now):new Date()} points={current.fraction} goal={1} view="470 0 520 150"/>
+      <div className="timer-scene" data-tall={full||undefined}><DayScene now={now?new Date(now):new Date()} points={current.fraction} goal={1} shape={full?'tall':'side'}/>
       <span className="block-kind"><SymbolIcon type={timer.category}/>{names[timer.category]||'Timer'} · ends {new Date(current.end).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
       <h2>{timer.title}</h2>
       {intention?.outcome&&intention.outcome!==timer.title&&<p>{intention.outcome}</p>}

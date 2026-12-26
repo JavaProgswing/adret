@@ -1,13 +1,13 @@
 // Apex has its own timer controls. The floating timer belongs over other apps.
 function watchOverlay(hud,{app,BrowserWindow,foregroundProbe,db}) {
-  let ready=false,blurTimeout;
+  let ready=false,wanted=true,blurTimeout;
   function refresh(){
     if(!ready||hud.isDestroyed())return;
     const focused=BrowserWindow.getFocusedWindow();
-    const hide=(focused&&focused!==hud) ||
+    const hide=!wanted || (focused&&focused!==hud) ||
       (foregroundProbe.isFullscreen()&&db.getSetting('overlay.hideFullscreen')!=='0');
     if(hide){
-      hud.setIgnoreMouseEvents(true,{forward:true});
+      hud.setIgnoreMouseEvents(true);
       if(hud.isVisible())hud.hide();
     }else if(!hud.isVisible()){
       hud.showInactive();
@@ -29,5 +29,7 @@ function watchOverlay(hud,{app,BrowserWindow,foregroundProbe,db}) {
     app.removeListener('browser-window-blur',onBlur);
     unwatch();
   });
+  // The page has nothing to show without a timer, so the window can go away.
+  return {want(on){on=!!on;if(on===wanted)return;wanted=on;refresh();}};
 }
 module.exports={watchOverlay};

@@ -44,8 +44,11 @@ export function useClock(timer){
   useEffect(()=>{
     if(!timer)return;
     setNow(Date.now());
-    const tick=setInterval(()=>setNow(Date.now()),1000);
-    return ()=>clearInterval(tick);
+    // Nobody sees a hidden window's clock, so it rests until the window is back.
+    const run=()=>{if(!document.hidden)setNow(Date.now());};
+    const tick=setInterval(run,1000);
+    document.addEventListener('visibilitychange',run);
+    return ()=>{clearInterval(tick);document.removeEventListener('visibilitychange',run);};
   },[timer?.started_at]);
   return now;
 }

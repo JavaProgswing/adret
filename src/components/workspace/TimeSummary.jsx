@@ -28,7 +28,7 @@ export function TimeSummary({log,timer,goal,compact=false,date}){
       const done=type==='tasks',active=type===timer?.category&&(!date||timerSecondsOn(timer,date,now)>0);
       const count=new Set(log?.rows.filter(r=>r.category===type).map(r=>r.block_start)).size;
       return <div key={type} data-kind={type}>
-        <span><SymbolIcon type={type} size={16}/>{done?'Tasks done':names[type]}{active&&<i className="time-live" title="Includes current timer"/>}</span>
+        <span><SymbolIcon type={type} size={16}/>{done?'Tasks done':names[type]}</span>
         <strong>{!log?'—':done?log.completed.length:duration(totals[type])}</strong>
         {goal&&type==='productive'?<small>{Math.floor((totals[type]||0)*100/(60*goal))}% of {duration(goal*60)} goal</small>:
          <small>{done?(log?.completed[0]?.title||'No tasks closed'):active?'Timer running':count?count+(count===1?' session':' sessions'):'No sessions'}</small>}

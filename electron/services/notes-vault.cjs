@@ -103,10 +103,21 @@ function readNote(id) {
   };
 }
 
+// Searching runs on every keystroke, so unchanged files are not read again.
+const seen = new Map();
+function listed(id) {
+  let st;
+  try { st = fs.statSync(fileFor(id)); } catch { return null; }
+  const fp = fileFor(id), stamp = st.mtimeMs + ":" + st.size, known = seen.get(fp);
+  if (known?.stamp === stamp) return { ...known.note };
+  const note = readNote(id);
+  if (note) seen.set(fp, { stamp, note });
+  return note && { ...note };
+}
 function list({ limit = 1000, tag = null } = {}) {
   const dir = vaultPath();
   const files = walkMd(dir, dir, []);
-  let notes = files.map((f) => readNote(f)).filter(Boolean);
+  let notes = files.map(listed).filter(Boolean);
   if (tag) notes = notes.filter((n) => n.tags.includes(tag));
   notes.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
   return notes.slice(0, limit);

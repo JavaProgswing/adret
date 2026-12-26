@@ -395,15 +395,9 @@ export default function Journal({ go }) {
     setFacts(null);
     api.activity?.daySummary?.(selected).then((s) => {
       if (!alive || !s) return;
-      const t = s.totals || {};
-      const blocks = (s.focusBlocks || []).filter((b) => (b.minutes || 0) >= 5);
-      const top = (s.topApps || []).find((a) => a.category === "productive") || (s.topApps || [])[0];
       setFacts({
-        productive: t.productive || 0,
-        distraction: t.distraction || 0,
+        blocks: (s.focusBlocks || []).filter((b) => b.category === "productive" && (b.minutes || 0) >= 5).reverse(),
         done: (s.completedTasks || []).map((x) => x.title).filter(Boolean),
-        blocks,
-        top: top ? (top.app || top.name || "") : "",
       });
     }).catch(() => {});
     return () => { alive = false; };
@@ -713,9 +707,6 @@ export default function Journal({ go }) {
   function toggleCleanAudio(value) {
     setCleanAudio(value);
     api.settings?.set?.("journal.audio.enhance", value ? "1" : "0");
-    setMessage(value
-      ? "New voice notes get a gentle clean-up (rumble, hiss, levels). Originals are always kept."
-      : "New voice notes are only made seekable, with no clean-up.");
   }
   function toggleAutoStamp(value) {
     setAutoStamp(value);
@@ -739,7 +730,8 @@ export default function Journal({ go }) {
   const writtenDates = useMemo(() => dates.map((d) => d.date), [dates]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = dates.filter((d) => d.date !== today);
+    // Days that were opened but never written stay out of the list.
+    const list = dates.filter((d) => (d.preview || "").trim() || d.attachments > 0);
     if (!q) return list;
     return list.filter((d) => (d.preview || "").toLowerCase().includes(q) || dateLabel(d.date, "full").toLowerCase().includes(q));
   }, [dates, query, today]);
@@ -752,7 +744,6 @@ export default function Journal({ go }) {
     }
     return out;
   }, [filtered]);
-  const todayEntry = dates.find((d) => d.date === today);
   // Written moments plus recordings, in time order.
   const timeline = useMemo(() => {
     const text = parseMoments(body).filter((m) => m.label !== "Voice note");
@@ -805,13 +796,14 @@ export default function Journal({ go }) {
     </div>;
   }
 
-  const factChips = [];
-  if (facts) {
-    if (facts.productive >= 5) factChips.push({ label: `${fmtMin(facts.productive)} focused`, text: `Focused for ${fmtMin(facts.productive)}${facts.top ? `, mostly ${facts.top}` : ""}.` });
-    if (facts.blocks.length) factChips.push({ label: `${facts.blocks.length} timer block${facts.blocks.length === 1 ? "" : "s"}`, text: `Timer blocks: ${facts.blocks.slice(0, 5).map((b) => `${b.title} (${fmtMin(b.minutes)})`).join(", ")}.` });
-    if (facts.done.length) factChips.push({ label: `${facts.done.length} task${facts.done.length === 1 ? "" : "s"} done`, text: `Done: ${facts.done.slice(0, 6).join(", ")}.` });
-    if (facts.distraction >= 10) factChips.push({ label: `${fmtMin(facts.distraction)} drift`, text: `Lost ${fmtMin(facts.distraction)} to distractions.`, tone: "bad" });
+  // One block that says what the day held, from timers and finished tasks.
+  const dayFacts = [];
+  if (facts?.blocks.length) {
+    const spent = new Map();
+    for (const b of facts.blocks) spent.set(b.title || "Focus", (spent.get(b.title || "Focus") || 0) + b.minutes);
+    dayFacts.push(...[...spent].slice(0, 8).map(([title, minutes]) => `- ${title}: ${fmtMin(minutes)}`));
   }
+  if (facts?.done.length) dayFacts.push(...facts.done.slice(0, 8).map((title) => `- Finished ${title}`));
   const lockSoon = hasPasscode && lockLeftMs != null && lockLeftMs < 3 * 60 * 1000;
 
   const weekStart=shiftDate(selected,-((new Date(selected+'T12:00:00').getDay()+6)%7));
@@ -832,39 +824,22 @@ export default function Journal({ go }) {
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Search journal entries"
           />
-          <button
-            type="button"
-            className={"diary-entry-card" + (selected === today ? " active" : "")}
-            onClick={() => {close();switchTo(today);}}
-          >
-            <span className="journal-date-row-head">
-              <b>Today</b>
-              {!todayEntry && <small className="journal-new">new</small>}
-            </span>
-            {todayEntry?.preview && <span className="journal-preview">{todayEntry.preview}</span>}
-          </button>
+          <div className="diary-jump"><button type="button" className="ghost small" onClick={() => {close();switchTo(today);}}>Today</button>
+            <input type="date" aria-label="Go to date" max={today} value={selected} onChange={e=>{if(e.target.value){switchTo(e.target.value);close();}}}/></div>
           {groups.map((g) => (
-            <div key={g.key} className="journal-group">
-              <div className="journal-group-label">{g.label}</div>
+            <div key={g.key} className="diary-month">
+              <h3>{g.label}</h3>
               {g.items.map((entry) => (
-                <button
-                  type="button"
-                  key={entry.date}
-                  className={"diary-entry-card" + (selected === entry.date ? " active" : "")}
-                  onClick={()=>{close();switchTo(entry.date);}}
-                >
-                  <span className="journal-date-row-head">
-                    <b>{dateLabel(entry.date)}</b>
-                    {entry.attachments > 0 && <small className="journal-shared" title={`${entry.attachments} recording/file${entry.attachments === 1 ? "" : "s"}`}>♫ {entry.attachments}</small>}
-                    {entry.private === 0 && <small className="journal-shared" title="AI summaries allowed">AI</small>}
-                  </span>
-                  <span className="journal-preview">{entry.preview || <i className="muted">Empty</i>}</span>
+                <button type="button" key={entry.date} className="diary-entry" aria-current={selected === entry.date || undefined}
+                  onClick={()=>{close();switchTo(entry.date);}}>
+                  <b>{entry.date === today ? "Today" : dateLabel(entry.date)}</b>
+                  <span>{entry.preview.replace(/^\d+ attachments?$/, (t) => t.replace('attachment', 'file'))}</span>
                 </button>
               ))}
             </div>
           ))}
           {query && !filtered.length && <div className="muted journal-empty">Nothing matches “{query}”.</div>}
-          {!query && !dates.length && <div className="muted journal-empty">Your entries will collect here.</div>}
+          {!query && !groups.length && <div className="muted journal-empty">Your entries will collect here.</div>}
         </aside>}</Options>
           {(!hasPasscode||recoveryCode)&&<Options label="Set a passcode" width={390}><section className="journal-privacy-panel product-panel">
         
@@ -891,20 +866,19 @@ export default function Journal({ go }) {
               {view==='read'&&<button type="button" className="ghost small" onClick={()=>setView('write')}>Write</button>}
               <button type="button" aria-expanded={helper} className="ghost small" onClick={()=>toggleHelper(!helper)}>Assistant</button>
               {!recording&&<button type="button" className="ghost small" onClick={startRecording}>Voice note</button>}
-              <Options dots label="Entry options" width={300}>{close=><div className="diary-menu">
+              <Options dots label="Entry options" width={260}>{close=><div className="menu-list diary-menu">
                 <button type="button" className="ghost small" onClick={()=>{close();setView('write');requestAnimationFrame(()=>insertMoment());}}>Insert the time</button>
-                {factChips.map(c=><button key={c.label} type="button" className="ghost small" onClick={()=>{close();insert(c.text);}}>Insert “{c.label}”</button>)}
-                <details><summary>Writing prompts</summary>{PROMPTS.map(prompt=><button type="button" className="ghost small" key={prompt} onClick={()=>{close();insert(`### ${prompt}\n`);}}>{prompt}</button>)}</details>
+                {dayFacts.length>0&&<button type="button" className="ghost small" onClick={()=>{close();insert('**What I did**\n\n'+dayFacts.join('\n')+'\n');}}>Insert what I did</button>}
                 <button type="button" className="ghost small" onClick={()=>{close();attachFiles();}} disabled={recording}>Attach files</button>
-                {view!=='read'&&<button type="button" className="ghost small" disabled={!body.trim()} onClick={async()=>{close();await flush();setView('read');}}>Reading view</button>}
-                <hr/>
-                <label>Go to<input type="date" aria-label="Journal date" max={today} value={selected} onChange={e=>{if(e.target.value){switchTo(e.target.value);close();}}}/></label>
-                <label><input type="checkbox" checked={autoStamp} onChange={e=>toggleAutoStamp(e.target.checked)}/> Add the time after a break</label>
-                <label><input type="checkbox" checked={isPrivate} onChange={e=>{setIsPrivate(e.target.checked);queue(body,e.target.checked);}}/> Keep out of AI summaries</label>
-                <label><input type="checkbox" checked={cleanAudio} onChange={e=>toggleCleanAudio(e.target.checked)}/> Clean up voice notes</label>
-                <hr/>
-                <button type="button" className="ghost small" onClick={()=>{close();summarize();}} disabled={busy||!body.trim()}>Summarise locally</button>
-                <button type="button" className="ghost small danger" onClick={()=>{close();removeEntry();}} disabled={!writtenDates.includes(selected)}>Delete this entry</button>
+                {view!=='read'&&body.trim()&&<button type="button" className="ghost small" onClick={async()=>{close();await flush();setView('read');}}>Reading view</button>}
+                {body.trim()&&<button type="button" className="ghost small" onClick={()=>{close();summarize();}} disabled={busy}>Summarise</button>}
+                <details><summary>Writing prompts</summary>{PROMPTS.map(prompt=><button type="button" className="ghost small" key={prompt} onClick={()=>{close();insert(`### ${prompt}\n`);}}>{prompt}</button>)}</details>
+                <details><summary>Options</summary>
+                  <label><span>Add the time after a break</span><input type="checkbox" checked={autoStamp} onChange={e=>toggleAutoStamp(e.target.checked)}/></label>
+                  <label><span>Keep out of AI summaries</span><input type="checkbox" checked={isPrivate} onChange={e=>{setIsPrivate(e.target.checked);queue(body,e.target.checked);}}/></label>
+                  <label><span>Clean up voice notes</span><input type="checkbox" checked={cleanAudio} onChange={e=>toggleCleanAudio(e.target.checked)}/></label>
+                </details>
+                {writtenDates.includes(selected)&&<button type="button" className="ghost small danger" onClick={()=>{close();removeEntry();}}>Delete this entry</button>}
               </div>}</Options>
             </div>
           </div>

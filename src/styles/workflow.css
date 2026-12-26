@@ -135,7 +135,7 @@
 .app .sidebar .nav-group-toggle {
   display:flex;align-items:center;justify-content:space-between;min-height:26px;height:auto;
   width:100%;background:none!important;box-shadow:none!important;border:0!important;
-  color:var(--text-dim);font:600 10px/1.5 var(--font-ui);letter-spacing:1.2px;
+  color:var(--text-dim);font:500 12.5px/1.5 var(--font-ui);
   padding:10px 12px 5px;margin-top:6px;
 }
 .app .sidebar .nav-group-toggle:first-child {margin-top:0;padding-top:4px;}

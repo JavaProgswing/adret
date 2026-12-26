@@ -102,11 +102,13 @@ export default function Assistant({go}) {
   }
   useEffect(()=>{
     const open=e=>{
-      if(busy||input||(messages.length&&!persisted.current)){setNotice('Recap saved in Chats.');loadHistory();return;}
+      if(busy||input||(messages.length&&!persisted.current)){setNotice('Saved in Chats.');loadHistory();return;}
       reopen(e.detail.id);
     };
+    const ask=e=>{if(!busy)setInput(e.detail);};
     window.addEventListener('apex:recap',open);
-    return ()=>window.removeEventListener('apex:recap',open);
+    window.addEventListener('apex:ask',ask);
+    return ()=>{window.removeEventListener('apex:recap',open);window.removeEventListener('apex:ask',ask);};
   },[busy,input,messages.length]);
   function blank(){
     generation.current++;thread.current=null;request.current='';persisted.current=false;setMessages([]);setInput('');setError('');setNotice('');setBusy(false);setPartial('');
@@ -138,9 +140,10 @@ export default function Assistant({go}) {
     let alive=true;
     let start;
     try{start=JSON.parse(sessionStorage.getItem('apex.assistantStart')||'null');sessionStorage.removeItem('apex.assistantStart');}catch{}
+    if(start?.chat)start.recap=start.chat;
     if(start?.recap&&(work?.input||work?.pending||work?.messages?.length&&!work?.persisted)){
       start=null;
-      setNotice('Recap saved in Chats.');
+      setNotice('Saved in Chats.');
     }
     if(start){
       work=null;isolated.current=!!start.isolated;
@@ -157,7 +160,7 @@ export default function Assistant({go}) {
       if(!p.notes)setNoteIds([]);
       if(start?.recap&&p.workspace){
         try{const saved=await api.assistant.restore(start.recap);if(alive)apply(saved);}
-        catch{if(alive)setNotice('This recap is no longer saved.');}
+        catch{if(alive)setNotice('This chat is no longer saved.');}
       }
       if(resume&&(!resume.options.workspace||p.workspace)&&(!resume.options.noteIds.length||p.notes)&&(resume.options.provider!=='cloud'||p.cloud)){
         apply(resume);

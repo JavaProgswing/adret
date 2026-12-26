@@ -42,6 +42,7 @@ export default function VaultNotes({ onUnlink }) {
     const off = api.notes.onText?.((e) => { if (e.request === request.current) setReply((r) => r && { ...r, text: r.text + e.text }); });
     const open = (e) => { if (e.detail?.id) pick(e.detail.id); };
     window.addEventListener('apex:note-open', open);
+    try { const wanted = localStorage.getItem('apex.notes.lastOpen'); if (wanted) { localStorage.removeItem('apex.notes.lastOpen'); pick(wanted); } } catch { /* storage off */ }
     return () => { off?.(); request.current = null; api.notes.askStop?.(); window.removeEventListener('apex:note-open', open); };
   }, []);
 

@@ -1,6 +1,7 @@
 // Tiny, dependency-free markdown → JSX renderer.
 // Covers: headings (# ## ###), bold, italic, inline code, fenced code blocks,
-// bullet + numbered lists, links [t](u), horizontal rules. Raw HTML is never
+// bullet + numbered lists, links [t](u), horizontal rules, hard line breaks
+// (two trailing spaces) and backslash escapes. Raw HTML is never
 // injected, so this is safe to use on model output.
 
 import React, { useMemo } from "react";
@@ -51,8 +52,9 @@ export function renderMarkdown(src) {
     if (/^\s*[-*]\s+/.test(line)) {
       const items = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*[-*]\s+/, ""));
-        i++;
+        const item = [lines[i++].replace(/^\s*[-*]\s+/, "")];
+        i = continued(lines, i, item);
+        items.push(joinLines(item));
       }
       out.push(
         <ul key={key++}>
@@ -66,8 +68,9 @@ export function renderMarkdown(src) {
     if (/^\s*\d+\.\s+/.test(line)) {
       const items = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*\d+\.\s+/, ""));
-        i++;
+        const item = [lines[i++].replace(/^\s*\d+\.\s+/, "")];
+        i = continued(lines, i, item);
+        items.push(joinLines(item));
       }
       out.push(
         <ol key={key++}>
@@ -95,23 +98,36 @@ export function renderMarkdown(src) {
       paraLines.push(lines[i]);
       i++;
     }
-    out.push(<p key={key++}>{renderInline(paraLines.join(" "), key++)}</p>);
+    out.push(<p key={key++}>{renderInline(joinLines(paraLines), key++)}</p>);
   }
   return out;
 }
+
+/** Indented lines under a list item belong to it. */
+function continued(lines, i, item) {
+  while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*(?:[-*]|\d+\.)\s+/.test(lines[i])) item.push(lines[i++]);
+  return i;
+}
+/** Two spaces at the end of a line keep the break; other line ends are just wrapping. */
+const joinLines = (rows) => rows.map((row, n) =>
+  row.trim() + (n === rows.length - 1 ? "" : / {2,}$/.test(row) ? "\n" : " ")).join("");
 
 export function renderInline(text, baseKey = 0) {
   const parts = [];
   let rest = text;
   let k = 0;
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\))/;
+  const pattern = /(\n|\\[\\*_[\]<>~`]|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\))/;
   while (rest.length) {
     const m = rest.match(pattern);
     if (!m) { parts.push(<span key={`${baseKey}-${k++}`}>{rest}</span>); break; }
     const idx = m.index;
     if (idx > 0) parts.push(<span key={`${baseKey}-${k++}`}>{rest.slice(0, idx)}</span>);
     const tok = m[0];
-    if (tok.startsWith("`")) {
+    if (tok === "\n") {
+      parts.push(<br key={`${baseKey}-${k++}`} />);
+    } else if (tok.startsWith("\\")) {
+      parts.push(<span key={`${baseKey}-${k++}`}>{tok.slice(1)}</span>);
+    } else if (tok.startsWith("`")) {
       parts.push(<code key={`${baseKey}-${k++}`}>{tok.slice(1, -1)}</code>);
     } else if (tok.startsWith("**")) {
       parts.push(<strong key={`${baseKey}-${k++}`}>{tok.slice(2, -2)}</strong>);

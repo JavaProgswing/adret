@@ -794,9 +794,9 @@ test('floating timer stays out of Apex, respects fullscreen and detaches when cl
   const {EventEmitter}=require('node:events');
   const app=new EventEmitter(),hud=new EventEmitter();
   let focused={},full=false,visible=false,ignoring=false,listener=null,preference='1';
-  Object.assign(hud,{isVisible:()=>visible,isDestroyed:()=>false,showInactive(){visible=true;},hide(){visible=false;},setIgnoreMouseEvents(v){ignoring=v;}});
+  Object.assign(hud,{isVisible:()=>visible,isDestroyed:()=>false,showInactive(){visible=true;},hide(){visible=false;},setIgnoreMouseEvents(v,o){ignoring=v;assert.ok(!o?.forward,'no mouse hook over a game');}});
   const foregroundProbe={isFullscreen:()=>full,onFullscreen(fn){listener=fn;return ()=>{listener=null;};}};
-  require('../electron/services/overlay-visibility.cjs').watchOverlay(hud,{app,foregroundProbe,BrowserWindow:{getFocusedWindow:()=>focused},db:{getSetting:()=>preference}});
+  const shown=require('../electron/services/overlay-visibility.cjs').watchOverlay(hud,{app,foregroundProbe,BrowserWindow:{getFocusedWindow:()=>focused},db:{getSetting:()=>preference}});
   hud.emit('ready-to-show');
   assert.equal(visible,false);
   focused=null;app.emit('browser-window-blur');t.mock.timers.tick(100);
@@ -806,6 +806,8 @@ test('floating timer stays out of Apex, respects fullscreen and detaches when cl
   full=true;focused=null;app.emit('browser-window-blur');t.mock.timers.tick(100);
   assert.equal(visible,false);
   preference='0';listener();assert.equal(visible,true);
+  shown.want(false);assert.equal(visible,false,'nothing to show, no window');
+  shown.want(true);assert.equal(visible,true);
   app.emit('browser-window-blur');hud.emit('closed');t.mock.timers.tick(100);
   assert.equal(listener,null);
   assert.equal(app.listenerCount('browser-window-focus')+app.listenerCount('browser-window-blur'),0);

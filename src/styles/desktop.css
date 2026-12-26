@@ -371,23 +371,7 @@
 @media(max-width:940px){.app .import-row{grid-template-columns:repeat(3,minmax(0,1fr)) auto;padding:8px 0;border-top:1px solid var(--border)}.app .import-row button{grid-column:4;grid-row:1/3}}
 
 .app .theme-grid.v2.curated{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.app .theme-grid.curated .theme-card{width:100%;min-width:0}
-.app .hud-prefs{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:12px;margin:16px 0}
-.app .hud-prefs label{display:grid;gap:6px;font-size:13px;color:var(--text-dim)}
-.hud-demo{display:flex;align-items:center;justify-content:space-between;gap:14px;border-radius:14px;border:1px solid var(--border-strong);padding:10px 15px;background:var(--bg-elev);color:var(--text);width:min(300px,100%);margin:15px auto}
-.hud-demo[data-style=clock]{width:max-content}
-.hud-demo small{display:block;color:var(--text-dim)}
-.hud-demo strong{font-size:18px;font-variant-numeric:tabular-nums}
-:is(.hud-demo,.time-hud)[data-tone=dark]{--bg:#10141c;--bg-elev:#191f29;--bg-elev-2:#293242;--text:#f0f5ff;--text-dim:#b7c3da;--border:#354056;--border-strong:#42516c;--accent:#97b9ff;color:var(--text)}
-:is(.hud-demo,.time-hud)[data-tone=light]{--bg:#eef2f8;--bg-elev:#ffffff;--bg-elev-2:#edf2f9;--text:#17263a;--text-dim:#475d78;--border:#d7deeb;--border-strong:#becbe0;--accent:#2857ae;color:var(--text)}
-.time-hud:not(.is-open):is([data-style=compact],[data-style=clock]){padding:6px 10px;border-radius:12px}
-.time-hud:not(.is-open)[data-style=compact] .hud-head{grid-template-columns:24px minmax(0,1fr) auto}
-.time-hud:not(.is-open)[data-style=clock]{width:max-content;max-width:96%;right:auto}
-.time-hud:not(.is-open)[data-style=clock][data-corner$=right]{left:auto;right:2px}
-.time-hud:not(.is-open)[data-style=clock][data-corner$=center]{left:50%;transform:translateX(-50%)}
-.time-hud:not(.is-open)[data-style=clock] .hud-head{grid-template-columns:24px auto}
-.time-hud:not(.is-open):is([data-style=compact],[data-style=clock]) .hud-mark{height:24px;width:24px}
-.time-hud:not(.is-open):is([data-style=compact],[data-style=clock]) .hud-mark>svg:last-child{width:12px;height:12px}
+.app .theme-card{width:100%;min-width:0}
 :root:is([data-preset=ink],[data-preset=plum],[data-preset=pine]) .app button.primary{color:#10151d}
 
 /* Assistant history is local to the workspace, with one scroll area per pane. */

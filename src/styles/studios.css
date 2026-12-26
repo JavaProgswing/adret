@@ -98,41 +98,17 @@
 .diary-workspace { max-width:900px; margin:auto; }
 .diary-library { display:grid; gap:14px; padding:20px; background:var(--bg-elev); border:1px solid var(--border); border-radius:12px; margin-bottom:24px; max-height:340px; overflow:auto; }
 .diary-search { width:100%; min-width:0; }
-.diary-library .journal-group { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:7px; }
-.diary-library .journal-group-label { grid-column:1/-1; }
-.diary-entry-card { display:flex; flex-direction:column; text-align:left; gap:8px; padding:14px; background:transparent!important; border:1px solid var(--border)!important; box-shadow:none!important; min-width:0; }
-.diary-entry-card.active { background:var(--accent-soft)!important; border-color:var(--accent)!important; }
-.diary-entry-card .journal-preview { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; font-size:11px; }
 .diary-paper { padding:36px clamp(24px,5vw,64px) 22px; background:var(--bg-elev); border:1px solid var(--border); border-radius:14px; min-width:0; }
 .diary-paper-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; flex-wrap:wrap; margin-bottom:30px; }
-.diary-date-title h2 { font:400 38px/1.4 var(--font-ui); letter-spacing:-1px; margin:8px 0; }
-.diary-date-title h2 span { font:11px var(--font-mono); color:var(--text-faint); letter-spacing:0; margin-left:14px; }
-.diary-page-count { color:var(--text-faint); font-size:11px; }
-.diary-date-picker { display:grid; gap:8px; font-size:10px; color:var(--text-faint); }
-.diary-date-picker input { max-width:160px; font-size:11px; }
 .diary-writing-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; border-block:1px solid var(--border); padding:14px 0; margin-bottom:24px; }
-.diary-entry-options { flex:1 1 100%; color:var(--text-dim); font-size:11px; }
-.diary-entry-options > summary { cursor:pointer; }
-.diary-entry-options > div { padding:18px; background:var(--inset); border-radius:10px; margin-top:14px; display:grid; gap:15px; }
-.diary-entry-options label { display:flex; align-items:center; gap:10px; font-size:11px; font-weight:400; }
-.diary-entry-options label input { flex-shrink:0; }
-.diary-entry-options > div > div { display:flex; gap:8px; flex-wrap:wrap; }
-.diary-day-facts,.diary-moments { font-size:10px; color:var(--text-faint); margin:0 0 18px; }
 .diary-day-facts > summary,.diary-moments > summary { cursor:pointer; }
 .diary-day-facts[open] .journal-facts,.diary-moments[open] .journal-timeline { margin-top:14px; }
 .diary-textarea { display:block; width:100%; min-width:0; min-height:360px; resize:vertical; padding:0!important; border:0!important; background:transparent!important; box-shadow:none!important; font:16px/2.1 var(--font-ui); color:var(--text); }
 .diary-reading { min-height:360px; font:16px/2.1 var(--font-ui); overflow-wrap:anywhere; }
 .diary-reading h4 { font:10px var(--font-mono); color:var(--accent-strong); margin-top:26px; }
-.diary-prompts { margin:24px 0; color:var(--text-faint); font-size:11px; }
-.diary-prompts > summary { cursor:pointer; }
-.diary-prompts > div { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; }
-.diary-prompts button { text-align:left; white-space:normal; font-size:11px; padding:12px; }
 .diary-paper .journal-media { border:0!important; border-top:1px solid var(--border)!important; padding:20px 0!important; border-radius:0; background:transparent!important; }
 .diary-paper .journal-media-head { flex-wrap:wrap; gap:14px; }
 .diary-paper .journal-media-head .row { flex-wrap:wrap; }
-.diary-footer { display:flex; align-items:center; flex-wrap:wrap; gap:15px; padding-top:16px; border-top:1px solid var(--border); }
-.diary-footer .journal-status { display:flex; gap:12px; flex-wrap:wrap; font-size:10px; }
-.diary-storage-label { font-size:9px; color:var(--text-faint); margin-left:auto; }
 .journal-book.quiet-page .diary-week-strip,.journal-book.quiet-page .diary-writing-toolbar,.journal-book.quiet-page .diary-day-facts,.journal-book.quiet-page .diary-moments,.journal-book.quiet-page .journal-media,.journal-book.quiet-page .diary-prompts { display:none; }
 
 /* One time workspace surrounds both the timer and its recorded activity. */
@@ -204,11 +180,8 @@
   .note-document { min-height:0; overflow-y:auto; }
 }
 
-.diary-entry-options { flex:0 1 auto; }
-.diary-entry-options[open] { flex:1 1 100%; }
 .diary-paper-heading { margin-bottom:20px; }
 .diary-writing-toolbar { padding:10px 0; margin-bottom:18px; }
-.diary-date-title h2 { font-size:34px; }
 
 /* Today has a complete start flow, including when there are no pinned tasks. */
 .ws-page .ws-quick-focus { text-align:left; align-items:stretch; display:flex; flex-direction:column; }

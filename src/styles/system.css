@@ -194,7 +194,7 @@ body {
 .goal-list { gap: 6px !important; }
 
 /* Popovers, modals, toasts sit above the page with real elevation. */
-.modal, .modal-card, .streak-pop, .apex-cheer, .toast, .command-palette, .quick-capture-palette {
+.modal, .modal-card, .streak-pop, .apex-cheer, .toast {
   box-shadow: var(--shadow-md) !important;
 }
 
@@ -248,9 +248,6 @@ select:focus, textarea:focus {
 .notes-editor textarea, .notes-editor textarea:hover, .notes-editor textarea:focus,
 .today-quick-add input, .today-quick-add input:hover, .today-quick-add input:focus,
 .brief-city input, .brief-city input:hover, .brief-city input:focus,
-.quick-capture-form input, .quick-capture-form input:hover, .quick-capture-form input:focus {
-  background: transparent !important; border-color: transparent !important; box-shadow: none !important;
-}
 .brief-city input { border-bottom: 1px solid var(--accent) !important; border-radius: 0 !important; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
@@ -442,7 +439,7 @@ hr.soft { border: 0; border-top: 1px solid var(--divider); margin: 12px 0; }
   .dashboard-top-row { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr) !important; }
 }
 
-.sidebar .nav-group-label { display:block; color:var(--text-faint); font:600 9px/1.5 var(--font-ui); letter-spacing:1.3px; text-transform:uppercase; padding:20px 14px 8px; }
+.sidebar .nav-group-label { display:block; color:var(--text-faint); font:500 12.5px/1.5 var(--font-ui); padding:20px 14px 8px; }
 .sidebar .nav-group-label:first-child { padding-top:6px; }
 .sidebar.collapsed .nav-group-label { font-size:0; padding:10px 0 0; }
 .sidebar.collapsed .nav-group-label:first-child { padding-top:0; }

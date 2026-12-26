@@ -145,3 +145,44 @@ export function withAlpha(hex, alpha) {
   if (!/^#[0-9a-f]{6}$/i.test(String(hex || ""))) return hex;
   return hex + Math.round(alpha * 255).toString(16).padStart(2, "0");
 }
+
+function parts(hex) { return hex.slice(1, 7).match(/../g).map((p) => parseInt(p, 16)); }
+export function luminance(hex) {
+  const [r, g, b] = parts(hex).map((n) => { const c = n / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+// The same colour, moved towards black or white only as far as it needs to be
+// read on every one of these backgrounds.
+export function legible(hex, backgrounds, min = 4.2) {
+  const plain = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ""));
+  const on = backgrounds.filter(plain);
+  if (!plain(hex) || !on.length) return hex;
+  const end = luminance(on[0]) > 0.35 ? 0 : 255, from = parts(hex);
+  for (let step = 0; step <= 20; step++) {
+    const now = "#" + from.map((n) => Math.round(n + (end - n) * step * 0.05).toString(16).padStart(2, "0")).join("");
+    if (on.every((bg) => contrast(now, bg) >= min)) return now;
+  }
+  return end ? "#ffffff" : "#000000";
+}
+
+// Pale accents read well as text on a dark page but look washed out as a button. This gives the
+// same hue, deep enough for a white label. Yellows would turn brown, so they keep a dark label.
+export function buttonFill(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(String(hex || "")) || contrast(hex, "#ffffff") >= 4.5) return hex;
+  const [r, g, b] = parts(hex).map((n) => n / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const hue = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  if (hue > 0.45 && hue < 1.75) return hex;
+  let l = (max + min) / 2;
+  const s = !d ? 0 : Math.min(0.6, Math.max(0.45, d / (1 - Math.abs(2 * l - 1))));
+  for (; l > 0.1; l -= 0.01) {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(hue % 2 - 1)), m = l - c / 2;
+    const rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(hue)];
+    const out = "#" + rgb.map((n) => Math.round((n + m) * 255).toString(16).padStart(2, "0")).join("");
+    if (contrast(out, "#ffffff") >= 4.7) return out;
+  }
+  return hex;
+}

@@ -9,7 +9,9 @@ export default function DayHeader({tab,openSchedule,children,goal,setGoal}){
   useEffect(()=>{
     api.settings.get('home.city').then(c=>setCity(c||'')).catch(()=>{});
     const id=setInterval(()=>tick(new Date()),30000);
-    return ()=>clearInterval(id);
+    const named=e=>setName(e.detail||'');
+    window.addEventListener('apex:profile',named);
+    return ()=>{clearInterval(id);window.removeEventListener('apex:profile',named);};
   },[]);
   useEffect(()=>{
     if(tab!=='Today')return;

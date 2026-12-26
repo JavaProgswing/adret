@@ -32,7 +32,7 @@ function template(state,act,icon=()=>undefined){
     {label:'25 minutes',click:()=>act.start(null,25)},
     {label:'50 minutes',click:()=>act.start(null,50)},
     {label:'5 minute break',click:()=>act.rest(5)}]});
-  menu.push(item('Quick add','pen',act.capture),sep,
+  menu.push(item('Search or add','pen',act.capture),sep,
     item('Open Apex','window',()=>act.go()),
     item('Planner','calendar',()=>act.go('plan')),
     item(due?`Reminders (${due})`:'Reminders','bell',act.reminders),sep);

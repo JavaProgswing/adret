@@ -1,0 +1,36 @@
+/* Loaded last. Buttons and dropdowns look the same on every page. */
+
+/* Main action: solid. Everything else: quiet fill, full-strength label. */
+button.primary{background:var(--button,var(--accent))!important;color:var(--button-label,#fff)!important;border:1px solid transparent!important;font-weight:550;box-shadow:none!important}
+.app button.primary:not(:disabled){background:var(--button,var(--accent));color:var(--button-label,#fff)}
+button.primary:hover:not(:disabled),.app button.primary:not(:disabled):hover{background:color-mix(in srgb,var(--button,var(--accent)) 88%,var(--text))!important;filter:none}
+button.ghost,.modal .row>button:not([class]),.ws-page button.ghost:where(:not([aria-pressed=true],.row-dots,.row-open)){border:1px solid transparent;background:color-mix(in srgb,var(--text-dim) 13%,transparent);color:var(--text);font-weight:500;box-shadow:none}
+button.ghost:not(:disabled):hover,.modal .row>button:not([class],:disabled):hover,.ws-page button.ghost:where(:not([aria-pressed=true],.row-dots,.row-open)):not(:disabled):hover{border-color:transparent;background:color-mix(in srgb,var(--text-dim) 22%,transparent);color:var(--text)}
+button.ghost:not(:disabled):active,button.primary:not(:disabled):active{transform:translateY(.5px)}
+button.ghost:disabled,button.primary:disabled{opacity:.42}
+.app button.ghost.danger{border-color:transparent;color:color-mix(in srgb,var(--distraction) 80%,var(--text))}
+.app .page-heading-controls button:not(.small,.row-dots,[role=tab]),.app button.primary,.app button.ghost{border-radius:8px}
+
+.app .block-lengths button:not([aria-pressed=true]){border-color:transparent;background:color-mix(in srgb,var(--text-dim) 13%,transparent)}
+
+/* Closed dropdown */
+.app select:not([multiple]){appearance:none;height:auto;padding-right:32px!important;border:1px solid transparent;border-radius:8px;background-color:color-mix(in srgb,var(--text-dim) 13%,transparent);color:var(--text);font-weight:450;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238793a5' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.3 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 9px center!important;background-size:16px!important}
+.app select:not([multiple]):not(:disabled):hover{background-color:color-mix(in srgb,var(--text-dim) 22%,transparent)}
+.app select:not([multiple])[aria-expanded=true]{background-color:color-mix(in srgb,var(--text-dim) 22%,transparent);border-color:transparent;box-shadow:none}
+.app select:disabled{opacity:.45;cursor:default}
+
+/* Open dropdown: src/lib/select-menu.js */
+.pick-menu{position:fixed;inset:auto;box-sizing:border-box;margin:0;padding:5px;max-width:min(420px,92vw);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--border-strong);border-radius:12px;background:var(--bg-elev);color:var(--text);
+  box-shadow:0 14px 38px rgb(0 0 0/.28),0 2px 8px rgb(0 0 0/.14);font:400 13.5px/1.4 var(--font-ui);user-select:none;scrollbar-width:thin}
+.pick-option{position:relative;padding:7px 34px 7px 10px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
+.pick-option[data-at]{background:color-mix(in srgb,var(--text-dim) 17%,transparent)}
+.pick-option[aria-selected=true]{font-weight:550}
+.pick-option[aria-selected=true]::after{content:'';position:absolute;right:14px;top:50%;width:5px;height:9px;margin-top:-7px;border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(42deg)}
+.pick-option[aria-disabled=true]{opacity:.45;cursor:default}
+.pick-group{padding:9px 10px 4px;font-size:12px;font-weight:550;color:var(--text-dim)}
+@media(prefers-reduced-motion:no-preference){@keyframes pick-in{from{opacity:0;transform:translateY(-4px)}}.pick-menu{animation:pick-in .11s ease-out}}
+
+/* Same fill for one-line and long text fields. */
+.app .settings-page .settings-content textarea:not(:focus){background:var(--inset);border-color:transparent}
