@@ -1,0 +1,473 @@
+/* Loaded last. One typeface, one heading size, one row style, one left edge.
+   Colours stay in the theme presets; nothing here names a colour. */
+
+/* ── Type ─────────────────────────────────────────────────────────────── */
+.app,.app :is(button,input,select,textarea){font-family:var(--font-ui)}
+.app :is(pre,code,kbd,samp),.app :is(pre,code,kbd,samp) *{font-family:var(--font-code)}
+.app :is(time,.num,b,strong,dd){font-variant-numeric:tabular-nums}
+.app .main :is(h1,.page-title),.app .ws-page .page-heading-copy h1,.app .day-heading h1,.app .journal-book h1,.app .notes-studio h1{
+  font:600 22px/1.3 var(--font-ui)!important;letter-spacing:-.015em!important;margin:0}
+.app .main h2{font-family:var(--font-ui);font-weight:600;letter-spacing:-.01em}
+.app .main h3{font-family:var(--font-ui);font-weight:600;letter-spacing:0}
+.app .section-eyebrow{font:500 12px/1.5 var(--font-ui);letter-spacing:0;text-transform:none;color:var(--text-dim)}
+
+/* ── Page heading: title left, controls right, no rule under it ────────── */
+.app .main :is(.page-title-row,.page-title-row.page-heading,.diary-header,.day-heading){
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 20px;
+  min-height:36px;height:auto;margin:0 0 16px;padding:0;border:0}
+.app .main .page-heading-controls{padding:0;gap:10px}
+.app .main .page-heading-copy{flex:0 1 auto}
+.app .main .page-heading-copy h1{margin:0!important}
+.app .main .planner-studio .planner-view-bar{padding:0;margin:0 0 14px;border:0}
+
+/* One column for every page, so nothing jumps sideways between them. */
+.app .main>*{scrollbar-gutter:stable}
+.app .main :is(.product-page,.ws-page){max-width:1140px;margin-inline:auto;padding:0 0 32px}
+.app .main .running-link{max-width:1140px;margin-inline:auto}
+.app .main .product-page.journal-book,.app .main:has(.journal-book:not(.with-reflection)) .running-link{max-width:860px}
+
+/* ── Buttons ──────────────────────────────────────────────────────────── */
+button.primary{color:var(--primary-label,#080b10)!important}
+.app .main :is(button.primary,button.ghost):not(.small):not(.row-dots):not(.row-open){min-height:36px;height:auto;padding:6px 14px;font-size:13.5px}
+.app .main :is(button.ghost,button.primary).small:not(.row-dots):not(.row-open){min-height:30px;height:auto;padding:4px 12px;font-size:13px}
+.app .main textarea{resize:none}
+
+/* ── Rows shared by Today, Projects, Planner and Progress ──────────────── */
+.app .row-open{display:block;width:100%;min-width:0;height:auto;min-height:0;padding:0;margin:0;text-align:left;white-space:normal;
+  background:none!important;border:0!important;box-shadow:none!important;border-radius:6px;color:var(--text);font-weight:400;line-height:1.45}
+.app .row-open:disabled{opacity:1;cursor:default}
+.app .row-open:not(:disabled):hover strong{color:var(--accent-strong)}
+.app .row-open:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.app .row-open strong,.app .row-text strong{display:block;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.app .row-open small,.app .row-text small{display:block;margin-top:2px;font-size:12.5px;line-height:1.5;color:var(--text-dim);overflow-wrap:anywhere}
+.app .row-dots{display:grid;place-items:center;width:30px;min-width:30px;height:30px;min-height:30px;padding:0;background:none!important;border:0!important;color:var(--text-faint)}
+.app .row-dots:is(:hover,:focus-visible,[aria-expanded=true]){color:var(--text);background:var(--hover)!important}
+.app .opt-menu .danger{color:var(--distraction)}
+
+.app .work-list{margin:0 0 28px;min-width:0}
+.app .work-list>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;margin:0 0 4px}
+.app .work-list>header h2{font-size:16px;margin:0}
+.app .work-list>header small{font-size:12.5px;color:var(--text-dim)}
+.app .work-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--divider);min-width:0}
+.app .work-row>:is(.row-open,.row-text){flex:1 1 220px;min-width:0}
+.app .work-rank{flex:0 0 20px;color:var(--text-faint);font-size:13px;text-align:center}
+.app .work-side{display:flex;align-items:center;justify-content:flex-end;gap:16px;flex:0 0 auto;color:var(--text-dim)}
+.app .work-side small{font-size:12.5px;white-space:nowrap}
+.app .work-progress{display:flex;align-items:center;gap:8px}
+.app .work-add{display:flex;gap:8px;padding-top:11px;border-top:1px solid var(--divider)}
+.app .work-add input{flex:1;min-width:0;min-height:36px;padding:0 12px}
+.app .main progress{appearance:none;width:84px;height:4px;border:0;border-radius:4px;overflow:hidden;background:var(--hover)}
+.app .main progress::-webkit-progress-bar{background:color-mix(in srgb,var(--text) 10%,transparent)}
+.app .main progress::-webkit-progress-value{background:var(--accent);border-radius:4px}
+@container (max-width:620px){.app .work-row{flex-wrap:wrap}.app .work-side{flex-basis:100%;justify-content:flex-start;padding-left:32px}}
+
+/* ── Checkboxes ───────────────────────────────────────────────────────── */
+.app input[type=checkbox]:not([role=switch]){appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid var(--border-strong);border-radius:5px;background:transparent;cursor:pointer;position:relative}
+.app input[type=checkbox]:not([role=switch]):hover{border-color:var(--accent)}
+.app input[type=checkbox]:not([role=switch]):checked{background:var(--accent);border-color:var(--accent)}
+.app input[type=checkbox]:not([role=switch]):checked::after{content:"";position:absolute;left:5px;top:1.5px;width:4px;height:8px;border:solid var(--primary-label,#080b10);border-width:0 2px 2px 0;transform:rotate(45deg)}
+
+/* ── Running timer line ───────────────────────────────────────────────── */
+.app .running-link{min-height:0;margin-block:0 16px;padding:9px 14px;border:0!important;border-radius:10px;background:var(--inset)!important;gap:10px}
+.app .running-link:hover{background:var(--hover)!important}
+.app .running-link time{font:500 14px var(--font-ui);font-variant-numeric:tabular-nums}
+
+/* ── Today and Projects ───────────────────────────────────────────────── */
+.app .queue-item{align-items:center;padding-top:10px}
+.app .projects-board .project-row .step-bar{background:none;border-radius:0;padding:0}
+.app .projects-board{margin-bottom:28px}
+.app .project-row>button.ghost{justify-self:start}
+.app .step-line strong{font-weight:500}
+.app .step-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+
+/* ── Planner rows ─────────────────────────────────────────────────────── */
+.app .planner-studio .task-row{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;min-height:0;margin:0;padding:10px 0;border:0;border-top:1px solid var(--divider);border-radius:0;background:none;box-shadow:none}
+.app .planner-studio .task-row-body{flex:1 1 auto;display:block;width:auto;height:auto;min-width:0;padding:0;text-align:left;white-space:normal;background:none!important;border:0!important;box-shadow:none!important;color:var(--text);font-weight:400}
+.app .planner-studio .task-row-title{font-size:14px;font-weight:500;line-height:1.45}
+
+.app .planner-studio .task-row:first-child{border-top:0}
+.app .planner-studio :is(.card,.product-panel):has(.task-row){padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+
+/* ── Journal: header, week and page share one column ──────────────────── */
+.app .diary-week-strip{max-width:none;justify-content:space-between;margin:0 0 20px}
+.app .diary-week-strip>div{width:auto;flex:1}
+.app .diary-week-strip>div>button.selected{border-color:transparent!important}
+.app .diary-week-strip small{font-size:12px;color:var(--text-dim)}
+.app .diary-week-strip strong{font-size:15px}
+.app .diary-workspace{max-width:none;margin:0}
+.app .diary-paper{max-width:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.app .diary-paper-heading{align-items:center;margin-bottom:10px;gap:12px}
+.app .diary-paper-heading h2{font:600 18px/1.4 var(--font-ui)}
+.app .diary-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-left:auto}
+.app .diary-book .diary-textarea,.app .journal-book .diary-textarea,.app .diary-reading{font:400 16px/1.75 var(--font-ui);min-height:52vh}
+.app .diary-reading h4{font:500 13px/1.5 var(--font-ui)}
+.app :is(.diary-menu,.note-library-menu){display:grid;gap:4px}
+.app :is(.diary-menu,.note-library-menu)>button{justify-content:flex-start;text-align:left;width:100%}
+
+.app .study-shell h2,.app [class*=study] article h2{font-size:18px}
+
+/* ── Notes ────────────────────────────────────────────────────────────── */
+.app .note-panes :is(.note-document-body,.note-rendered){font:400 15px/1.7 var(--font-ui)}
+.app .note-panes.split .note-document-body{font:400 15px/1.7 var(--font-ui)!important}
+.app .notes-studio .note-studio-shell{overflow:hidden}
+.app .notes-studio .note-welcome{place-content:start;align-content:start;justify-content:stretch;padding:28px 24px}
+.app .notes-studio .note-resume{width:100%;max-width:none}
+.app .notes-studio .note-resume h2{font-size:16px}
+.app .note-save-error{color:var(--distraction);font-size:13px}
+
+/* ── Progress and Assistant ───────────────────────────────────────────── */
+.app .insight-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 24px;margin:0 0 28px}
+.app .insight-totals>div{min-width:0}
+.app .insight-totals dt{font-size:12.5px;color:var(--text-dim)}
+.app .insight-totals dd{margin:2px 0 0;font-size:22px;font-weight:600;letter-spacing:-.015em}
+.app .insight-totals .insight-before{font-size:12.5px;font-weight:400;letter-spacing:0;color:var(--text-faint)}
+@container (max-width:720px){.app .insight-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.app .assistant-page .assistant-starters button{display:grid;justify-content:start;align-content:center;gap:2px;padding:12px 14px;border-radius:10px}
+.app .assistant-starters button strong{font-size:14px;font-weight:500;color:var(--text)}
+.app .assistant-starters button small{font-size:12.5px;color:var(--text-dim)}
+
+/* ── Settings, Practice, Time & focus ─────────────────────────────────── */
+.app .settings-page .settings-rail-nav{align-content:start;display:grid;gap:2px}
+.app .settings-page .settings-rail-item{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;height:auto;min-height:36px;padding:7px 12px}
+.app .settings-page .settings-rail-label{font-weight:500;letter-spacing:0}
+.app .settings-page .settings-rail{max-height:none;overflow:visible;padding:0}
+.app .settings-page .settings-section-header{border:0;padding:0;margin:28px 0 10px}
+.app .settings-page .settings-content>*:first-child .settings-section-header:first-child,.app .settings-page .settings-content>.settings-section-header:first-child{margin-top:0}
+.app .practice-grid .practice-recommendation{border-top:1px solid var(--border)}
+.app .practice-grid .practice-title{font-size:20px;font-weight:600}
+.app .main .time-hub>.page-heading{margin-bottom:16px}
+
+/* ── Repository window ────────────────────────────────────────────────── */
+.app .modal.project-detail{width:min(860px,94vw);padding:22px 26px}
+.app .repo-heading h2{font-size:20px;font-weight:600;margin:0}
+.app .project-detail .repo-modal-tabs{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:14px 0 0;padding:0;border:0}
+.app .project-detail .repo-modal-tabs select{width:auto;max-width:200px;font-size:13px}
+.app .project-detail .repo-overview{display:block;padding-top:18px}
+.app .repo-about{font-size:15px;line-height:1.6;margin:0 0 6px}
+.app .project-detail .repo-facts{padding:0;border:0}
+.app .repo-facts{font-size:13px;color:var(--text-dim);margin:0 0 4px}
+.app .repo-overview .repo-tools{margin:14px 0 18px}
+.app .repo-overview .readme-md{border-top:1px solid var(--border);padding-top:14px;font-size:14px}
+.app .repo-overview .readme-md :is(h1,h2,h3,h4){font-size:15px;font-weight:600;margin:16px 0 6px}
+.app .repo-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:8px}
+.app .repo-cards .repo-topic-card{display:grid;gap:3px;width:100%;height:auto;padding:12px 0;text-align:left;white-space:normal;background:none!important;border:0!important;border-top:1px solid var(--divider)!important;border-radius:0;box-shadow:none!important;color:var(--text);font-weight:400}
+.app .repo-cards .repo-topic-card:first-child{border-top:0!important}
+.app .repo-cards .repo-topic-card:hover strong{color:var(--accent-strong)}
+.app .repo-topic-card strong{font-size:14px;font-weight:500}
+.app .repo-topic-card small{font-size:12.5px;color:var(--text-dim)}
+.app .repo-topic-card p{margin:0;font-size:13.5px;line-height:1.5;color:var(--text)}
+
+.app .settings-page .settings-content-title{font-size:18px;font-weight:600;margin:0}
+.app .settings-page .settings-content-head,.app .settings-page :has(>div>.settings-content-title){border:0;padding:0;margin:0 0 12px}
+.app .study-desk .study-layout h2{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.app .study-desk .study-layout aside button.ghost,.app .study-desk .study-layout [aria-pressed]{min-height:0}
+
+/* Settings read as one flat list: sections split by a line, not nested boxes. */
+.app .settings-page .settings-content :is(.card,.settings-panel,.settings-collapse,.module-toggle,.assistant-guidance){background:none!important;border:0!important;border-bottom:1px solid var(--border)!important;border-radius:0!important;box-shadow:none!important;padding:18px 0!important;margin:0!important}
+.app .settings-page .settings-content>:first-child+*,.app .settings-page .settings-content>:first-child+*>:first-child{padding-top:4px!important}
+.app .settings-page .settings-content .settings-collapse{padding:0!important}
+.app .settings-page .settings-content .settings-collapse>summary{padding:16px 0!important;min-height:0}
+.app .settings-page .settings-content .settings-collapse>summary small{display:none}
+.app .settings-page .settings-content .settings-collapse-chevron{margin-left:auto}
+.app .settings-page .settings-content .settings-collapse-body{padding:0 0 16px!important;margin:0!important}
+.app .settings-page .settings-content .settings-collapse-body>:is(.card,.settings-panel):last-child{border-bottom:0!important;padding-bottom:0!important}
+.app .settings-page .settings-content .settings-collapse-body>:is(.card,.settings-panel):first-child{padding-top:0!important}
+.app .settings-page .settings-content :is(h3,.card-title,.settings-collapse-title){font:600 15px/1.4 var(--font-ui);letter-spacing:0;margin:0 0 6px;text-transform:none;color:var(--text)}
+.app .settings-page .settings-content .settings-collapse-title{margin:0}
+.app .settings-page .settings-toggle-row{padding:9px 0;margin:0}
+.app .settings-page .settings-toggle-label{font-weight:400;font-size:14px}
+.app .settings-page .settings-divider{display:none}
+.app .settings-line{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px}
+.app .settings-line .fill{flex:1;min-width:0;display:grid;gap:1px}
+.app .settings-line small{font-size:12.5px}
+.app .settings-page .settings-more{margin-top:8px}
+.app .settings-page .settings-more>summary{font-size:14px;color:var(--text-dim);padding:8px 0;cursor:pointer}
+.app .settings-page .settings-content .settings-toggle-row,.app .settings-page .settings-content .settings-toggle-row:hover{background:none!important;border:0!important;border-radius:0;padding:9px 0!important}
+.app .settings-page .settings-content .preference-row{border:0!important;padding:9px 0!important}
+.app .settings-page .settings-content .preference-row strong{font-weight:400;font-size:14px}
+.app .settings-page .settings-content :is(.preference-row small,.settings-toggle-sub,.hint){font-size:12.5px;line-height:1.5;color:var(--text-dim)}
+.app .settings-page .settings-content .hint{max-width:none}
+.app .settings-page .settings-content label{font-size:13px;font-weight:400}
+.app .settings-page .settings-content .form-row{margin:0 0 12px}
+.app .settings-page .settings-content details:not(.settings-collapse)>summary{display:flex!important;align-items:center;flex-direction:row-reverse;justify-content:space-between;font:600 15px/1.4 var(--font-ui);padding:0;color:var(--text)}
+.app .settings-page .settings-content details.settings-more>summary{font-weight:400;font-size:14px;padding:8px 0}
+.app .settings-page .settings-content .weekly-goal-row,.app .settings-page .settings-content .goal-row{background:none!important;border:0!important;border-top:1px solid var(--border)!important;border-radius:0!important;padding:12px 0!important}
+.app .settings-page .settings-content :is(.wg-row,.wg-presets,.weekly-goals){background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding-inline:0!important}
+.app .settings-page .settings-content .wg-row{border-top:1px solid var(--border)!important;padding-block:12px!important}
+.app .settings-page .settings-content .wg-actions .danger{border-color:transparent!important;background:none!important}
+.app .block-panel .block-links{display:flex;gap:18px;justify-content:center;margin-top:-2px}
+.app .block-panel button.link-button{background:none!important;border:0!important;padding:4px 0;margin:0;min-height:0;font-size:13px;font-weight:400;color:var(--text-dim);text-decoration:none;box-shadow:none}
+.app .block-panel button.link-button:hover{color:var(--accent);text-decoration:none}
+.app .block-panel .block-review{gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+.app .block-panel .block-review form{display:flex;gap:8px}
+.app .block-panel .block-review form input{flex:1;min-width:0}
+.app .block-review-head{display:flex;align-items:center;gap:6px}
+.app .block-review-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .block-panel .block-review-head button{border:0;padding:5px 8px}
+.app .block-panel .block-review button.link-button{justify-self:start}
+
+/* ── Milestones ───────────────────────────────────────────────────────── */
+.app .ms-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 32px;margin:4px 0 30px}
+.app .ms-top>div{min-width:0}
+.app .ms-top dt,.app .ms-top>div>small{font-size:12.5px;color:var(--text-dim)}
+.app .ms-top dd{margin:2px 0 8px;font-size:24px;font-weight:600;letter-spacing:-.015em}
+.app .ms-top dd small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--text-dim)}
+.app .main .ms-top progress{display:block;width:100%;max-width:220px}
+.app .ms-days{min-width:64px;text-align:right;font-size:14px;font-weight:500;color:var(--text)}
+.app .ms-goal{display:flex;align-items:center;gap:12px;font-size:14px;margin:4px 0 14px}
+.app .ms-goal select{width:auto}
+.app .milestones .fold-content .work-row:first-child,.app .repo-overview .fold-content .work-row:first-child{border-top:0}
+
+/* ── Explore and the repository window ────────────────────────────────── */
+.app .explore-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:0 44px;margin-top:22px}
+.app .explore-home aside select{width:100%;margin-top:6px}
+.app .topic-links{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px}
+.app .row-open .clamp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+@container (max-width:760px){.app .explore-home{grid-template-columns:minmax(0,1fr)}}
+.app .repo-overview .repo-about{font-size:16px;line-height:1.6;max-width:68ch}
+.app .repo-overview .work-list{margin:22px 0 10px}
+.app .repo-overview .repo-digest h3{font-size:14px;margin:14px 0 4px}
+.app .repo-overview .repo-digest p{margin:0 0 8px;font-size:14px;line-height:1.6}
+.app .opt-field{display:grid;gap:4px;padding:6px 10px;font-size:12.5px;color:var(--text-dim)}
+.app .rs-outline{margin:0;font-size:13px;color:var(--text-dim);line-height:1.6}
+.app .rs-outline dt{font-size:12.5px;margin-top:4px}
+.app .rs-outline dd{display:flex;flex-wrap:wrap;gap:2px 12px;margin:0;color:var(--text)}
+.app .rs-outline span{color:var(--text-dim)}
+.app .rs-outline code{background:none;padding:0;color:var(--text)}
+.app .rs-wait{display:grid;gap:9px;width:100%;padding:4px 0}
+.app .rs-wait i{height:9px;border-radius:5px;background:var(--hover);animation:rs-wait 1.2s ease-in-out infinite alternate}
+.app .rs-wait i:nth-child(2){width:92%;animation-delay:.15s}.app .rs-wait i:nth-child(3){width:64%;animation-delay:.3s}
+@keyframes rs-wait{to{opacity:.4}}
+@media(prefers-reduced-motion:reduce){.app .rs-wait i{animation:none}}
+/* One window size for every tab, so the tabs stay under the pointer. */
+.app .modal.project-detail:not(.studying){height:min(720px,88vh);display:flex;flex-direction:column}
+.app .modal.project-detail:not(.studying)>:last-child{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
+.app .project-detail .compare-workspace{padding-top:6px;display:grid;gap:12px;justify-items:start}
+.app .project-detail .compare-stream{max-height:none;width:100%;border:0}
+.app .rs-code section[data-now]{background:none;box-shadow:inset 2px 0 var(--accent)}
+.app .rs-code section:not([data-now]){opacity:.6}
+.app .rs-stream{font-size:14px}
+.app .rs-stream h3{font-size:16px}
+.app .project-detail .repo-similar{align-content:start}
+
+/* ── Projects: one line each, details on click ────────────────────────── */
+.app .projects-board.work-list{display:block;margin-top:0}
+.app .projects-board .project-toolbar{margin-bottom:10px}
+.app .projects-board .project-toolbar>button{margin-left:auto}
+.app .projects-board .project-toolbar input[type=search]{margin:0;flex:0 1 220px;min-height:32px}
+.app .project-item .work-row{border-top:1px solid var(--divider)}
+.app .project-item .row-open small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.app .project-item .late{color:var(--distraction)}
+.app .project-open{padding:0 0 18px;max-width:760px}
+.app .project-open p{margin:0 0 10px;font-size:13.5px;line-height:1.6;color:var(--text-dim);white-space:pre-line}
+.app .step-item{display:flex;align-items:center;gap:12px;min-height:38px;font-size:14px}
+.app .step-item>span{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
+.app .step-item>small{margin-left:auto;font-size:12.5px;color:var(--text-dim)}
+.app .step-item .done{color:var(--text-dim);text-decoration:line-through;text-decoration-thickness:1px}
+.app .step-item input{flex:1;min-width:0;min-height:34px;padding:0 12px}
+.app .step-more{margin:4px 0;padding-inline:0!important;background:none!important;border:0!important;color:var(--text-dim)}
+.app .project-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.app .project-links small{font-size:12.5px;color:var(--text-dim)}
+
+/* ── Notes from the Obsidian vault ────────────────────────────────────── */
+.app .vault-shell{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:0 40px;align-items:start}
+.app .vault-shell>aside{position:sticky;top:0}
+.app .vault-shell>aside input{width:100%;min-height:36px;margin-bottom:10px}
+.app .main .vault-row{display:block;width:100%;height:auto;min-height:0;margin:0;padding:8px 10px;text-align:left;white-space:normal;background:none;border:0;border-radius:8px;box-shadow:none;color:var(--text);font-weight:400}
+.app .main .vault-row:hover{background:var(--hover)}
+.app .main .vault-row[aria-current]{background:var(--accent-soft)}
+.app .vault-row strong{display:block;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .vault-row small{font-size:12.5px;color:var(--text-dim)}
+.app .vault-shell .list-pages{padding:8px 10px;flex-wrap:wrap}
+.app .vault-head{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.app .vault-head h2{flex:1;min-width:0;margin:0;font-size:20px;overflow-wrap:anywhere}
+.app .vault-ask{display:flex;gap:8px}
+.app .vault-ask input{flex:1;min-width:0;min-height:42px;padding:0 14px;font-size:14px}
+.app .vault-help{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 4px}
+.app .vault-help small{font-size:12.5px;color:var(--text-dim)}
+.app .vault-reply{margin:16px 0 8px;padding:16px 18px;border-radius:12px;background:var(--bg-elev);font-size:14.5px;line-height:1.65}
+.app .vault-reply header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.app .vault-reply header button{min-height:26px;padding:0 8px}
+.app .vault-notes .note-rendered{max-width:74ch;margin-top:18px;padding:0;font:400 15px/1.7 var(--font-ui)}
+@container (max-width:720px){.app .vault-shell{grid-template-columns:minmax(0,1fr)}.app .vault-shell>aside{position:static;margin-bottom:20px}}
+.app .note-rendered a{color:var(--accent);text-decoration:none}
+.app .note-rendered a:hover{text-decoration:underline}
+.app .note-rendered hr{height:0;border:0;border-top:1px solid var(--border);margin:18px 0}
+.app .vault-shell .work-list{margin-top:26px}
+
+/* ── Journal assistant ────────────────────────────────────────────────── */
+.app .journal-helper{display:flex;flex-direction:column;gap:12px}
+.app .journal-helper>header{display:flex;align-items:center;gap:4px}
+.app .journal-helper>header strong{flex:1;font-size:15px;font-weight:600}
+.app .journal-helper>form{display:flex;gap:8px}
+.app .journal-helper>form input{flex:1;min-width:0;min-height:40px;padding:0 12px}
+.app .journal-helper .journal-conversation{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:18px;font-size:14px;line-height:1.65}
+.app .journal-asked{margin:0 0 6px;padding:8px 12px;border-radius:10px;background:var(--hover);width:fit-content;max-width:100%}
+.app .journal-starters{display:grid;justify-items:start;gap:8px}
+.app .journal-private{font-size:12px;color:var(--text-faint)}
+.app .journal-helper,.app .with-reflection .journal-helper{border:0;border-radius:12px;padding:16px;background:var(--bg-elev);max-height:min(680px,78vh);box-sizing:border-box}
+.app .journal-helper .journal-conversation{max-height:none}
+.app .journal-helper .journal-conversation>div{padding:0;border:0}
+.app .journal-helper .journal-asked{white-space:normal}
+.app .journal-helper .link-button{padding:0;min-height:0;font-size:12.5px;color:var(--text-dim);background:none;border:0;text-decoration:none}
+.app .journal-helper .link-button:not(:disabled):hover{color:var(--accent)}
+.app .journal-helper .journal-private{color:var(--text-faint)}
+.app .reply-progress{display:grid;gap:12px;justify-items:start}
+.app .reply-progress>:first-child{width:100%}
+
+/* Name left, tabs in the true centre, actions right. */
+.app .project-detail .repo-heading{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px 16px;margin:0 0 6px}
+.app .repo-heading>div:first-child{min-width:0}
+.app .repo-heading h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .repo-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+@media(max-width:720px){.app .project-detail .repo-heading{grid-template-columns:minmax(0,1fr) auto}.app .repo-heading>:nth-child(2){grid-row:2;grid-column:1/-1;justify-self:center}}
+.app .compare-row{display:flex;align-items:center;gap:10px;width:100%;margin:0}
+.app .compare-row :is(select,input){flex:1;min-width:0;height:38px;margin:0;padding:0 12px}
+.app .main .compare-row button,.app .compare-row button{flex:none;height:38px;min-height:38px;margin:0;padding:0 18px}
+.app .compare-workspace>.rs-wait{width:100%}
+.app .repo-ask{display:flex;flex-direction:column;gap:14px}
+.app .repo-ask>form{display:flex;gap:8px;margin:0}
+.app .repo-ask>form input{flex:1;min-width:0;height:42px;padding:0 14px}
+.app .repo-ask>form button{height:42px;min-height:42px;padding:0 18px}
+.app .repo-ask-thread{flex:1;min-height:0;overflow:auto;padding:12px 4px 0 0;font-size:14.5px;line-height:1.65}
+.app .repo-ask-thread .journal-asked{margin:18px 0 10px auto}
+.app .repo-ask-thread .journal-asked:first-child{margin-top:0}
+.app .repo-ask-start{flex:1;display:grid;place-content:center;gap:16px;width:min(620px,100%);margin:0 auto}
+.app .repo-ask-start h3{margin:0;font-size:18px;text-align:center}
+.app .repo-ask-start>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.app .repo-ask-start button{display:grid;align-content:start;justify-items:start;gap:4px;height:auto;padding:14px 16px;text-align:left;white-space:normal;border-radius:12px}
+.app .repo-ask-start strong{font-size:14px;font-weight:500;color:var(--text)}
+.app .repo-ask-start small{font-size:13px;line-height:1.5;color:var(--text-dim);font-weight:400}
+@media(max-width:620px){.app .repo-ask-start>div{grid-template-columns:minmax(0,1fr)}}
+.app .project-detail .repo-heading>.repo-heading-actions{display:flex;justify-content:flex-end;justify-self:end;width:auto}
+.app .repo-ask-start button.ghost{justify-content:start;justify-items:start}
+.app .project-detail .repo-heading>div{margin:0}
+
+/* Assistant: chats left, conversation centred, message box at the bottom. */
+.app .main .product-page.assistant-page{display:flex;flex-direction:column;height:100%;padding-bottom:0}
+.app .ask-desk{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+.app .ask-desk.with-history{grid-template-columns:230px minmax(0,1fr)}
+.app .ask-pane{display:flex;flex-direction:column;min-height:0;min-width:0;width:100%;max-width:760px;margin:0 auto}
+.app .ask-thread{flex:1;min-height:0;overflow:auto;padding:4px 4px 16px;font-size:14.5px;line-height:1.65;scrollbar-gutter:stable both-edges}
+.app .ask-start{min-height:100%;display:grid;align-content:center;gap:18px}
+.app .ask-start h2{margin:0;font-size:20px;text-align:center}
+.app .ask-starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.app .main .ask-starters button.ghost{display:grid;align-content:start;justify-content:stretch;justify-items:start;gap:4px;height:auto;padding:14px 16px;text-align:left;white-space:normal;border-radius:12px}
+.app .ask-starters .wide{grid-column:1/-1}
+.app .ask-starters strong{font-size:14px;font-weight:500;color:var(--text)}
+.app .ask-starters small{font-size:13px;line-height:1.5;color:var(--text-dim);font-weight:400}
+.app .ask-recaps{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--text-dim);font-size:13px}
+.app .ask-thread .journal-asked{margin:22px 0 14px auto;max-width:85%;padding:10px 14px;border-radius:14px}
+.app .ask-thread .journal-asked:first-child{margin-top:0}
+.app .ask-reply .reply-actions{display:flex;align-items:center;gap:4px;margin:10px 0 0 -10px;opacity:.75}
+.app .ask-reply:hover .reply-actions,.app .ask-reply:focus-within .reply-actions{opacity:1}
+.app .main .ask-reply .reply-actions button{background:transparent;border-color:transparent;color:var(--text-dim)}
+.app .main .ask-reply .reply-actions button:hover{background:var(--hover);color:var(--text)}
+.app .ask-sources{display:grid;gap:8px}.app .ask-sources span{display:flex;justify-content:space-between;gap:12px}
+.app .ask-box{flex:none;margin:0 0 20px;padding:12px 12px 10px 16px;border:1px solid var(--border);border-radius:16px;background:var(--bg-elev)}
+.app .ask-box:focus-within{border-color:color-mix(in srgb,var(--accent) 55%,var(--border))}
+.app .main .ask-box textarea{display:block;width:100%;field-sizing:content;min-height:26px;max-height:28vh;padding:0;margin:0 0 10px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:0;font-size:14.5px;line-height:1.6}
+.app .ask-box>div{display:flex;align-items:center;gap:4px}
+.app .main .ask-box>div>.opt-trigger{background:transparent;border-color:transparent;color:var(--text-dim)}
+.app .main .ask-box>div>.opt-trigger:hover{background:var(--hover);color:var(--text)}
+.app .ask-box .primary{margin-left:auto}
+.app .menu-list{display:grid;gap:2px}
+.app .main .menu-list button,.app .menu-list button{justify-content:flex-start;text-align:left;background:transparent;border-color:transparent}
+.app .menu-list button:hover{background:var(--hover)}
+.app .ask-scope{display:grid;gap:12px}
+.app .ask-scope>label:not(.check){display:flex;align-items:center;justify-content:space-between;gap:12px}
+.app .ask-scope :is(input[type=date],select){width:170px}
+.app .ask-scope .check{display:flex;align-items:center;gap:9px;padding:4px 0}
+.app .ask-rail{min-height:0;display:flex;flex-direction:column;gap:8px;padding-bottom:20px}
+.app .ask-rail header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px}
+.app .ask-rail h3{margin:0 0 0 10px;font-size:14px}
+.app .ask-rail header input{flex:1;min-width:0;height:34px}
+.app .main .ask-rail header button{padding:6px;min-width:30px;background:transparent;border-color:transparent;color:var(--text-dim)}
+.app .rail-list{flex:1;min-height:0;overflow:auto}
+.app .rail-list h4{margin:14px 10px 4px;font-size:12px;font-weight:500;color:var(--text-dim)}
+.app .rail-item{display:flex;align-items:center;border-radius:8px}
+.app .rail-item:hover{background:var(--hover)}.app .rail-item.active{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.app .rail-item button{border:0;background:transparent;box-shadow:none;color:var(--text)}
+.app .rail-item button:first-child{flex:1;min-width:0;padding:7px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:13.5px;font-weight:400}
+.app .rail-remove{padding:4px 10px;opacity:0;color:var(--text-dim)}
+.app .rail-item:is(:hover,:focus-within) .rail-remove{opacity:1}
+@media(max-width:1119px){.app .ask-desk.with-history{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.app .ask-rail{max-height:220px;padding:0}}
+@media(max-width:700px){.app .ask-starters{grid-template-columns:minmax(0,1fr)}}
+.app .wrap-app{display:flex;justify-content:space-between;gap:16px;padding:6px 0}
+.app .rail-item button:first-child{display:block}
+
+/* One rule for every page: content sits on the page with hairlines. Only the
+   timer, dialogs and menus are cards, and every page uses the same width. */
+.app .main :is(.practice-page,.review-desk,.cp-record){max-width:1140px;width:100%}
+.app .main :is(.review-desk,.cp-record){margin:0}
+.app .contact-work,.app .main .day-stats,.app .training-queue,.app .network-page .people-grid{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+.app .main .day-stats{margin:4px 0 20px;padding:0 0 18px;border-bottom:1px solid var(--border)}
+.app .main .day-stats>div:first-child{padding-left:0}
+.app .main .practice-grid{gap:40px}
+.app .main .practice-grid .practice-recommendation{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+.app .training-queue>.block-between{padding:4px 0 12px}
+.app .main .training-queue>button{padding-inline:0}
+.app .main .training-queue>button:hover{background:none}.app .training-queue>button:hover strong{color:var(--accent-strong,var(--accent))}
+.app .network-page .directory-entry{padding:13px 0}
+.app .people-bar,.app .schedule-bar{display:flex;align-items:center;gap:8px;margin:0 0 16px}
+.app .people-bar>input{flex:1;min-width:140px;height:36px;margin:0}
+.app .people-bar .ask-scope select{width:165px}
+.app .menu-list .danger{color:var(--distraction)}
+.app .schedule-bar>input[type=date]{width:150px;height:36px;margin:0}
+.app .schedule-bar>.primary{margin-left:auto}
+.app .schedule-add{display:grid;justify-items:start;gap:14px;max-width:620px;margin:0 0 24px;padding:0 0 22px;border-bottom:1px solid var(--border)}
+.app .schedule-add form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%;margin:0}
+.app .schedule-add .wide{grid-column:1/-1}
+.app .schedule-add label{display:grid;gap:6px;font-size:13px;color:var(--text-dim)}
+.app .schedule-add div.wide{display:flex;gap:8px}
+.app .schedule-agenda{display:grid;gap:0}
+.app .schedule-day,.app .schedule-day.is-today{border:0;border-radius:0;background:none;border-top:1px solid var(--border);grid-template-columns:130px minmax(0,1fr);padding:6px 0 14px}
+.app .schedule-day>header{padding:16px 0;border:0;background:none}
+.app .schedule-day header :is(span,small){font-size:12.5px;margin-top:4px}
+.app .schedule-day-body{padding:0}
+.app .schedule-day-body>*:last-child{border-bottom:0}
+.app .feed-card .feed-query{margin:0 0 12px}
+.app .study-write{margin:4px 0 0}
+.app .study-desk .study-layout{background:none;border:0;border-radius:0;gap:32px}
+.app .study-desk .study-layout>aside{padding:0;border:0}
+.app .study-desk .study-layout>article{padding:4px 0 0}
+.app .main{scrollbar-gutter:stable}
+.app .main .feed-card,.app .main .feed-card:hover{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
+.app .schedule-agenda-item time,.app .schedule-agenda-item time small,.app .schedule-agenda-item span,.app .schedule-free-day{font-family:var(--font-ui);font-size:12.5px;font-variant-numeric:tabular-nums}
+.app .schedule-agenda-item time{font-size:13.5px;flex-basis:56px}
+.app .schedule-agenda-item strong{font-size:14px}
+.app .schedule-agenda-item :is(span,time small){margin-top:3px}
+.app .schedule-agenda-item{padding:12px 0}
+.app .topic-desk{display:grid;grid-template-columns:230px minmax(0,1fr);gap:36px;align-items:start}
+.app .topic-desk>aside{position:sticky;top:0;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 150px)}
+.app .topic-desk>aside input{height:36px;width:100%;margin:0;flex:none}
+.app .topic-desk .rail-item>small{padding-right:10px;color:var(--text-dim);font-size:12.5px;font-variant-numeric:tabular-nums}
+.app .topic-desk>section>header{display:flex;align-items:flex-start;gap:8px}
+.app .topic-desk>section>header>div:first-child{flex:1;min-width:0}
+.app .topic-desk h2{margin:0;font-size:20px}
+.app .topic-people{display:flex;flex-wrap:wrap;gap:4px 16px;margin:14px 0 10px;font-size:13px}
+.app .topic-people .link-button{background:none!important;border:0!important;box-shadow:none!important;padding:0;min-height:0;height:auto;color:var(--accent-strong,var(--accent));font-size:13px;font-weight:400}
+.app .topic-ideas{display:grid;gap:28px}.app .topic-ideas h3{margin:0 0 6px;font-size:15px}
+@media(max-width:820px){.app .topic-desk{grid-template-columns:minmax(0,1fr)}.app .topic-desk>aside{position:static;max-height:240px}}
+.app .main .time-hub :is(.product-panel,.settings-panel,.zen-panel){background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;max-width:none;width:100%}
+.app .main .time-hub .zen-panel{margin:28px 0 0!important;padding:24px 0 0!important;border-top:1px solid var(--border)!important}
+.app .main .time-hub .shield-policy{background:none;border:0;padding:0}
+.app .main .time-hub .accountability-panel{max-width:none}
+.app .main .time-hub .saved-sessions>.block-between select{width:auto;min-width:150px}
+.app .main .time-hub .settings-panel>.preference-row:first-child{border-top:0}
+.app .main .practice-page .practice-recommendation{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
+.app .main .practice-page .practice-rec-meta :is(span,.practice-difficulty-badge){font-size:13px;text-transform:none;letter-spacing:0;font-weight:400;background:none;padding:0;border:0;color:var(--text-dim)}
+.app .main .practice-page .practice-rec-meta .practice-difficulty-badge::first-letter{text-transform:uppercase}
+.app .main .practice-page .practice-difficulty-badge{display:inline-block}
+.app .main .planner-studio .pill{font-size:12.5px;background:none;padding:0;border:0;color:var(--text-dim)}
+.app .main :is(.week-dow,.week-order,.week-axis-label,.theme-group-label,.filter-field-label,.section-label){font-size:12px;text-transform:none;letter-spacing:0}
+.app .main .pager small{font-size:12.5px}
+.app .topic-people .link-button{text-decoration:none}.app .topic-people .link-button:hover{text-decoration:underline}
+.app .modal :is(.section-label,.card-title,h4){text-transform:none;letter-spacing:0;font-size:13.5px}
+.app .main .time-hub .saved-sessions>.block-between{margin-bottom:18px}
+.app .main .time-hub .shield-setup .zen-compose{padding:0;background:none;border:0}
+.app .main .practice-grid .practice-title{flex:1 1 auto}
+.app .main .practice-grid .practice-recommendation{gap:14px}
+.app .main .practice-page .practice-rec-meta{margin:0}
+.app .main .practice-page .practice-rec-actions{padding:6px 0 10px}
+.app .main:has(.assistant-page) .accountability-prompt{bottom:150px}

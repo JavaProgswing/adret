@@ -1,0 +1,149 @@
+// What the last seven full days say, and what to do about it. Every number is counted
+// from saved rows here, so neither Progress nor the assistant has to guess.
+const db=require('./db.cjs');
+const workspace=require('./workspace.cjs');
+const schedule=require('./workspace-schedule.cjs');
+const {phoneGroup}=require('./limits.cjs');
+const {day}=workspace;
+const shift=(date,n)=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+n);return day(d);};
+const weekday=date=>new Date(date+'T12:00:00').getDay();
+const two=n=>String(n).padStart(2,'0');
+const clock=m=>two(Math.floor(m/60)%24)+':'+two(m%60);
+const mins=t=>{const [h,m]=t.split(':');return +h*60+ +m;};
+const time=m=>{m=Math.round(m);return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');};
+const short=date=>new Date(date+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'});
+const exists=(d,name)=>!!d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+const FUN=app=>/bloons/i.test(app)?'games':phoneGroup(app);
+
+function span(d,from,to){
+  const out={phone:0,fun:0,pc:0,timed:0,tasks:0,apps:new Map(),days:new Map()};
+  for(let date=from;date<=to;date=shift(date,1))out.days.set(date,{date,fun:0,pc:0,timed:0});
+  // Phone totals are daily figures that may be written twice, so take the largest per app and day.
+  for(const r of d.prepare("SELECT date,app,max(minutes) m FROM activity_sessions WHERE source='mobile' AND date BETWEEN ? AND ? GROUP BY date,app").all(from,to)){
+    out.phone+=r.m;
+    if(!FUN(r.app))continue;
+    out.fun+=r.m;out.days.get(r.date).fun+=r.m;out.apps.set(r.app,(out.apps.get(r.app)||0)+r.m);
+  }
+  for(const r of d.prepare("SELECT date,sum(minutes) m FROM activity_sessions WHERE source='desktop' AND category='productive' AND app<>'Apex' AND date BETWEEN ? AND ? GROUP BY date").all(from,to)){
+    out.pc+=r.m;out.days.get(r.date).pc=r.m;
+  }
+  for(const r of d.prepare("SELECT date,sum(minutes) m FROM activity_sessions WHERE source='timer' AND category='productive' AND date BETWEEN ? AND ? GROUP BY date").all(from,to)){
+    out.timed+=r.m;out.days.get(r.date).timed=r.m;
+  }
+  out.tasks=d.prepare("SELECT count(*) n FROM tasks WHERE completed=1 AND date(completed_at,'localtime') BETWEEN ? AND ?").get(from,to).n;
+  return out;
+}
+function trackRows(d,from,today){
+  const lanes=workspace.list().lanes.filter(l=>l.status==='active'&&!['project','hackathon'].includes(l.kind)).sort((a,b)=>a.plan_order-b.plan_order||a.id-b.id);
+  const timed=exists(d,'timer_segments')?d.prepare(`SELECT s.date,m.lane_id,m.task_id,m.seconds/60.0 AS minutes FROM timer_segments m JOIN activity_sessions s ON s.id=m.activity_id
+    WHERE s.category='productive' AND s.date BETWEEN ? AND ?`).all(from,today):[];
+  const items=exists(d,'study_items')?d.prepare('SELECT s.key,s.lane_id,s.spec,s.task_id,s.checks,s.done,s.worked,t.completed FROM study_items s LEFT JOIN tasks t ON t.id=s.task_id WHERE s.lane_id IS NOT NULL').all():[];
+  const logged=d.prepare('SELECT lane_id,sum(minutes) m FROM workspace_progress WHERE date BETWEEN ? AND ? GROUP BY lane_id').all(from,today);
+  return lanes.map(lane=>{
+    const mine=items.filter(i=>i.lane_id===lane.id).map(i=>({...i,...JSON.parse(i.spec||'{}')})).sort((a,b)=>(a.order??0)-(b.order??0));
+    const tasks=new Set(mine.map(i=>i.task_id).filter(Boolean));
+    // A track added on Friday was never due on Monday.
+    const since=lane.created_at?day(new Date(lane.created_at.replace(' ','T')+'Z')):from;
+    let planned=0;
+    for(let date=since>from?since:from;date<today;date=shift(date,1))if(lane.weekdays.includes(weekday(date))&&!schedule.breaksOn(date).some(b=>b.scope==='all'))planned++;
+    const minutes=timed.filter(t=>t.lane_id===lane.id||tasks.has(t.task_id)).reduce((n,t)=>n+t.minutes,0)+(logged.find(l=>l.lane_id===lane.id)?.m||0);
+    const next=mine.find(i=>!(i.task_id?i.completed:i.done));
+    const days=new Set([...timed.filter(t=>t.lane_id===lane.id||tasks.has(t.task_id)).map(t=>t.date),...mine.map(i=>i.worked).filter(w=>w>=from)]);
+    return {id:lane.id,title:lane.title,planned,sittings:days.size,minutes:Math.round(minutes),target:lane.target_minutes,today:lane.weekdays.includes(weekday(today)),
+      topics:mine.length,topicsDone:mine.filter(i=>i.task_id?i.completed:i.done).length,next:next?{key:next.key,title:next.title,question:next.question||'',goal:next.goal||''}:null};
+  });
+}
+/** The two-hour window with the most work-app time over four weeks, if it is a real habit. */
+function bestWindow(d,today){
+  const hours=Array(24).fill(0),seen=Array.from({length:24},()=>new Set());
+  for(const r of d.prepare("SELECT date,started_at,minutes FROM activity_sessions WHERE source='desktop' AND category='productive' AND app<>'Apex' AND date BETWEEN ? AND ?").all(shift(today,-28),shift(today,-1))){
+    const h=new Date(r.started_at).getHours();
+    if(!Number.isInteger(h))continue;
+    hours[h]+=r.minutes;seen[h].add(r.date);
+  }
+  let best=null;
+  for(let h=0;h<23;h++){
+    const days=new Set([...seen[h],...seen[h+1]]).size,total=hours[h]+hours[h+1];
+    if(days>=8&&(!best||total>best.total))best={from:clock(h*60),to:clock(h*60+120),days,total};
+  }
+  return best;
+}
+function report(now=new Date()){
+  const d=db._db(),today=day(now),to=shift(today,-1),from=shift(today,-7);
+  const week=span(d,from,to),before=span(d,shift(today,-14),shift(today,-8)),tracks=trackRows(d,from,today);
+  const findings=[];
+  const add=(id,title,detail,action)=>findings.push({id,title,detail,action});
+  const missed=tracks.filter(t=>t.planned>=2&&t.sittings<t.planned/2);
+  if(missed.length){
+    const t=missed[0];
+    add('behind',t.title+' is behind',(t.sittings?t.sittings+' of '+t.planned+' planned sittings':'None of '+t.planned+' planned sittings')+' in the last seven days.'+(t.next?' Next: '+t.next.title+'.':'')+(missed.length>1?' Also behind: '+missed.slice(1).map(m=>m.title).join(', ')+'.':''),{kind:'study',label:'Open checklist',track:t.title});
+  }
+  const [app]=[...week.apps].sort((a,b)=>b[1]-a[1]);
+  if(app&&week.fun>=420){
+    const top=tracks[0],change=before.fun>=60?Math.round((week.fun/before.fun-1)*100):null;
+    add('phone',time(week.fun/7)+' a day on social, video and games',app[0]+' alone took '+time(app[1])+' in seven days'+(top?.target?'. That is '+Math.round(app[1]/top.target)+' sittings of '+top.title:'')+'.'+(change===null||Math.abs(change)<10?'':' All of it is '+(change>0?'up ':'down ')+Math.abs(change)+'% on the week before.'),{kind:'limits',label:'Set limits'});
+  }
+  if(week.pc>=300&&week.timed<week.pc*0.3)
+    add('untimed',time(week.pc)+' in work apps, '+(week.timed>=1?'only '+time(week.timed):'none')+' of it timed','Without a timer Apex cannot tell which track the time went to, so your tracks look idle.',{kind:'focus',label:'Set a timer'});
+  const goal=d.prepare("SELECT id,title,deadline FROM tasks WHERE completed=0 AND COALESCE(kind,'task')='task' AND deadline IS NOT NULL AND date(deadline,'localtime')>=? ORDER BY deadline LIMIT 1").get(today);
+  if(goal){
+    const due=day(new Date(goal.deadline.length===10?goal.deadline+'T12:00:00':goal.deadline)),left=Math.round((new Date(due+'T12:00:00')-new Date(today+'T12:00:00'))/86400000);
+    if(left<=60)add('goal',goal.title,left===0?'Due today.':left+(left===1?' day':' days')+' left, due '+short(due)+'.',{kind:'task',label:'Open task',title:goal.title});
+  }
+  const best=bestWindow(d,today);
+  if(best)add('hours','You work most between '+best.from+' and '+best.to,'Seen on '+best.days+' of the last 28 days. Put your hardest track there.',null);
+  return {from,to,totals:{timed:week.timed,fun:week.fun,phone:week.phone,pc:week.pc,tasks:week.tasks},
+    before:{timed:before.timed,fun:before.fun,phone:before.phone,pc:before.pc,tasks:before.tasks},
+    days:[...week.days.values()],apps:[...week.apps].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,minutes])=>({name,minutes})),tracks,findings};
+}
+/** Fit today's sittings and due tasks around classes, events and contests, from now on. */
+function dayPlan(now=new Date(),classes){
+  const today=day(now),pref=schedule.settings(),weekend=[0,6].includes(weekday(today));
+  const at=now.getHours()*60+now.getMinutes();
+  const end=mins(pref[weekend?'weekend_end':'weekday_end'])||24*60;
+  let cursor=Math.max(mins(pref[weekend?'weekend_start':'weekday_start']),Math.ceil(at/15)*15);
+  const list=classes||require('./timetable.cjs').today().classes||[];
+  const fixed=[...list.filter(c=>c.override_status!=='cancelled').map(c=>({title:c.subject,detail:c.room||'Class',start:mins(c.start_time),end:mins(c.end_time)})),
+    ...schedule.events(today).map(e=>({title:e.title,detail:'Event',start:mins(e.start_time),end:mins(e.end_time)})),
+    ...require('./contests.cjs').events(today).map(e=>({title:e.title,detail:'Contest',start:mins(e.start_time),end:mins(e.end_time)}))]
+    .filter(x=>x.end>at).sort((a,b)=>a.start-b.start);
+  const state=workspace.list(),steps=workspace.projectSteps(db._db(),today).filter(r=>r.title),used=new Set(steps.map(s=>s.task_id));
+  const soon=shift(today,2);
+  const due=state.tasks.filter(t=>(!t.kind||t.kind==='task')&&!used.has(t.id)&&(state.picks.includes(t.id)||t.deadline&&t.deadline.slice(0,10)<=soon));
+  const wanted=[...due.map(t=>({title:t.title,detail:t.deadline?'Due '+short(t.deadline.slice(0,10)):'Pinned',minutes:Math.min(90,t.estimated_minutes||30)})),
+    ...steps.map(s=>({title:s.title,detail:s.project+(s.step?': '+s.step:''),minutes:Math.min(90,s.minutes||45)}))];
+  const rows=fixed.map(f=>({...f,fixed:true})),left=[];
+  for(const w of wanted){
+    let start=cursor;
+    for(const f of fixed)if(start<f.end+10&&start+w.minutes>f.start-5)start=f.end+10;
+    if(start+w.minutes>end){left.push(w);continue;}
+    rows.push({...w,start,end:start+w.minutes});cursor=start+w.minutes+10;
+  }
+  return {date:today,rows:rows.sort((a,b)=>a.start-b.start).map(r=>({...r,from:clock(r.start),to:clock(r.end)})),left};
+}
+const plain=s=>String(s).replace(/[\r\n]+/g,' ').replace(/[\\*_[\]<>~`]/g,'\\$&').slice(0,180);
+/** Questions with one right answer are answered from the rows, instantly and offline. */
+function answer(message,now=new Date()){
+  const text=message.trim();
+  if(/^(?:please |can you |help me )*(?:plan|schedule|organi[sz]e) (?:out )?(?:the )?(?:rest of )?(?:my |the )?(?:day|today|evening|afternoon)\b.{0,25}$/i.test(text)){
+    const plan=dayPlan(now);
+    if(!plan.rows.length&&!plan.left.length)return 'Nothing is planned or due today, and no track is set for this weekday. Set track days in **Today → Learning → Order and days**.';
+    const lines=plan.rows.map(r=>'- **'+r.from+' to '+r.to+'** '+plain(r.title)+'  \n  '+plain(r.detail));
+    if(!plan.rows.length)lines.push('No room is left in your available hours today.');
+    return ['**What is left of today**',lines.join('\n'),plan.left.length?'**Does not fit today**  \n'+plan.left.map(l=>plain(l.title)).join('  \n'):'',
+      'Built from your classes, track days and due tasks. Nothing was saved.'].filter(Boolean).join('\n\n');
+  }
+  const r=/\b(?:behind|off track|falling back|slipping)\b/i.test(text)||/^(?:how am i doing|what stands out)\b/i.test(text)?report(now):null;
+  if(r&&text.length<120){
+    const lines=r.tracks.map(t=>'- **'+plain(t.title)+'** '+(t.planned?t.sittings+' of '+t.planned+' planned sittings':'starts counting from its first planned day')+(t.next?'  \n  Next: '+plain(t.next.title):''));
+    return ['**'+short(r.from)+' to '+short(r.to)+'**',lines.join('\n'),...r.findings.filter(f=>f.id!=='behind').slice(0,3).map(f=>'**'+plain(f.title)+'**  \n'+plain(f.detail))].filter(Boolean).join('\n\n');
+  }
+  if(/^where (?:did|does|is) (?:all )?my (?:time|week)(?: go(?:ing)?)?\b.{0,20}$/i.test(text)){
+    const w=report(now),t=w.totals,b=w.before;
+    const row=(name,key)=>'- '+name+': **'+time(t[key])+'**'+(b[key]>=30?' (week before: '+time(b[key])+')':'');
+    return ['**'+short(w.from)+' to '+short(w.to)+'**',[row('Timed focus','timed'),row('Work apps on this PC','pc'),row('Social, video and games on the phone','fun')].join('\n'),
+      w.apps.length?'**Biggest on the phone**  \n'+w.apps.map(a=>plain(a.name)+' · '+time(a.minutes)).join('  \n'):'','Timed focus and work apps overlap. Do not add them.'].filter(Boolean).join('\n\n');
+  }
+  return null;
+}
+module.exports={report,dayPlan,answer};

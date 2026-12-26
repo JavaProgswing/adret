@@ -1,0 +1,448 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Apex design system — loaded after index.css and wins over it.
+
+   index.css grew by layering fixes on fixes (three .card definitions, a
+   global gradient kill, accent-tinted panels). This file is the one place
+   that defines how Apex looks:
+
+   - colour: 1 page bg, 1 surface, 1 inset, 1 accent, success/danger/warn,
+     neutral text. Theme presets (Settings → General) still win: they set
+     the same tokens inline on <html>.
+   - surfaces: a card is a flat surface with a hairline border. Nothing
+     inside a card draws its own box; groups inside use the inset fill or
+     a divider.
+   - type: Inter for everything, Sora 600 only for page titles; sizes come
+     from one scale (11/12/13/14/16/18/20/24/28), numbers are tabular.
+   - controls: one filled primary per view; everything else is a quiet
+     ghost that shows its fill on hover.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Tokens ─────────────────────────────────────────────────────────── */
+:root,
+:root:not([data-theme="light"]),
+[data-theme="dark"] {
+  --bg: #0e1014;
+  --bg-elev: #15181e;
+  --bg-elev-2: #1b1f27;
+  --bg-card: var(--bg-elev);
+  --border: #232832;
+  --border-strong: #303643;
+  --text: #f2f4f8;
+  --text-dim: #a4abb9;
+  --text-faint: #6f7685;
+  --accent: #7c5cff;
+  --accent-strong: #9a82ff;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --productive: #3ddc97;
+  --distraction: #ff5c7a;
+  --leisure: #f0b44c;
+  --rest: #7db7ff;
+
+  --inset: color-mix(in srgb, var(--text) 4.5%, transparent);
+  --hover: color-mix(in srgb, var(--text) 7%, transparent);
+  --divider: color-mix(in srgb, var(--border) 85%, transparent);
+
+  --product-panel: var(--bg-elev);
+  --product-border: var(--border);
+  --shadow-sm: none;
+  --shadow-md: 0 18px 48px rgba(0, 0, 0, 0.45);
+
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+}
+[data-theme="light"] {
+  --bg: #f5f6f8;
+  --bg-elev: #ffffff;
+  --bg-elev-2: #f0f2f5;
+  --bg-card: var(--bg-elev);
+  --border: #e4e7ec;
+  --border-strong: #d2d7df;
+  --text: #12151c;
+  --text-dim: #4a5261;
+  --text-faint: #8a919e;
+  --accent: #6c4cf5;
+  --accent-strong: #5936e8;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --productive: #12a150;
+  --distraction: #e0244a;
+  --leisure: #c97a06;
+  --rest: #2563eb;
+
+  --inset: color-mix(in srgb, var(--text) 3.5%, transparent);
+  --hover: color-mix(in srgb, var(--text) 5.5%, transparent);
+  --divider: var(--border);
+
+  --product-panel: var(--bg-elev);
+  --product-border: var(--border);
+  --shadow-sm: none;
+  --shadow-md: 0 18px 48px rgba(20, 28, 48, 0.14);
+}
+
+/* ── 2. Base ───────────────────────────────────────────────────────────── */
+html, body { background: var(--bg); }
+body {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11", "ss01";
+}
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 18%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 10px; border: 3px solid transparent; background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 28%, transparent); }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* index.css kills every background-image globally; these need theirs. */
+.today-ring { background-image: conic-gradient(var(--productive) calc(var(--p) * 1%), color-mix(in srgb, var(--text) 12%, transparent) 0) !important; }
+.brief-loading i {
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent), color-mix(in srgb, var(--text) 12%, transparent), color-mix(in srgb, var(--text) 5%, transparent)) !important;
+}
+.today-task.just-done .today-task-title { background-image: linear-gradient(currentColor, currentColor) !important; }
+.streak-week span.on i { background-image: linear-gradient(160deg, #fbbf24, #f97316) !important; }
+
+/* Numbers line up without switching typeface. Code stays monospace. */
+.task-stat-value, .product-metric > strong, .insights-metric > strong,
+.activity-summary-title strong, .activity-summary-chip strong, .bucket-total, .bucket-time,
+.focus-blocks-head > span, .focus-block-min, .day-summary-stat strong, .insight-app-row b,
+.live-timer-clock, .timer-away-stat, .zen-clock strong, .upcoming-class-time,
+.goal-row-count, .points-chip-num, .streak-chip b, .pill.mono, .class-row .pill {
+  font-family: var(--font-ui) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* ── 3. Type ───────────────────────────────────────────────────────────── */
+.main h1, .page-title, .product-page h1 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--text);
+}
+.page-sub { font-size: 13px; color: var(--text-faint); margin-top: 2px; }
+.card .card-title, .product-section-heading h2, .insights-panel-head h2, .insights-panel-head h3 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--text);
+}
+/* Uppercase micro-labels: legible, quieter tracking. */
+.product-metric > span, .insights-metric > span, .task-stat-label, .section-label,
+.settings-section-header, .journal-group-label {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em !important;
+  color: var(--text-faint) !important;
+}
+.muted { color: var(--text-faint); }
+
+/* ── 4. Surfaces ───────────────────────────────────────────────────────── */
+.card,
+.product-panel {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: none;
+  padding: 16px 18px;
+}
+.card::before, .card::after, .person-card::after { display: none !important; }
+.card:hover, .product-panel:hover { background: var(--bg-elev); box-shadow: none; border-color: var(--border); }
+.card.clickable:hover, .person-card:hover { border-color: var(--border-strong); }
+/* A card never sits inside a card. */
+.card .card, .product-panel .product-panel, .card .product-panel {
+  background: transparent; border: 0; padding: 0; border-radius: 0;
+}
+
+/* Metric tiles: flat, no coloured edge stripe; tone shows in the number only. */
+.product-metric, .insights-metric, .task-stat {
+  background: var(--bg-elev);
+  border: 1px solid var(--border) !important;
+  border-radius: var(--r-lg);
+  min-height: 0;
+  padding: 14px 16px;
+  box-shadow: none;
+}
+.product-metric::before, .insights-metric::before, .task-stat::before { display: none !important; }
+.product-metric > strong, .insights-metric > strong { font-size: 24px; font-weight: 600; margin-top: 6px; }
+.task-stat-value { font-size: 20px; font-weight: 600; }
+.task-stat.tone-danger .task-stat-value { color: var(--distraction); }
+.task-stat.tone-warn .task-stat-value { color: var(--leisure); }
+
+/* Inner groups use the inset fill instead of a second border. */
+.goal-row,
+.activity-summary-chip,
+.settings-toggle-row,
+.journal-media,
+.task-filter-panel,
+.progress-rules-table {
+  border: 0 !important;
+  background: var(--inset) !important;
+  border-radius: var(--r-md) !important;
+  box-shadow: none !important;
+}
+.goal-row { padding: 8px 10px !important; }
+.goal-list { gap: 6px !important; }
+
+/* Popovers, modals, toasts sit above the page with real elevation. */
+.modal, .modal-card, .streak-pop, .apex-cheer, .toast, .command-palette, .quick-capture-palette {
+  box-shadow: var(--shadow-md) !important;
+}
+
+/* ── 5. Controls ───────────────────────────────────────────────────────── */
+button { font-family: var(--font-ui); }
+button.primary,
+button.ghost {
+  border-radius: var(--r-md);
+  font-weight: 500;
+  font-size: 13px;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+button.primary {
+  background: var(--accent) !important;
+  border: 1px solid transparent !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+button.primary:hover:not(:disabled) { background: var(--accent-strong) !important; filter: none; }
+button.ghost {
+  background: var(--inset);
+  border: 1px solid transparent;
+  color: var(--text-dim);
+}
+button.ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); border-color: transparent; }
+button.small { height: 28px; padding: 0 11px; font-size: 12px; }
+button.xsmall { height: 24px; padding: 0 8px; font-size: 12px; }
+button:disabled { opacity: 0.45; }
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+select,
+textarea {
+  background: var(--inset);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  color: var(--text);
+  font-size: 13px;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):hover,
+select:hover, textarea:hover { background: var(--hover); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus,
+select:focus, textarea:focus {
+  outline: none;
+  background: var(--bg-elev);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+/* Borderless writing surfaces keep their own look. */
+.journal-textarea, .journal-textarea:hover, .journal-textarea:focus,
+.notes-editor textarea, .notes-editor textarea:hover, .notes-editor textarea:focus,
+.today-quick-add input, .today-quick-add input:hover, .today-quick-add input:focus,
+.brief-city input, .brief-city input:hover, .brief-city input:focus,
+.quick-capture-form input, .quick-capture-form input:hover, .quick-capture-form input:focus {
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+}
+.brief-city input { border-bottom: 1px solid var(--accent) !important; border-radius: 0 !important; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+/* Pills: one quiet neutral; colour only where it carries meaning. */
+.pill {
+  border: 0 !important;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--inset);
+  color: var(--text-dim);
+  box-shadow: none;
+}
+.pill.gray { background: var(--inset); color: var(--text-faint); }
+.pill.rose, .pill.red { background: color-mix(in srgb, var(--distraction) 13%, transparent); color: var(--distraction); }
+.pill.amber { background: color-mix(in srgb, var(--leisure) 14%, transparent); color: var(--leisure); }
+.pill.teal { background: color-mix(in srgb, var(--productive) 13%, transparent); color: var(--productive); }
+.pill.violet, .pill.blue { background: var(--accent-soft); color: var(--accent); }
+
+/* Segmented tabs: one track, the active segment lifts. */
+.product-tabs, .today-tabs, .seg {
+  background: var(--inset) !important;
+  border: 0 !important;
+  border-radius: var(--r-md) !important;
+  padding: 3px !important;
+  box-shadow: none !important;
+}
+.product-tabs button, .today-tab {
+  border-radius: 7px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--text-dim) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.product-tabs button:hover, .today-tab:hover { color: var(--text) !important; }
+.product-tabs button.active, .today-tab.active {
+  background: var(--bg-elev) !important;
+  color: var(--text) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border) !important;
+}
+[data-theme="light"] .product-tabs button.active, [data-theme="light"] .today-tab.active { box-shadow: 0 1px 2px rgba(20, 28, 48, 0.08), 0 0 0 1px var(--border) !important; }
+.seg-thumb { background: var(--bg-elev) !important; box-shadow: 0 0 0 1px var(--border) !important; }
+
+/* Chips (filters): same language as pills, clickable. */
+.chip, .chip-row button {
+  border: 0 !important;
+  background: var(--inset) !important;
+  color: var(--text-dim) !important;
+  border-radius: 999px !important;
+}
+.chip:hover, .chip-row button:hover { background: var(--hover) !important; color: var(--text) !important; }
+.chip.active, .chip-row button.active { background: var(--accent-soft) !important; color: var(--accent) !important; }
+
+/* ── 6. Sidebar ────────────────────────────────────────────────────────── */
+.sidebar {
+  background: var(--bg) !important;
+  border-right: 1px solid var(--divider) !important;
+}
+.sidebar .brand-text { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.18em; font-size: 13px; }
+.sidebar .nav-item {
+  border: 0 !important;
+  border-radius: var(--r-md) !important;
+  color: var(--text-dim) !important;
+  font-size: 13px;
+  font-weight: 500;
+  height: 36px;
+  padding: 0 12px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.sidebar .nav-item:hover { background: var(--hover) !important; color: var(--text) !important; }
+.sidebar .nav-item.active {
+  background: var(--accent-soft) !important;
+  color: var(--text) !important;
+}
+.sidebar .nav-item.active .nav-label { font-weight: 600; color: var(--text) !important; }
+.sidebar .nav-item .nav-icon { color: var(--text-faint); }
+.sidebar .nav-item.active .nav-icon { color: var(--accent) !important; }
+.sidebar .nav-item.active::before, .sidebar .nav-item.active::after { display: none !important; }
+
+/* ── 7. Page frame ─────────────────────────────────────────────────────── */
+.main { background: var(--bg); }
+.page-title-row { gap: 14px; margin-bottom: 18px; align-items: center; }
+
+/* ── 8. Today ──────────────────────────────────────────────────────────── */
+.dashboard-header { margin-bottom: 18px !important; }
+.dashboard-actions { gap: 8px; }
+.points-chip, .streak-chip {
+  background: var(--inset) !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  height: 30px;
+  box-shadow: none !important;
+}
+.points-chip:hover, .streak-chip:hover { background: var(--hover) !important; transform: none; }
+/* Rows size to content: an empty classes card no longer stretches to the
+   tallest neighbour. */
+.dashboard-top-row { align-items: start !important; gap: 14px !important; }
+.dashboard-top-row > .card { min-height: 0 !important; }
+.dashboard-top-row .scroll-body { max-height: 320px; }
+.classes-card .empty-state { padding: 18px 0 8px !important; min-height: 0 !important; }
+.classes-card .empty-state-glyph { display: none; }
+.today-task { border-bottom-color: var(--divider) !important; padding: 8px 2px !important; }
+.today-task-title { font-size: 13px; font-weight: 500; }
+/* Row meta reads as text, not a row of badges. */
+.today-task-sub .pill.gray, .today-task-sub .pill:not(.rose):not(.amber):not(.teal) {
+  background: none; padding: 0; color: var(--text-faint); font-weight: 500;
+}
+.today-task-sub .pill + .pill::before, .today-task-sub .pill + .today-task-meta::before { content: "· "; color: var(--text-faint); }
+.today-task-sub { gap: 6px !important; }
+.today-task-start { border: 0 !important; background: var(--inset) !important; }
+.today-task-start:hover { background: var(--accent-soft) !important; color: var(--accent) !important; }
+.today-quick-add { border: 0 !important; background: var(--inset); }
+.today-quick-add:focus-within { background: var(--bg-elev); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
+hr.soft { border: 0; border-top: 1px solid var(--divider); margin: 12px 0; }
+.week-work-bar, .bar { background: var(--inset) !important; border: 0 !important; }
+
+/* ── 9. Plan / tasks ───────────────────────────────────────────────────── */
+.task-stats-strip { gap: 10px !important; }
+.task-filter-panel { padding: 10px 12px !important; }
+.task-row { border-bottom-color: var(--divider) !important; }
+.tasks-hero { border: 0 !important; background: transparent !important; padding: 0 !important; }
+
+/* ── 10. Network ───────────────────────────────────────────────────────── */
+.person-card { border-left-width: 1px !important; border-left-color: var(--border) !important; }
+.person-card .avatar { border-color: var(--border) !important; }
+
+/* ── 11. Settings ──────────────────────────────────────────────────────── */
+.settings-toggle-row { padding: 12px 14px !important; }
+.settings-rail-item.active { background: var(--accent-soft) !important; border: 0 !important; box-shadow: none !important; }
+.theme-preview { border-color: var(--border) !important; }
+
+/* ── 12. Pass 2: page-level tidy-ups ───────────────────────────────────── */
+/* Focus launcher reads as a toolbar, not a boxed card. */
+.focus-launcher.v2 {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 4px 0 14px !important;
+}
+.launcher-chips button, .launcher-chips .chip {
+  background: var(--inset) !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  color: var(--text-dim) !important;
+  height: 30px;
+}
+.launcher-chips button:hover { background: var(--hover) !important; color: var(--text) !important; }
+
+/* Activity tracker: quiet label, inset metrics. */
+.activity-card { padding: 14px 18px !important; }
+.activity-summary-main [class*="eyebrow"], .activity-summary-main small:first-child,
+.activity-summary-kicker { color: var(--text-faint) !important; letter-spacing: 0.06em; }
+.activity-summary-chip { padding: 8px 12px !important; }
+
+/* Weekly goals */
+.goal-row-title { font-weight: 500 !important; font-size: 13px !important; }
+.ww-day { border: 0 !important; background: var(--inset) !important; border-radius: 4px !important; }
+.ww-day.today { box-shadow: inset 0 0 0 1px var(--accent) !important; }
+.ww-day i { background: var(--productive) !important; }
+
+/* Plan: actions share the title row; filters are one compact line. */
+@media (min-width: 1100px) {
+  .main > *:has(> .plan-workspace-body) { position: relative; }
+  .plan-workspace-body > .tasks-hero { position: absolute; top: 0; right: 0; margin: 0 !important; }
+}
+.tasks-hero-actions { gap: 6px !important; }
+.task-quick-add { border: 0 !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; gap: 8px; }
+.task-quick-add input { height: 38px; padding: 0 14px !important; font-size: 13px !important; }
+.task-filter-panel { padding: 8px !important; }
+.task-filter-row { gap: 6px !important; align-items: center; }
+.task-filter-row label > span { display: none !important; }
+.task-filter-row select, .task-filter-row input { height: 32px !important; font-size: 12px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+.task-active-filters { display: none !important; }
+.task-priority-pill { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+.task-row-meta .pill.gray { background: none; padding: 0; color: var(--text-faint); font-weight: 500; }
+
+/* Settings: a card holding one toggle row is just the row. */
+.card:has(> .settings-toggle-row:only-child) { padding: 0 !important; border: 0 !important; background: transparent !important; }
+.card > .settings-toggle-row:only-child { background: var(--bg-elev) !important; border: 1px solid var(--border) !important; border-radius: var(--r-lg) !important; padding: 14px 18px !important; }
+.activity-kicker { color: var(--text-faint) !important; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.06em !important; }
+.ww-day.today { outline: 0 !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent) !important; }
+@media (min-width: 1100px) {
+  .dashboard-top-row { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr) !important; }
+}
+
+.sidebar .nav-group-label { display:block; color:var(--text-faint); font:600 9px/1.5 var(--font-ui); letter-spacing:1.3px; text-transform:uppercase; padding:20px 14px 8px; }
+.sidebar .nav-group-label:first-child { padding-top:6px; }
+.sidebar.collapsed .nav-group-label { font-size:0; padding:10px 0 0; }
+.sidebar.collapsed .nav-group-label:first-child { padding-top:0; }

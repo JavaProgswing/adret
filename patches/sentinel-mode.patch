@@ -1,0 +1,1370 @@
+diff --git a/electron/main.cjs b/electron/main.cjs
+--- a/electron/main.cjs
++++ b/electron/main.cjs
+@@ -490,6 +490,11 @@
+   try {
+     startBriefMonitor();
+   } catch (e) { console.warn("[brief] monitor skipped:", e.message); }
++  // [sentinel] test feature — see patches/sentinel-mode.patch to revert.
++  try {
++    sentinel.attach({ emit, notify: ({ title, body }) => notifier.fire({ title, body, kind: "sentinel" }) });
++    sentinel.startRemoteWatch();
++  } catch (e) { console.warn("[sentinel] skipped:", e.message); }
+ 
+   // Cloud mobile-wellbeing auto-pull. If the desktop is paired and the user
+   // enabled auto-sync, pull the phone's usage now and then every 15 minutes.
+@@ -590,6 +595,8 @@
+             emit("nav:goto", { route: "upcoming" });
+           } else if (kind === "journal") {
+             emit("nav:goto", { route: "journal" });
++          } else if (kind === "sentinel") {
++            emit("nav:goto", { route: "settings" });
+           } else if (kind === "brief") {
+             emit("nav:goto", { route: "today" });
+             emit("brief:open", payload || {});
+@@ -677,6 +684,7 @@
+ 
+ app.on("will-quit", () => {
+   logAppCloseOnce("will-quit");
++  try { sentinel.shutdown(); } catch { /* [sentinel] */ }
+   try { foregroundProbe.shutdown(); } catch { /* ignore */ }
+   try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
+   if (routinePoll) {
+@@ -1198,6 +1206,26 @@
+   plannerPoll = setInterval(tick, 60_000);
+   setTimeout(tick, 20_000);   // first look ~20s after boot, not instantly
+ }
++
++// --- [sentinel] test feature: Indian-speech capture -------------------------
++const sentinel = require("./services/sentinel.cjs");
++ipcMain.handle("sentinel:status", () => sentinel.status());
++ipcMain.handle("sentinel:start", (_e, opts) => sentinel.start({ ...(opts || {}), source: "desktop" }));
++ipcMain.handle("sentinel:stop", () => sentinel.stop("desktop"));
++ipcMain.handle("sentinel:setConfig", (_e, patch) => sentinel.setConfig(patch || {}));
++ipcMain.handle("sentinel:recent", (_e, opts) => sentinel.recent(opts || {}));
++ipcMain.handle("sentinel:audio", (_e, file) => sentinel.readAudio(file));
++ipcMain.handle("sentinel:testRemote", () => sentinel.testRemote());
++ipcMain.handle("sentinel:openFolder", (_e, file) => {
++  const dir = sentinel.config().dir;
++  if (file) shell.showItemInFolder(file); else shell.openPath(dir);
++  return { ok: true };
++});
++ipcMain.handle("sentinel:pickFolder", async () => {
++  const r = await dialog.showOpenDialog(mainWindow, { title: "Where should Sentinel save clips?", properties: ["openDirectory", "createDirectory"] });
++  if (r.canceled || !r.filePaths?.[0]) return { canceled: true };
++  return { ok: true, config: sentinel.setConfig({ dir: r.filePaths[0] }) };
++});
+ 
+ // --- morning brief / night recap ---------------------------------------------
+ const briefing = require("./services/briefing.cjs");
+diff --git a/electron/preload.cjs b/electron/preload.cjs
+--- a/electron/preload.cjs
++++ b/electron/preload.cjs
+@@ -223,6 +223,20 @@
+     setJournalCount: (count) => invoke("notifier:setJournalCount", count),
+     test: () => invoke("notifier:test"),
+     onNavGoto: (h) => on("nav:goto", h),
++  },
++  // [sentinel] test feature
++  sentinel: {
++    status: () => invoke("sentinel:status"),
++    start: (opts) => invoke("sentinel:start", opts || {}),
++    stop: () => invoke("sentinel:stop"),
++    setConfig: (patch) => invoke("sentinel:setConfig", patch),
++    recent: (opts) => invoke("sentinel:recent", opts || {}),
++    audio: (file) => invoke("sentinel:audio", file),
++    testRemote: () => invoke("sentinel:testRemote"),
++    openFolder: (file) => invoke("sentinel:openFolder", file),
++    pickFolder: () => invoke("sentinel:pickFolder"),
++    onUpdate: (h) => on("sentinel:update", h),
++    onSegment: (h) => on("sentinel:segment", h),
+   },
+   brief: {
+     get: (kind, force = false) => invoke("brief:get", { kind, force }),
+diff --git a/src/App.jsx b/src/App.jsx
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -16,6 +16,7 @@
+ import Spotify from "./components/pages/Spotify.jsx";
+ import api from "./lib/api.js";
+ import useRecallRecorder from "./hooks/useRecallRecorder.js";
++import SentinelIndicator from "./components/SentinelIndicator.jsx"; // [sentinel]
+ import { announceProgress, celebrateFocus, checkMilestones } from "./lib/celebrate.js";
+ 
+ // Planner is retired - merged into Dashboard (Today's plan card + Ask Apex drawer).
+@@ -203,6 +204,7 @@
+           <Active go={navigate} route={page} />
+         </PageErrorBoundary>
+       </main>
++      <SentinelIndicator go={navigate} />
+       <CommandPalette
+         open={paletteOpen}
+         onClose={() => setPaletteOpen(false)}
+diff --git a/src/components/pages/Settings.jsx b/src/components/pages/Settings.jsx
+--- a/src/components/pages/Settings.jsx
++++ b/src/components/pages/Settings.jsx
+@@ -5,6 +5,7 @@
+ import { prettyAppName } from "../../lib/appName.js";
+ import { THEME_PRESETS, presetFor } from "../../lib/themes.js";
+ import { applyTheme } from "../../lib/theme.js";
++import SentinelPanel from "../SentinelPanel.jsx"; // [sentinel]
+ 
+ // 7 high-level groups. Each group renders one or more legacy "tabs" as
+ // labelled sections inside a single scrollable column. This dramatically
+@@ -20,6 +21,7 @@
+   { key: "mobile",        label: "Mobile" },
+   { key: "integrations",  label: "Integrations" },
+   { key: "data",          label: "Data" },
++  { key: "sentinel",      label: "Sentinel" }, // [sentinel] test feature
+ ];
+ 
+ // Every setting worth finding, so search can jump straight to it. `find` is the
+@@ -147,7 +149,11 @@
+ }
+ 
+ export default function Settings({ go }) {
+-  const [tab, setTab] = useState("general");
++  const [tab, setTab] = useState(() => {
++    // [sentinel] the listening indicator deep-links here.
++    try { const t = sessionStorage.getItem("apex.settings.tab"); sessionStorage.removeItem("apex.settings.tab"); if (t) return t; } catch { /* ignore */ }
++    return "general";
++  });
+   const [query, setQuery] = useState("");
+   const results = useMemo(() => searchSettings(query), [query]);
+   function pick(r) {
+@@ -377,6 +383,13 @@
+           <Collapse title="Notification rules" hint="Classes, deadlines and streaks">
+             <NotificationsTab />
+           </Collapse>
++        </>
++      )}
++
++      {tab === "sentinel" && (
++        <>
++          <SectionHeader title="Sentinel (test)" hint="Keeps stretches of Indian-language speech the microphone hears, as audio and text." />
++          <SentinelPanel setMsg={setMsg} />
+         </>
+       )}
+ 
+diff --git a/sync_api/apex_sync_api.py b/sync_api/apex_sync_api.py
+--- a/sync_api/apex_sync_api.py
++++ b/sync_api/apex_sync_api.py
+@@ -173,6 +173,16 @@
+                 source_device TEXT,
+                 updated_at TEXT,
+                 stop_requested_at TEXT
++            );
++            -- [sentinel] phone-armed desktop speech capture (on/off + counts only)
++            CREATE TABLE IF NOT EXISTS sentinel_state (
++                id INTEGER PRIMARY KEY CHECK (id = 1),
++                armed INTEGER NOT NULL DEFAULT 0,
++                minutes INTEGER,
++                requested_at TEXT,
++                requested_by TEXT,
++                status_json TEXT,
++                status_at TEXT
+             );
+             CREATE TABLE IF NOT EXISTS recall_summaries (
+                 id TEXT PRIMARY KEY,
+@@ -854,6 +864,75 @@
+     }
+ 
+ 
++# --- [sentinel] test feature ----------------------------------------------
++# A paired phone arms/disarms Sentinel on the desktop; the desktop polls
++# GET /sentinel and reports a small status (running, counts) back. No audio
++# or transcript ever reaches the server.
++class SentinelIn(BaseModel):
++    armed: bool
++    minutes: int | None = None
++
++
++class SentinelStatusIn(BaseModel):
++    running: bool = False
++    started_at: str | None = None
++    until: str | None = None
++    saved: int = 0
++    skipped: int = 0
++    mic_silent: bool = False
++    error: str | None = None
++
++
++@app.put("/sentinel")
++def put_sentinel(payload: SentinelIn, device: Device = Depends(current_device)) -> dict[str, Any]:
++    minutes = max(5, min(payload.minutes, 24 * 60)) if payload.minutes else None
++    stamped = now_iso()
++    with db() as conn:
++        conn.execute(
++            """
++            INSERT INTO sentinel_state (id, armed, minutes, requested_at, requested_by)
++            VALUES (1, ?, ?, ?, ?)
++            ON CONFLICT(id) DO UPDATE SET armed = excluded.armed, minutes = excluded.minutes,
++                requested_at = excluded.requested_at, requested_by = excluded.requested_by
++            """,
++            (1 if payload.armed else 0, minutes, stamped, device.id),
++        )
++    return {"ok": True, "armed": payload.armed, "requested_at": stamped}
++
++
++@app.put("/sentinel/status")
++def put_sentinel_status(payload: SentinelStatusIn, device: Device = Depends(current_device)) -> dict[str, Any]:
++    with db() as conn:
++        conn.execute(
++            """
++            INSERT INTO sentinel_state (id, status_json, status_at) VALUES (1, ?, ?)
++            ON CONFLICT(id) DO UPDATE SET status_json = excluded.status_json, status_at = excluded.status_at
++            """,
++            (json.dumps(payload.model_dump()), now_iso()),
++        )
++    return {"ok": True}
++
++
++@app.get("/sentinel")
++def get_sentinel(device: Device = Depends(current_device)) -> dict[str, Any]:
++    with db() as conn:
++        row = conn.execute("SELECT * FROM sentinel_state WHERE id = 1").fetchone()
++    if not row:
++        return {"armed": False, "minutes": None, "requested_at": None, "status": None, "status_at": None}
++    data = dict(row)
++    try:
++        status = json.loads(data.get("status_json") or "null")
++    except ValueError:
++        status = None
++    return {
++        "armed": bool(data.get("armed")),
++        "minutes": data.get("minutes"),
++        "requested_at": data.get("requested_at"),
++        "status": status,
++        "status_at": data.get("status_at"),
++    }
++
++
+ class RecallIn(BaseModel):
+     id: str
+     date: str
+diff --git a/sync_api/web_app.html b/sync_api/web_app.html
+--- a/sync_api/web_app.html
++++ b/sync_api/web_app.html
+@@ -235,6 +235,18 @@
+   #focusBanner #focusText { flex: 1; }
+   .focus-chev { flex: none; font-size: 22px; line-height: 1; opacity: 0.45; }
+ 
++  /* [sentinel] arm/disarm desktop speech capture */
++  #sentinelRow {
++    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
++    border: 1px solid var(--border2); border-radius: 13px;
++    padding: 10px 14px; margin-bottom: 18px; font-size: 13px;
++  }
++  #sentinelRow .s-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
++  #sentinelRow.on .s-dot { background: var(--red); box-shadow: 0 0 0 4px rgba(255,92,122,0.18); }
++  #sentinelRow .s-text { flex: 1; min-width: 160px; }
++  #sentinelRow .s-text small { display: block; color: var(--muted); font-size: 12px; }
++  #sentinelRow select, #sentinelRow button { font: inherit; font-size: 13px; }
++
+   .recall-item { padding: 13px 0; border-top: 1px solid var(--border2); }
+   .recall-item:first-child { border-top: none; padding-top: 0; }
+   .recall-when { font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+@@ -425,6 +437,15 @@
+     <div id="focusBanner" class="g-rise" title="Click to stop this focus block everywhere">
+       <span class="pulse"></span><span id="focusText"></span>
+       <span class="focus-chev">›</span>
++    </div>
++
++    <div id="sentinelRow" class="g-rise">
++      <span class="s-dot"></span>
++      <span class="s-text"><b>Sentinel</b> <span id="sentinelText">checking…</span><small id="sentinelSub"></small></span>
++      <select id="sentinelMinutes" aria-label="Listen for">
++        <option value="30">30 min</option><option value="60">1 h</option><option value="120" selected>2 h</option><option value="240">4 h</option><option value="480">8 h</option>
++      </select>
++      <button id="sentinelBtn" type="button">Start</button>
+     </div>
+ 
+     <div class="stats">
+@@ -746,6 +767,40 @@
+   initAlerts();
+   initTabs();
+   $("focusBanner").onclick = emergencyStopFocus;
++  initSentinel();
++}
++
++// [sentinel] Arm/disarm speech capture on the desktop. The desktop must have
++// "Phone control" switched on in its Settings → Sentinel to obey.
++let sentinel = null;
++async function refreshSentinel() {
++  try { sentinel = await api("/sentinel"); } catch (e) { $("sentinelText").textContent = "unavailable"; $("sentinelSub").textContent = e.message; return; }
++  const st = sentinel.status || {};
++  const fresh = sentinel.status_at && Date.now() - new Date(sentinel.status_at).getTime() < 5 * 60_000;
++  const running = !!(st.running && fresh);
++  $("sentinelRow").classList.toggle("on", running);
++  $("sentinelText").textContent = running ? "listening on desktop" : sentinel.armed ? "requested — waiting for desktop" : "off";
++  const bits = [];
++  if (running) bits.push(`${st.saved || 0} saved`);
++  if (running && st.until) bits.push("stops " + new Date(st.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
++  if (st.mic_silent) bits.push("desktop mic is silent");
++  if (st.error) bits.push(st.error);
++  if (!fresh && sentinel.armed) bits.push("desktop hasn't checked in — is Apex open with Phone control on?");
++  $("sentinelSub").textContent = bits.join(" · ");
++  $("sentinelBtn").textContent = running || sentinel.armed ? "Stop" : "Start";
++  $("sentinelMinutes").style.display = running || sentinel.armed ? "none" : "";
++}
++function initSentinel() {
++  $("sentinelBtn").onclick = async () => {
++    const arm = !(sentinel?.armed || sentinel?.status?.running);
++    try {
++      await api("/sentinel", { method: "PUT", body: { armed: arm, minutes: arm ? +$("sentinelMinutes").value : null } });
++      toast(arm ? "Sentinel requested ✓" : "Sentinel stopping ✓");
++      refreshSentinel();
++    } catch (e) { toast(e.message, true); }
++  };
++  refreshSentinel();
++  setInterval(refreshSentinel, 20_000);
+ }
+ 
+ // Emergency stop — kills the active focus block on every device (the desktop
+diff --git a/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/ApexApiClient.kt b/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/ApexApiClient.kt
+--- a/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/ApexApiClient.kt
++++ b/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/ApexApiClient.kt
+@@ -231,6 +231,18 @@
+             intensity = json.str("intensity") ?: "strict",
+             endsAt = json.str("ends_at"),
+         )
++    }
++
++    // [sentinel] Desktop speech capture: read state, arm or disarm. The desktop
++    // only obeys when "Phone control" is on in its Settings → Sentinel.
++    suspend fun sentinel(): JSONObject = withContext(Dispatchers.IO) {
++        request("GET", "$apiBase/sentinel")
++    }
++
++    suspend fun setSentinel(armed: Boolean, minutes: Int? = null): JSONObject = withContext(Dispatchers.IO) {
++        val body = JSONObject().put("armed", armed)
++        if (minutes != null) body.put("minutes", minutes)
++        request("PUT", "$apiBase/sentinel", body.toString().toRequestBody(jsonType))
+     }
+ 
+     // Desktop points: level, streaks, achievements (published by the desktop).
+diff --git a/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/MainActivity.kt b/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/MainActivity.kt
+--- a/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/MainActivity.kt
++++ b/mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/MainActivity.kt
+@@ -4055,16 +4055,63 @@
+             menu.add(0, 2, 1, "Sync usage now")
+             menu.add(0, 3, 2, if (store.autoSync) "Turn background sync off" else "Turn background sync on")
+             menu.add(0, 4, 3, "Check connection")
++            menu.add(0, 5, 4, "Desktop Sentinel…") // [sentinel]
+             setOnMenuItemClickListener { item ->
+                 when (item.itemId) {
+                     1 -> refreshFromServer()
+                     2 -> syncUsage()
+                     3 -> toggleAutoSync()
+                     4 -> pingHealth(verbose = true)
++                    5 -> showSentinel()
+                 }
+                 true
+             }
+             show()
++        }
++    }
++
++    // [sentinel] Arm/disarm speech capture on the desktop from the phone.
++    private fun showSentinel() {
++        if (store.token.isNullOrBlank()) { statusText.text = "Pair first to control Sentinel."; return }
++        scope.launch {
++            val s = try { client().sentinel() } catch (t: Throwable) {
++                statusText.text = "Sentinel unavailable: ${t.message}"; return@launch
++            }
++            val st = s.optJSONObject("status")
++            val statusAt = s.optString("status_at", "")
++            val fresh = statusAt.isNotBlank() && try {
++                java.time.Duration.between(java.time.OffsetDateTime.parse(statusAt).toInstant(), java.time.Instant.now()).toMinutes() < 5
++            } catch (_: Throwable) { false }
++            val running = st?.optBoolean("running", false) == true && fresh
++            val armed = s.optBoolean("armed", false)
++            val detail = buildString {
++                append(when {
++                    running -> "Listening on the desktop · ${st?.optInt("saved", 0) ?: 0} clips saved"
++                    armed -> "Requested — waiting for the desktop. Apex must be open there with Phone control on."
++                    else -> "Off. Starts listening on the desktop and keeps only Indian-language speech (audio + text, saved on the PC)."
++                })
++                if (st?.optBoolean("mic_silent", false) == true) append("\n\nThe desktop microphone is sending silence.")
++                st?.optString("error", "")?.takeIf { it.isNotBlank() && it != "null" }?.let { append("\n\n$it") }
++            }
++            val dialog = android.app.AlertDialog.Builder(this@MainActivity).setTitle("Desktop Sentinel").setMessage(detail)
++            if (running || armed) {
++                dialog.setPositiveButton("Stop") { _, _ ->
++                    hapticConfirm()
++                    runTask("Stopping Sentinel...") { client().setSentinel(false); statusText.text = "Sentinel stop requested." }
++                }
++            } else {
++                // A dialog with a message can't also show a list, so two buttons.
++                fun arm(label: String, minutes: Int) {
++                    hapticConfirm()
++                    runTask("Starting Sentinel...") {
++                        client().setSentinel(true, minutes)
++                        statusText.text = "Sentinel requested for $label."
++                    }
++                }
++                dialog.setPositiveButton("Start 2 h") { _, _ -> arm("2 hours", 120) }
++                dialog.setNeutralButton("30 min") { _, _ -> arm("30 minutes", 30) }
++            }
++            dialog.setNegativeButton("Close", null).show()
+         }
+     }
+ 
+diff --git a/electron/services/sentinel.cjs b/electron/services/sentinel.cjs
+new file mode 100644
+--- /dev/null
++++ b/electron/services/sentinel.cjs
+@@ -0,0 +1,297 @@
++// Sentinel mode (test feature): keep only the parts of what the microphone
++// hears that are speech in an Indian language, as audio + transcript on disk.
++//
++// The heavy lifting is a Python worker (electron/sentinel/sentinel_worker.py)
++// run with the local-voice-agent virtualenv (silero-vad + faster-whisper);
++// everything stays on this machine. This module starts/stops the worker,
++// relays its events, and - only if the user allowed it here - lets a paired
++// phone arm or disarm it through the Apex cloud (/sentinel). The cloud sees
++// on/off and counts, never audio or text.
++//
++// Safeguards: off by default, phone control needs a desktop opt-in, a
++// notification + in-app indicator whenever it listens, and an automatic stop
++// after `sentinel.maxHours`.
++const { app } = require("electron");
++const { spawn } = require("node:child_process");
++const fs = require("node:fs");
++const os = require("node:os");
++const path = require("node:path");
++const db = require("./db.cjs");
++const routine = require("./routine.cjs");
++
++const DEFAULTS = {
++  dir: fs.existsSync("D:\\") ? "D:\\ApexSentinel" : path.join(os.homedir(), "Documents", "ApexSentinel"),
++  python: path.join(os.homedir(), "projects", "local-voice-agent", ".venv", "Scripts", "python.exe"),
++  model: "small",
++  pre: "2.5",
++  post: "2.5",
++  keepEnglish: "0",
++  translate: "0",
++  remote: "0",
++  maxHours: "8",
++  inputDevice: "",
++};
++
++function setting(key) {
++  const v = db.getSetting(`sentinel.${key}`);
++  return v == null || v === "" ? DEFAULTS[key] : v;
++}
++function config() {
++  return Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, setting(k)]));
++}
++function setConfig(patch = {}) {
++  for (const [k, v] of Object.entries(patch)) {
++    if (k in DEFAULTS) db.setSetting(`sentinel.${k}`, v == null ? "" : String(v));
++  }
++  return config();
++}
++
++let emit = () => {};
++let notify = () => {};
++function attach({ emit: e, notify: n } = {}) {
++  if (e) emit = e;
++  if (n) notify = n;
++}
++
++let proc = null;
++const state = {
++  running: false,
++  startedAt: null,
++  source: null,        // "desktop" | "phone"
++  until: null,         // ISO auto-stop time
++  device: null,
++  model: null,
++  speaking: false,
++  level: 0,
++  silentSince: null,   // mic delivering digital silence (muted / blocked)
++  saved: 0,
++  skipped: 0,
++  queue: 0,
++  lastSegment: null,
++  error: null,
++  out: null,
++};
++let stopTimer = null;
++
++function publicState() {
++  return { ...state, config: config(), workerPath: workerPath() };
++}
++function update(patch) {
++  Object.assign(state, patch);
++  emit("sentinel:update", publicState());
++}
++
++// The worker ships inside app.asar; Python can't read from there, so copy it
++// to userData whenever the bundled copy changes.
++function workerPath() {
++  return path.join(app.getPath("userData"), "sentinel", "sentinel_worker.py");
++}
++function ensureWorker() {
++  const src = path.join(__dirname, "..", "sentinel", "sentinel_worker.py");
++  const code = fs.readFileSync(src, "utf8");
++  // userData is on the system drive; if that's full, use the clip folder.
++  for (const dest of [workerPath(), path.join(setting("dir"), ".worker", "sentinel_worker.py")]) {
++    try {
++      fs.mkdirSync(path.dirname(dest), { recursive: true });
++      if (!fs.existsSync(dest) || fs.readFileSync(dest, "utf8") !== code) fs.writeFileSync(dest, code, "utf8");
++      return dest;
++    } catch { /* try the next location */ }
++  }
++  throw new Error("Couldn't write the Sentinel worker (is the disk full?)");
++}
++
++function start({ source = "desktop", minutes = null } = {}) {
++  if (proc) return { ok: true, already: true, state: publicState() };
++  const cfg = config();
++  if (!fs.existsSync(cfg.python)) {
++    update({ error: `Python not found at ${cfg.python}. Set it in Settings → Sentinel.` });
++    return { ok: false, error: state.error };
++  }
++  try { fs.mkdirSync(cfg.dir, { recursive: true }); } catch (e) {
++    update({ error: `Can't write to ${cfg.dir}: ${e.message}` });
++    return { ok: false, error: state.error };
++  }
++  const limitMin = Math.max(1, Math.min(+minutes || +cfg.maxHours * 60 || 480, 24 * 60));
++  let worker;
++  try { worker = ensureWorker(); } catch (e) { update({ error: e.message }); return { ok: false, error: e.message }; }
++  const args = [
++    "-u", worker,
++    "--out", cfg.dir,
++    "--pre", String(+cfg.pre || 2.5),
++    "--post", String(+cfg.post || 2.5),
++    "--model", cfg.model,
++    "--max-minutes", String(limitMin),
++  ];
++  if (cfg.keepEnglish === "1") args.push("--keep-english");
++  if (cfg.translate === "1") args.push("--translate");
++  if (cfg.inputDevice) args.push("--input-device", cfg.inputDevice);
++
++  proc = spawn(cfg.python, args, { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
++  const startedAt = new Date();
++  update({
++    running: true, startedAt: startedAt.toISOString(), source,
++    until: new Date(startedAt.getTime() + limitMin * 60_000).toISOString(),
++    saved: 0, skipped: 0, queue: 0, error: null, speaking: false, level: 0, silentSince: null,
++    out: cfg.dir, model: null, device: null,
++  });
++  notify({
++    title: "Sentinel is listening",
++    body: `${source === "phone" ? "Started from your phone. " : ""}Saving Indian-language speech to ${cfg.dir}. Stops by ${new Date(state.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`,
++  });
++
++  let buf = "";
++  proc.stdout.setEncoding("utf8");
++  proc.stdout.on("data", (chunk) => {
++    buf += chunk;
++    let i;
++    while ((i = buf.indexOf("\n")) >= 0) {
++      const line = buf.slice(0, i).trim();
++      buf = buf.slice(i + 1);
++      if (line) onEvent(line);
++    }
++  });
++  let errTail = "";
++  proc.stderr.setEncoding("utf8");
++  proc.stderr.on("data", (d) => { errTail = (errTail + d).slice(-2000); });
++  proc.on("exit", (code) => {
++    proc = null;
++    clearTimeout(stopTimer);
++    const failed = code && code !== 0 && !state.error;
++    update({
++      running: false, speaking: false,
++      error: failed ? `Worker exited (${code}): ${errTail.split("\n").filter((l) => l && !/warn/i.test(l)).slice(-2).join(" ")}` : state.error,
++    });
++    reportStatus(true);
++  });
++  // Belt and braces: the worker also enforces --max-minutes.
++  stopTimer = setTimeout(() => stop("time-limit"), limitMin * 60_000 + 30_000);
++  reportStatus(true);
++  return { ok: true, state: publicState() };
++}
++
++function onEvent(line) {
++  let ev;
++  try { ev = JSON.parse(line); } catch { return; }
++  switch (ev.event) {
++    case "listening": update({ device: ev.device, out: ev.out }); break;
++    case "model": update({ model: ev.name + (ev.fallback ? " (low memory fallback)" : "") }); break;
++    case "status": {
++      // A microphone that returns exact zeros is muted or blocked by Windows
++      // privacy settings; say so instead of silently recording nothing.
++      const silent = ev.level === 0;
++      const silentSince = silent ? (state.silentSince || new Date().toISOString()) : null;
++      update({ speaking: ev.speaking, level: ev.level, saved: ev.saved, skipped: ev.skipped, queue: ev.queue, silentSince });
++      break;
++    }
++    case "segment":
++      update({ lastSegment: { at: ev.started_at, language: ev.language_name, seconds: ev.seconds, text: ev.text, unclear: ev.unclear, path: ev.path }, saved: state.saved + 1 });
++      emit("sentinel:segment", ev);
++      reportStatus();
++      break;
++    case "skipped": update({ skipped: state.skipped + 1 }); break;
++    case "error": update({ error: friendlyError(ev.message) }); break;
++    default: break;
++  }
++}
++
++// Worker errors are often the machine, not Sentinel; say what to do.
++function friendlyError(msg = "") {
++  if (/not enough free memory|malloc|MemoryError/i.test(msg)) {
++    return "Windows is out of memory for the speech model. Free RAM (close apps, WSL) and make sure C: has free space for the page file, or pick a smaller model.";
++  }
++  if (/os error 112|not enough space on the disk|No space left/i.test(msg)) {
++    return "A drive is full. Free space on C: (and check the Sentinel folder's drive).";
++  }
++  return msg;
++}
++
++function stop(reason = "desktop") {
++  if (!proc) return { ok: true, already: true };
++  try { proc.stdin.write("stop\n"); } catch { /* already closing */ }
++  const p = proc;
++  // Give the worker time to finish transcribing what it already captured.
++  setTimeout(() => { if (p.exitCode == null) p.kill(); }, 120_000);
++  update({ stopping: reason });
++  return { ok: true };
++}
++
++// ── recent captures (read back from the dated folders) ─────────────────────
++function recent({ days = 3, limit = 60 } = {}) {
++  const dir = config().dir;
++  const out = [];
++  for (let i = 0; i < days; i++) {
++    const d = new Date(); d.setDate(d.getDate() - i);
++    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
++    const index = path.join(dir, day, "index.jsonl");
++    if (!fs.existsSync(index)) continue;
++    const rows = fs.readFileSync(index, "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
++    for (const r of rows.reverse()) out.push({ ...r, day, path: path.join(dir, day, r.file) });
++    if (out.length >= limit) break;
++  }
++  return out.slice(0, limit);
++}
++function readAudio(file) {
++  const dir = path.resolve(config().dir);
++  const full = path.resolve(file);
++  if (!full.startsWith(dir + path.sep) || !full.endsWith(".flac")) return { error: "Not a Sentinel clip" };
++  return { mime: "audio/flac", base64: fs.readFileSync(full).toString("base64") };
++}
++
++// ── phone control via the Apex cloud ────────────────────────────────────────
++async function cloud(pathname, options = {}) {
++  const cfg = routine.getConfig();
++  if (!cfg.apiBase || !cfg.deviceToken) throw new Error("not-paired");
++  const res = await fetch(`${cfg.apiBase}${pathname}`, {
++    ...options,
++    headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.deviceToken}`, ...(options.headers || {}) },
++  });
++  const body = await res.json().catch(() => ({}));
++  if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
++  return body;
++}
++
++let lastReport = 0;
++async function reportStatus(force = false) {
++  if (setting("remote") !== "1") return;
++  if (!force && Date.now() - lastReport < 15_000) return;
++  lastReport = Date.now();
++  try {
++    await cloud("/sentinel/status", {
++      method: "PUT",
++      body: JSON.stringify({
++        running: state.running, started_at: state.startedAt, until: state.until,
++        saved: state.saved, skipped: state.skipped, mic_silent: !!state.silentSince, error: state.error,
++      }),
++    });
++  } catch { /* offline: next tick retries */ }
++}
++
++let lastHandled = "";
++let pollTimer = null;
++async function pollRemote() {
++  if (setting("remote") !== "1") return;
++  let s;
++  try { s = await cloud("/sentinel"); } catch { return; }
++  const stamp = s?.requested_at || "";
++  if (!stamp || stamp === lastHandled) { reportStatus(); return; }
++  lastHandled = stamp;
++  if (s.armed && !state.running) start({ source: "phone", minutes: s.minutes || null });
++  else if (!s.armed && state.running) stop("phone");
++  else reportStatus(true);
++}
++function startRemoteWatch() {
++  if (pollTimer) return;
++  pollTimer = setInterval(() => pollRemote().catch(() => {}), 10_000);
++  setTimeout(() => pollRemote().catch(() => {}), 5_000);
++}
++async function testRemote() {
++  try { return { ok: true, cloud: await cloud("/sentinel") }; }
++  catch (e) { return { ok: false, error: e.message === "not-paired" ? "Pair this desktop first (Settings → Mobile)." : e.message.includes("404") ? "The Apex cloud doesn't have Sentinel yet — redeploy the sync API." : e.message }; }
++}
++
++function shutdown() {
++  clearInterval(pollTimer);
++  if (proc) { try { proc.stdin.write("stop\n"); } catch { /* ignore */ } }
++}
++
++module.exports = { attach, start, stop, status: publicState, config, setConfig, recent, readAudio, startRemoteWatch, testRemote, shutdown, DEFAULTS };
+diff --git a/electron/sentinel/sentinel_worker.py b/electron/sentinel/sentinel_worker.py
+new file mode 100644
+--- /dev/null
++++ b/electron/sentinel/sentinel_worker.py
+@@ -0,0 +1,365 @@
++"""Apex Sentinel worker: listen on the microphone, keep only stretches of
++speech in Indian languages, and save each one as audio + transcript.
++
++Pipeline (all local, nothing leaves the machine):
++  mic 16 kHz mono -> Silero VAD per 32 ms frame -> segment = pre-roll buffer
++  + speech + post-roll buffer -> faster-whisper language ID restricted to the
++  Indian set (+ English if asked) -> save <out>/<date>/<time>_<lang>.flac,
++  .json (metadata + timed segments) and .txt, and append to index.jsonl.
++
++Capture never waits on transcription: closed segments go to a queue that a
++second thread drains. Talks to Apex over stdout, one JSON object per line.
++Stop by writing "stop" to stdin, closing stdin, or terminating the process.
++"""
++import argparse
++import datetime as dt
++import json
++import os
++import queue
++import re
++import sys
++import threading
++import time
++from collections import deque
++
++import numpy as np
++
++SR = 16000
++FRAME = 512  # Silero VAD frame at 16 kHz (32 ms)
++
++# Whisper language codes for Indian languages it can identify. Odia and a few
++# scheduled languages are absent from Whisper; they fall back to the closest
++# detected code or are missed.
++INDIC = {
++    "hi": "Hindi", "bn": "Bengali", "ta": "Tamil", "te": "Telugu", "mr": "Marathi",
++    "gu": "Gujarati", "kn": "Kannada", "ml": "Malayalam", "pa": "Punjabi", "ur": "Urdu",
++    "as": "Assamese", "ne": "Nepali", "sa": "Sanskrit", "sd": "Sindhi",
++}
++
++
++def emit(event, **data):
++    data["event"] = event
++    data["at"] = dt.datetime.now().isoformat(timespec="seconds")
++    sys.stdout.write(json.dumps(data, ensure_ascii=False) + "\n")
++    sys.stdout.flush()
++
++
++def parse_args():
++    p = argparse.ArgumentParser(description=__doc__)
++    p.add_argument("--out", required=True, help="Folder for saved clips (a dated subfolder per day)")
++    p.add_argument("--pre", type=float, default=2.5, help="Seconds kept before speech starts")
++    p.add_argument("--post", type=float, default=2.5, help="Seconds kept after speech ends")
++    p.add_argument("--min-speech", type=float, default=0.8, help="Ignore segments with less voiced audio than this")
++    p.add_argument("--max-segment", type=float, default=90.0, help="Split very long speech into parts of this length")
++    p.add_argument("--threshold", type=float, default=0.5, help="Silero VAD speech probability threshold")
++    p.add_argument("--model", default="small", help="faster-whisper model name or path")
++    p.add_argument("--device", default="cpu", choices=["cpu", "cuda", "auto"])
++    p.add_argument("--keep-english", action="store_true", help="Also keep speech identified as English")
++    p.add_argument("--indic-floor", type=float, default=0.25,
++                   help="Keep English-labelled clips when Indian languages together score at least this (code-mixed speech)")
++    p.add_argument("--translate", action="store_true", help="Also store an English translation")
++    p.add_argument("--models-dir", default=None, help="Where to download models that aren't cached (default: <out>/models)")
++    p.add_argument("--input-device", default=None, help="sounddevice input device name or index")
++    p.add_argument("--max-minutes", type=float, default=0, help="Stop on its own after this many minutes (0 = no limit)")
++    return p.parse_args()
++
++
++class Segmenter:
++    """Turns a stream of (frame, speech_prob) into closed speech segments."""
++
++    def __init__(self, args):
++        self.args = args
++        self.pre = deque(maxlen=max(1, int(args.pre * SR / FRAME)))
++        self.post_frames = max(1, int(args.post * SR / FRAME))
++        self.max_frames = int(args.max_segment * SR / FRAME)
++        self.open = None  # dict(frames=[], voiced=int, silence=int, started=float)
++        self.run = 0      # consecutive speech frames while idle
++
++    def push(self, frame, prob, now):
++        speech = prob >= self.args.threshold
++        if self.open is None:
++            self.run = self.run + 1 if speech else 0
++            self.pre.append(frame)
++            if self.run >= 3:  # ~96 ms of speech starts a segment
++                frames = list(self.pre)
++                self.open = {"frames": frames, "voiced": self.run, "silence": 0,
++                             "started": now - len(frames) * FRAME / SR}
++                self.pre.clear()
++                self.run = 0
++            return None
++        seg = self.open
++        seg["frames"].append(frame)
++        if speech:
++            seg["voiced"] += 1
++            seg["silence"] = 0
++        else:
++            seg["silence"] += 1
++        if seg["silence"] >= self.post_frames or len(seg["frames"]) >= self.max_frames:
++            return self.close(now, split=len(seg["frames"]) >= self.max_frames and seg["silence"] < self.post_frames)
++        return None
++
++    def close(self, now, split=False):
++        seg, self.open = self.open, None
++        if seg is None:
++            return None
++        if split:
++            # Long continuous speech: carry the tail over as the next part's pre-roll.
++            for f in seg["frames"][-self.pre.maxlen:]:
++                self.pre.append(f)
++        voiced = seg["voiced"] * FRAME / SR
++        if voiced < self.args.min_speech:
++            return None
++        return {"audio": np.concatenate(seg["frames"]), "started": seg["started"], "voiced": voiced}
++
++
++class Transcriber(threading.Thread):
++    def __init__(self, args, jobs, stats):
++        super().__init__(daemon=True)
++        self.args, self.jobs, self.stats = args, jobs, stats
++        self.model = None
++
++    def open_model(self, WhisperModel, name, device, compute):
++        kw = dict(device=device, compute_type=compute, cpu_threads=max(2, (os.cpu_count() or 4) // 2))
++        # Offline first: a cached model must never trigger a network check or
++        # a re-download (which also fails outright on a full system drive).
++        local_error = None
++        for extra in ({}, {"download_root": self.args.models_dir}):
++            try:
++                return WhisperModel(name, local_files_only=True, **extra, **kw)
++            except Exception as exc:
++                # Out of memory is not a "missing model": downloading won't help.
++                if "malloc" in str(exc) or isinstance(exc, MemoryError):
++                    raise RuntimeError("not enough free memory to load the model") from None
++                local_error = local_error or exc
++        os.makedirs(self.args.models_dir, exist_ok=True)
++        emit("info", message=f"Downloading speech model '{name}' to {self.args.models_dir}")
++        try:
++            return WhisperModel(name, download_root=self.args.models_dir, **kw)
++        except Exception as exc:
++            raise RuntimeError(f"not cached ({type(local_error).__name__}) and download failed: {str(exc)[:160]}") from None
++
++    def load(self):
++        from faster_whisper import WhisperModel
++        device = self.args.device
++        if device == "auto":
++            try:
++                import ctranslate2
++                device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
++            except Exception:
++                device = "cpu"
++        compute = "float16" if device == "cuda" else "int8"
++        # Low memory (e.g. a training job holding RAM) can stop the configured
++        # model from loading; step down rather than give up.
++        ladder = [self.args.model] + [m for m in ("small", "base", "tiny") if m != self.args.model and
++                                      ["tiny", "base", "small", "medium", "large-v3"].index(m) <
++                                      (["tiny", "base", "small", "medium", "large-v3"].index(self.args.model)
++                                       if self.args.model in ("tiny", "base", "small", "medium", "large-v3") else 3)]
++        last = None
++        for name in ladder:
++            t = time.perf_counter()
++            try:
++                self.model = self.open_model(WhisperModel, name, device, compute)
++            except Exception as exc:
++                last = exc
++                emit("info", message=f"Model {name} did not load ({exc}); trying a smaller one")
++                continue
++            self.loaded = name
++            emit("model", name=name, device=device, seconds=round(time.perf_counter() - t, 2), fallback=name != self.args.model)
++            return
++        raise last
++
++    def run(self):
++        try:
++            self.load()
++        except Exception as exc:  # model missing / CUDA libs absent
++            emit("error", message=f"Could not load speech model: {exc}")
++            return
++        while True:
++            job = self.jobs.get()
++            if job is None:
++                return
++            try:
++                self.handle(job)
++            except Exception as exc:
++                emit("error", message=f"Transcription failed: {exc}")
++            finally:
++                self.stats["queue"] = self.jobs.qsize()
++
++    def handle(self, job):
++        audio = job["audio"].astype(np.float32)
++        lang, lang_prob, all_probs = self.model.detect_language(audio)
++        probs = dict(all_probs or [])
++        indic_score = sum(probs.get(code, 0.0) for code in INDIC)
++        top_indic = max(INDIC, key=lambda c: probs.get(c, 0.0))
++        # Code-mixed speech (Hinglish etc.) is often labelled English; when the
++        # Indian languages together score high enough, decode it as the most
++        # likely of them - decoding it as English tends to return nothing.
++        if lang in INDIC:
++            decode = lang
++        elif lang == "en" and indic_score >= self.args.indic_floor:
++            decode = top_indic
++        elif lang == "en" and self.args.keep_english:
++            decode = "en"
++        else:
++            self.stats["skipped"] += 1
++            emit("skipped", language=lang, language_prob=round(lang_prob, 3),
++                 indic_score=round(indic_score, 3), seconds=round(len(audio) / SR, 1))
++            return
++        segments, _ = self.model.transcribe(
++            audio, language=decode, beam_size=3, temperature=(0.0, 0.2, 0.4),
++            condition_on_previous_text=False, vad_filter=False, task="transcribe")
++        # Whisper's own silence rule: drop a segment only when it both looks
++        # like no speech and decoded with low confidence (VAD already found voice).
++        parts = [s for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0)]
++        # A compression ratio above 2.4 is Whisper's sign of a repetition loop
++        # ("hai hai hai ..."); such text is noise, not a transcript. The audio
++        # is still worth keeping, flagged as unclear.
++        looping = [s for s in parts if s.compression_ratio > 2.4]
++        parts = [s for s in parts if s.compression_ratio <= 2.4]
++        text = " ".join(s.text.strip() for s in parts).strip()
++        # Shorter loops slip under the ratio ("बढ़गगगगगग"): no word repeats a
++        # letter five times, so cut such runs back to one.
++        text = re.sub(r"(\S)\1{4,}", r"\1", text)
++        unclear = not text
++        if unclear and not looping:
++            self.stats["skipped"] += 1
++            emit("skipped", language=decode, reason="no confident words", seconds=round(len(audio) / SR, 1))
++            return
++        job["unclear"] = unclear
++        info = type("Info", (), {"language_probability": lang_prob, "detected": lang})()
++        lang = decode
++        translation = None
++        if self.args.translate and lang != "en":
++            tsegs, _ = self.model.transcribe(audio, language=lang, task="translate", beam_size=3,
++                                             temperature=(0.0, 0.2, 0.4), condition_on_previous_text=False)
++            translation = " ".join(s.text.strip() for s in tsegs).strip() or None
++        self.save(job, audio, lang, info, probs, indic_score, parts, text, translation)
++
++    def save(self, job, audio, lang, info, probs, indic_score, parts, text, translation):
++        import soundfile as sf
++        started = dt.datetime.fromtimestamp(job["started"])
++        day = os.path.join(self.args.out, started.strftime("%Y-%m-%d"))
++        os.makedirs(day, exist_ok=True)
++        seconds = len(audio) / SR
++        base = f"{started.strftime('%H%M%S')}_{lang}_{int(round(seconds))}s"
++        path = os.path.join(day, base)
++        n = 1
++        while os.path.exists(path + ".flac"):
++            n += 1
++            path = os.path.join(day, f"{base}_{n}")
++        sf.write(path + ".flac", np.clip(audio, -1, 1), SR, format="FLAC", subtype="PCM_16")
++        top = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)[:5]
++        meta = {
++            "file": os.path.basename(path) + ".flac",
++            "started_at": started.isoformat(timespec="seconds"),
++            "ended_at": (started + dt.timedelta(seconds=seconds)).isoformat(timespec="seconds"),
++            "seconds": round(seconds, 2),
++            "voiced_seconds": round(job["voiced"], 2),
++            "language": lang,
++            "language_name": INDIC.get(lang, "English" if lang == "en" else lang),
++            "language_prob": round(info.language_probability, 3),
++            "detected_as": info.detected,
++            "indic_score": round(indic_score, 3),
++            "top_languages": [[k, round(v, 3)] for k, v in top],
++            "text": text,
++            "unclear": bool(job.get("unclear")),
++            "translation": translation,
++            "segments": [{"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()} for s in parts],
++            "buffer": {"pre": self.args.pre, "post": self.args.post},
++            "model": getattr(self, "loaded", self.args.model),
++        }
++        with open(path + ".json", "w", encoding="utf-8") as f:
++            json.dump(meta, f, ensure_ascii=False, indent=2)
++        with open(path + ".txt", "w", encoding="utf-8") as f:
++            f.write(f"{meta['started_at']}  {meta['language_name']} ({meta['language_prob']:.0%})  {meta['seconds']:.0f}s\n\n{text or '[speech detected, words unclear]'}\n")
++            if translation:
++                f.write(f"\n[English]\n{translation}\n")
++        with open(os.path.join(day, "index.jsonl"), "a", encoding="utf-8") as f:
++            f.write(json.dumps({k: meta[k] for k in ("file", "started_at", "seconds", "language", "language_prob", "text", "unclear", "translation")}, ensure_ascii=False) + "\n")
++        self.stats["saved"] += 1
++        emit("segment", path=path + ".flac", **{k: meta[k] for k in ("started_at", "seconds", "language", "language_name", "language_prob", "text", "unclear", "translation")})
++
++
++def main():
++    # Transcripts are often Devanagari/Tamil/etc.; the Windows console code
++    # page would crash the first print.
++    sys.stdout.reconfigure(encoding="utf-8")
++    sys.stdin.reconfigure(encoding="utf-8")
++    args = parse_args()
++    args.models_dir = args.models_dir or os.path.join(args.out, "models")
++    os.makedirs(args.out, exist_ok=True)
++    import sounddevice as sd
++    import torch
++    from silero_vad import load_silero_vad
++
++    torch.set_num_threads(1)
++    vad = load_silero_vad()
++    frames = queue.Queue(maxsize=2000)
++    jobs = queue.Queue()
++    stats = {"saved": 0, "skipped": 0, "queue": 0, "dropped": 0}
++    stop = threading.Event()
++
++    def on_audio(indata, _frames, _time, status):
++        if status and status.input_overflow:
++            stats["dropped"] += 1
++        try:
++            frames.put_nowait(indata[:, 0].copy())
++        except queue.Full:
++            stats["dropped"] += 1
++
++    def watch_stdin():
++        for line in sys.stdin:
++            if line.strip().lower() == "stop":
++                break
++        stop.set()
++
++    threading.Thread(target=watch_stdin, daemon=True).start()
++    worker = Transcriber(args, jobs, stats)
++    worker.start()
++    seg = Segmenter(args)
++    device = args.input_device
++    if device is not None and device.isdigit():
++        device = int(device)
++    started = time.time()
++    last_status = 0.0
++    level = 0.0
++    try:
++        with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=FRAME, device=device, callback=on_audio):
++            name = sd.query_devices(device, kind="input")["name"]
++            emit("listening", device=name, out=os.path.abspath(args.out), pre=args.pre, post=args.post)
++            while not stop.is_set():
++                try:
++                    frame = frames.get(timeout=0.5)
++                except queue.Empty:
++                    continue
++                if len(frame) != FRAME:
++                    continue
++                with torch.inference_mode():
++                    prob = float(vad(torch.from_numpy(frame), SR).item())
++                now = time.time()
++                level = 0.9 * level + 0.1 * float(np.sqrt(np.mean(frame ** 2)))
++                closed = seg.push(frame, prob, now)
++                if closed:
++                    jobs.put(closed)
++                    stats["queue"] = jobs.qsize()
++                    emit("captured", seconds=round(len(closed["audio"]) / SR, 1), voiced=round(closed["voiced"], 1))
++                if now - last_status >= 2:
++                    last_status = now
++                    emit("status", speaking=seg.open is not None, level=round(level, 4), **stats)
++                if args.max_minutes and now - started >= args.max_minutes * 60:
++                    emit("info", message="Reached the time limit")
++                    break
++    except Exception as exc:
++        emit("error", message=f"Microphone error: {exc}")
++    finally:
++        tail = seg.close(time.time())
++        if tail:
++            jobs.put(tail)
++        jobs.put(None)
++        emit("stopping", pending=jobs.qsize() - 1)
++        worker.join(timeout=600)
++        emit("stopped", **stats)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/src/components/SentinelPanel.jsx b/src/components/SentinelPanel.jsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/SentinelPanel.jsx
+@@ -0,0 +1,193 @@
++import React, { useEffect, useRef, useState } from "react";
++import api from "../lib/api.js";
++import "../styles/sentinel.css";
++
++// Settings → Sentinel (test feature). Start/stop, live state, recent clips
++// with transcript + playback, and the few options that matter. Everything is
++// stored locally; phone control is opt-in.
++const DURATIONS = [[30, "30 min"], [60, "1 hour"], [120, "2 hours"], [240, "4 hours"], [480, "8 hours"]];
++
++function ago(iso) {
++  if (!iso) return "";
++  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
++  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ${m % 60}m ago`;
++}
++function clock(iso) {
++  return iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
++}
++
++export default function SentinelPanel({ setMsg }) {
++  const [s, setS] = useState(null);
++  const [clips, setClips] = useState([]);
++  const [minutes, setMinutes] = useState(120);
++  const [playing, setPlaying] = useState(null); // { path, url }
++  const [remote, setRemote] = useState(null);
++  const [busy, setBusy] = useState(false);
++  const urlRef = useRef(null);
++
++  async function load() {
++    const [st, rc] = await Promise.all([api.sentinel.status(), api.sentinel.recent({ days: 3, limit: 40 })]);
++    setS(st);
++    setClips(Array.isArray(rc) ? rc : []);
++  }
++  useEffect(() => {
++    load();
++    const off1 = api.sentinel.onUpdate((st) => setS(st));
++    const off2 = api.sentinel.onSegment(() => api.sentinel.recent({ days: 3, limit: 40 }).then((rc) => setClips(rc || [])));
++    return () => { off1?.(); off2?.(); if (urlRef.current) URL.revokeObjectURL(urlRef.current); };
++  }, []);
++
++  async function toggle() {
++    setBusy(true);
++    try {
++      const r = s?.running ? await api.sentinel.stop() : await api.sentinel.start({ minutes });
++      if (r?.ok === false) setMsg?.(r.error || "Sentinel could not start");
++    } finally { setBusy(false); }
++  }
++  async function setCfg(patch) {
++    const config = await api.sentinel.setConfig(patch);
++    setS((x) => ({ ...x, config }));
++  }
++  async function play(clip) {
++    if (playing?.path === clip.path) { setPlaying(null); return; }
++    const r = await api.sentinel.audio(clip.path);
++    if (r?.error) { setMsg?.(r.error); return; }
++    const bytes = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));
++    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
++    urlRef.current = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
++    setPlaying({ path: clip.path, url: urlRef.current });
++  }
++  async function testRemote() {
++    setRemote({ checking: true });
++    setRemote(await api.sentinel.testRemote());
++  }
++
++  if (!s) return <div className="muted">Loading…</div>;
++  const cfg = s.config || {};
++  const levelPct = Math.min(100, Math.round(Math.sqrt(s.level || 0) * 400));
++  const micSilent = s.running && s.silentSince && Date.now() - new Date(s.silentSince).getTime() > 8000;
++
++  return (
++    <div className="sentinel">
++      <section className={"card sentinel-hero" + (s.running ? " live" : "")}>
++        <div className="sentinel-state">
++          <span className={"sentinel-dot" + (s.running ? (s.speaking ? " speaking" : " on") : "")} aria-hidden />
++          <div>
++            <strong>{s.running ? (s.speaking ? "Hearing speech…" : "Listening") : "Off"}</strong>
++            <small className="muted">
++              {s.running
++                ? `Since ${clock(s.startedAt)}${s.source === "phone" ? " · started from phone" : ""} · stops ${clock(s.until)}`
++                : "Saves only speech in Indian languages, with a few seconds either side."}
++            </small>
++          </div>
++        </div>
++        {s.running && (
++          <div className="sentinel-meter" title="Input level"><i style={{ width: `${levelPct}%` }} /></div>
++        )}
++        <div className="sentinel-actions">
++          {!s.running && (
++            <select value={minutes} onChange={(e) => setMinutes(+e.target.value)} aria-label="Run for">
++              {DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
++            </select>
++          )}
++          <button type="button" className={s.running ? "ghost" : "primary"} onClick={toggle} disabled={busy}>
++            {s.running ? "Stop" : "Start listening"}
++          </button>
++        </div>
++        {s.running && (
++          <div className="sentinel-stats muted">
++            <span>{s.saved} saved</span>
++            <span>{s.skipped} ignored</span>
++            {s.queue > 0 && <span>{s.queue} transcribing</span>}
++            {s.model && <span>model {s.model}</span>}
++            {s.device && <span title={s.device}>{s.device.slice(0, 28)}</span>}
++          </div>
++        )}
++        {micSilent && <div className="sentinel-warn">The microphone is sending silence. Check that it isn't muted and that Windows → Privacy → Microphone allows desktop apps.</div>}
++        {s.error && <div className="sentinel-warn">{s.error}</div>}
++      </section>
++
++      <section className="card">
++        <div className="row between">
++          <div className="card-title">Recent clips</div>
++          <button type="button" className="ghost small" onClick={() => api.sentinel.openFolder()}>Open folder</button>
++        </div>
++        {clips.length === 0 ? (
++          <p className="muted sentinel-empty">Nothing saved yet. Clips land in <code>{cfg.dir}</code>, one folder per day.</p>
++        ) : (
++          <ul className="sentinel-clips">
++            {clips.map((c) => (
++              <li key={c.path}>
++                <div className="sentinel-clip-head">
++                  <span className="sentinel-clip-time">{clock(c.started_at)}</span>
++                  <span className="pill">{c.language}</span>
++                  <span className="muted">{Math.round(c.seconds)}s · {ago(c.started_at)}</span>
++                  <span className="sentinel-clip-tools">
++                    <button type="button" className="ghost xsmall" onClick={() => play(c)}>{playing?.path === c.path ? "Close" : "Play"}</button>
++                    <button type="button" className="ghost xsmall" onClick={() => api.sentinel.openFolder(c.path)}>Show</button>
++                  </span>
++                </div>
++                <p className={"sentinel-clip-text" + (c.unclear ? " unclear" : "")} lang={c.language}>
++                  {c.text || "Speech detected — words unclear"}
++                </p>
++                {c.translation && <p className="sentinel-clip-tr muted">{c.translation}</p>}
++                {playing?.path === c.path && <audio controls autoPlay src={playing.url} className="sentinel-audio" />}
++              </li>
++            ))}
++          </ul>
++        )}
++      </section>
++
++      <section className="card sentinel-settings">
++        <div className="card-title">Options</div>
++        <label className="sentinel-row">
++          <span>Save to<small className="muted">{cfg.dir}</small></span>
++          <button type="button" className="ghost small" onClick={async () => { const r = await api.sentinel.pickFolder(); if (r?.config) setS((x) => ({ ...x, config: r.config })); }}>Change</button>
++        </label>
++        <label className="sentinel-row">
++          <span>Buffer before / after speech<small className="muted">Seconds kept around each stretch of speech</small></span>
++          <span className="row" style={{ gap: 6 }}>
++            <input type="number" min="0" max="10" step="0.5" value={cfg.pre} onChange={(e) => setCfg({ pre: e.target.value })} aria-label="Seconds before" />
++            <input type="number" min="0" max="10" step="0.5" value={cfg.post} onChange={(e) => setCfg({ post: e.target.value })} aria-label="Seconds after" />
++          </span>
++        </label>
++        <label className="sentinel-row">
++          <span>Speech model<small className="muted">Bigger is more accurate and slower; falls back automatically when memory is short</small></span>
++          <select value={cfg.model} onChange={(e) => setCfg({ model: e.target.value })}>
++            {["tiny", "base", "small", "medium"].map((m) => <option key={m} value={m}>{m}</option>)}
++          </select>
++        </label>
++        <label className="sentinel-row">
++          <span>Also keep English<small className="muted">Off: only Indian languages (code-mixed Hinglish counts)</small></span>
++          <input type="checkbox" checked={cfg.keepEnglish === "1"} onChange={(e) => setCfg({ keepEnglish: e.target.checked ? "1" : "0" })} />
++        </label>
++        <label className="sentinel-row">
++          <span>English translation<small className="muted">Adds a translated line to each clip; doubles the work</small></span>
++          <input type="checkbox" checked={cfg.translate === "1"} onChange={(e) => setCfg({ translate: e.target.checked ? "1" : "0" })} />
++        </label>
++        <label className="sentinel-row">
++          <span>Phone control<small className="muted">Let your paired phone start and stop Sentinel. Only on/off and counts go through the cloud.</small></span>
++          <input type="checkbox" checked={cfg.remote === "1"} onChange={(e) => setCfg({ remote: e.target.checked ? "1" : "0" })} />
++        </label>
++        {cfg.remote === "1" && (
++          <div className="sentinel-row">
++            <span className="muted">{remote?.checking ? "Checking…" : remote ? (remote.ok ? `Cloud reachable · ${remote.cloud?.armed ? "armed" : "not armed"}` : remote.error) : "Check the phone link"}</span>
++            <button type="button" className="ghost small" onClick={testRemote}>Test</button>
++          </div>
++        )}
++        <details className="sentinel-advanced">
++          <summary>Advanced</summary>
++          <label className="sentinel-row">
++            <span>Python<small className="muted">A Python with faster-whisper, silero-vad and sounddevice</small></span>
++            <input value={cfg.python} onChange={(e) => setCfg({ python: e.target.value })} style={{ minWidth: 320 }} />
++          </label>
++          <label className="sentinel-row">
++            <span>Stop after at most (hours)</span>
++            <input type="number" min="1" max="24" value={cfg.maxHours} onChange={(e) => setCfg({ maxHours: e.target.value })} />
++          </label>
++        </details>
++        <p className="muted sentinel-note">Runs entirely on this PC. Recording other people can require their consent where you live — use it where that's fine.</p>
++      </section>
++    </div>
++  );
++}
+diff --git a/src/components/SentinelIndicator.jsx b/src/components/SentinelIndicator.jsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/SentinelIndicator.jsx
+@@ -0,0 +1,25 @@
++import React, { useEffect, useState } from "react";
++import api from "../lib/api.js";
++import "../styles/sentinel.css";
++
++// Always-visible marker while Sentinel is listening, wherever the user is in
++// the app. Clicking it opens Settings → Sentinel.
++export default function SentinelIndicator({ go }) {
++  const [s, setS] = useState(null);
++  useEffect(() => {
++    if (!api?.sentinel) return undefined;
++    api.sentinel.status().then(setS).catch(() => {});
++    return api.sentinel.onUpdate(setS);
++  }, []);
++  if (!s?.running) return null;
++  return (
++    <button
++      type="button"
++      className={"sentinel-indicator" + (s.speaking ? " speaking" : "")}
++      onClick={() => { try { sessionStorage.setItem("apex.settings.tab", "sentinel"); } catch { /* ignore */ } go("settings"); }}
++      title={`Sentinel listening · ${s.saved} saved · stops ${new Date(s.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}
++    >
++      <i aria-hidden /> Sentinel{s.saved ? ` · ${s.saved}` : ""}
++    </button>
++  );
++}
+diff --git a/src/styles/sentinel.css b/src/styles/sentinel.css
+new file mode 100644
+--- /dev/null
++++ b/src/styles/sentinel.css
+@@ -0,0 +1,53 @@
++/* Sentinel (test feature) — panel in Settings + the global listening marker. */
++.sentinel { display: flex; flex-direction: column; gap: 14px; max-width: 880px; }
++.sentinel-hero { display: grid; grid-template-columns: 1fr auto; gap: 12px 16px; align-items: center; }
++.sentinel-hero.live { border-color: color-mix(in srgb, var(--distraction) 45%, var(--border)) !important; }
++.sentinel-state { display: flex; align-items: center; gap: 12px; min-width: 0; }
++.sentinel-state > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
++.sentinel-state strong { font-size: 16px; font-weight: 600; }
++.sentinel-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--text-faint); flex: none; }
++.sentinel-dot.on { background: var(--distraction); box-shadow: 0 0 0 4px color-mix(in srgb, var(--distraction) 18%, transparent); animation: sentinel-pulse 2s ease-in-out infinite; }
++.sentinel-dot.speaking { background: var(--productive); box-shadow: 0 0 0 5px color-mix(in srgb, var(--productive) 22%, transparent); }
++@keyframes sentinel-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--distraction) 6%, transparent); } }
++.sentinel-actions { display: flex; gap: 8px; align-items: center; }
++.sentinel-actions select { height: 34px; }
++.sentinel-meter { grid-column: 1 / -1; height: 4px; border-radius: 3px; background: var(--inset); overflow: hidden; }
++.sentinel-meter i { display: block; height: 100%; background: var(--productive); transition: width 300ms ease; }
++.sentinel-stats { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
++.sentinel-warn { grid-column: 1 / -1; font-size: 12px; color: var(--leisure); }
++.sentinel-empty { margin: 8px 0 0; }
++.sentinel-empty code { font-size: 12px; }
++.sentinel-clips { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
++.sentinel-clips li { padding: 10px 0; border-top: 1px solid var(--divider); }
++.sentinel-clips li:first-child { border-top: 0; }
++.sentinel-clip-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
++.sentinel-clip-time { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
++.sentinel-clip-tools { margin-left: auto; display: inline-flex; gap: 4px; opacity: 0; transition: opacity 140ms ease; }
++.sentinel-clips li:hover .sentinel-clip-tools, .sentinel-clip-tools:focus-within { opacity: 1; }
++.sentinel-clip-text { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--text); }
++.sentinel-clip-text.unclear { color: var(--text-faint); font-style: italic; font-size: 13px; }
++.sentinel-clip-tr { margin: 2px 0 0; font-size: 12px; }
++.sentinel-audio { width: 100%; height: 34px; margin-top: 6px; }
++.sentinel-settings { display: flex; flex-direction: column; gap: 2px; }
++.sentinel-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--divider); font-size: 13px; }
++.sentinel-row > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
++.sentinel-row small { font-size: 12px; }
++.sentinel-row input[type="number"] { width: 64px; height: 30px; }
++.sentinel-advanced summary { cursor: pointer; padding: 9px 0; font-size: 13px; color: var(--text-dim); border-top: 1px solid var(--divider); }
++.sentinel-note { font-size: 12px; margin: 10px 0 0; }
++
++.sentinel-indicator {
++  position: fixed; left: 18px; bottom: 58px; z-index: 900;
++  display: inline-flex; align-items: center; gap: 8px;
++  height: 28px; padding: 0 11px; border-radius: 999px;
++  border: 1px solid color-mix(in srgb, var(--distraction) 40%, transparent);
++  background: color-mix(in srgb, var(--distraction) 12%, var(--bg-elev));
++  color: var(--text); font: 600 12px/1 var(--font-ui); cursor: pointer;
++}
++.sentinel-indicator i { width: 8px; height: 8px; border-radius: 50%; background: var(--distraction); animation: sentinel-pulse 2s ease-in-out infinite; }
++.sentinel-indicator.speaking i { background: var(--productive); }
++@media (prefers-reduced-motion: reduce) { .sentinel-dot.on, .sentinel-indicator i { animation: none; } }
++.sentinel-hero .sentinel-state { grid-column: 1; grid-row: 1; }
++.sentinel-hero .sentinel-actions { grid-column: 2; grid-row: 1; justify-self: end; }
++.sentinel-row select { width: auto; min-width: 110px; flex: none; }
++.sentinel-row input[type="checkbox"] { flex: none; }

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ApexMobileTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/apex_bg</item>
+        <item name="android:colorAccent">@color/apex_accent</item>
+        <item name="android:navigationBarColor">@color/apex_bg</item>
+        <item name="android:statusBarColor">@color/apex_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:alertDialogTheme">@style/ApexDialog</item>
+        <item name="android:popupMenuStyle">@style/ApexPopup</item>
+    </style>
+    <style name="ApexPaperTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F6F8</item>
+        <item name="android:colorAccent">#245D98</item>
+        <item name="android:statusBarColor">#F5F6F8</item>
+        <item name="android:navigationBarColor">#F5F6F8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:alertDialogTheme">@style/ApexPaperDialog</item>
+        <item name="android:popupMenuStyle">@style/ApexPaperPopup</item>
+    </style>
+    <style name="ApexDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_graphite</item>
+        <item name="android:buttonBarButtonStyle">@style/ApexDialogButton</item>
+        <item name="android:colorAccent">@color/apex_accent</item>
+    </style>
+    <style name="ApexPaperDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_paper</item>
+        <item name="android:buttonBarButtonStyle">@style/ApexDialogButton</item>
+        <item name="android:colorAccent">#245D98</item>
+    </style>
+    <style name="ApexPopup" parent="@android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_graphite</item>
+    </style>
+    <style name="ApexPaperPopup" parent="@android:style/Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_paper</item>
+    </style>
+    <style name="ApexDialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minWidth">72dp</item>
+    </style>
+</resources>

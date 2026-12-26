@@ -1,0 +1,47 @@
+import React,{useState} from 'react';
+import Fold from '../ui/Fold.jsx';
+
+function group(date){
+  const now=new Date(),midnight=+new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(date>=midnight)return 'Today';
+  if(date>=midnight-86400000)return 'Yesterday';
+  if(date>=midnight-6*86400000)return 'Last 7 days';
+  return 'Older';
+}
+
+/** A recap is asked for in one fixed sentence; people see what it is instead. */
+export const recapTitle=text=>{
+  const kind=/^Summarize my (day|week|month) using the Wrapped totals/.exec(text)?.[1];
+  return kind?'Recap of the '+kind:text;
+};
+/** The date first, because it is what tells one recap from the next. */
+function shortRecap(chat){
+  const saved=/^(\w+) recap · (\d{4}-\d{2}-\d{2})/.exec(chat.title),asked=/^Summarize my (day|week|month)/.exec(chat.title)?.[1];
+  if(!saved&&!asked)return chat.title;
+  const day=saved?new Date(saved[2]+'T12:00:00'):new Date(chat.updated);
+  return day.toLocaleDateString([],{month:'short',day:'numeric'})+' · '+(saved?.[1]||{day:'Day',week:'Week',month:'Month'}[asked]);
+}
+export default function ChatRail({archive,current,busy,onOpen,onDelete,onClose}){
+  const [query,search]=useState('');
+  const found=archive.chats.filter(c=>c.title.toLowerCase().includes(query.trim().toLowerCase()));
+  const chats=found.filter(c=>!c.recap),recaps=found.filter(c=>c.recap);
+  const row=c=><div key={c.id} className={'rail-item'+(c.id===current?' active':'')}>
+    <button type="button" title={c.title+'\n'+new Date(c.updated).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+(c.provider==='cloud'?' · Cloud':'')} aria-current={c.id===current?'page':undefined} disabled={busy||c.unavailable} onClick={()=>onOpen(c.id)}>{c.recap?shortRecap(c):c.title}</button>
+    <button type="button" className="rail-remove" disabled={busy} title="Delete chat" aria-label={'Delete '+c.title} onClick={()=>onDelete(c.id)}>×</button>
+  </div>;
+  return <aside className="ask-rail" aria-label="Chat history">
+    <header>
+      {archive.chats.length>8?<input type="search" placeholder="Search chats" aria-label="Search chat titles" value={query} onChange={e=>search(e.target.value)}/>:<h3>Chats</h3>}
+      <button type="button" className="ghost small" aria-label="Hide chats" title="Hide chats" onClick={onClose}>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg>
+      </button>
+    </header>
+    <div className="rail-list">
+      {recaps.length>0&&<Fold name="assistant.recaps" title="Recaps" summary={recaps.length} initial={!chats.length}>{recaps.map(row)}</Fold>}
+      {chats.map((c,i)=><React.Fragment key={c.id}>
+        {(!i||group(chats[i-1].updated)!==group(c.updated))&&<h4>{group(c.updated)}</h4>}{row(c)}
+      </React.Fragment>)}
+      {!found.length&&<p className="subtle">No matching titles.</p>}
+    </div>
+  </aside>;
+}

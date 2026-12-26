@@ -1,0 +1,628 @@
+[
+  {
+    "key": "paper-1706.03762",
+    "group": "ML",
+    "type": "Paper",
+    "title": "Attention Is All You Need",
+    "goal": "Trace one token through Q, K and V. Calculate a two-token attention matrix by hand.",
+    "question": "What changes when you apply a causal mask before softmax?",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "minutes": 35
+  },
+  {
+    "key": "paper-1810.04805",
+    "group": "ML",
+    "type": "Paper",
+    "title": "BERT",
+    "goal": "Mask one word in two sentences. Draw the context available to the encoder.",
+    "question": "Why can the encoder see both sides of a masked word?",
+    "url": "https://arxiv.org/abs/1810.04805",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2005.14165",
+    "group": "ML",
+    "type": "Paper",
+    "title": "GPT-3 · Language Models are Few-Shot Learners",
+    "goal": "Compare zero, one and three examples on the same small classification task.",
+    "question": "What changed during inference if the weights stayed fixed?",
+    "url": "https://arxiv.org/abs/2005.14165",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2001.08361",
+    "group": "ML",
+    "type": "Paper",
+    "title": "Scaling Laws for Neural Language Models",
+    "goal": "Sketch loss against parameter count, tokens and compute. Label the assumptions.",
+    "question": "Which quantity is held fixed in the plot you chose?",
+    "url": "https://arxiv.org/abs/2001.08361",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2203.15556",
+    "group": "ML",
+    "type": "Paper",
+    "title": "Chinchilla · Training Compute-Optimal Large Language Models",
+    "goal": "Compare two model sizes under the same approximate training budget.",
+    "question": "How would you split extra compute between parameters and tokens?",
+    "url": "https://arxiv.org/abs/2203.15556",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2203.02155",
+    "group": "ML",
+    "type": "Paper",
+    "title": "InstructGPT",
+    "goal": "Map a demonstration and a pairwise preference to the stages that consume them.",
+    "question": "Where could the reward model learn an unwanted shortcut?",
+    "url": "https://arxiv.org/abs/2203.02155",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2201.11903",
+    "group": "ML",
+    "type": "Paper",
+    "title": "Chain-of-Thought Prompting",
+    "goal": "Compare direct answers with worked examples on a small arithmetic set. Record accuracy and latency.",
+    "question": "What controls would make the comparison fair?",
+    "url": "https://arxiv.org/abs/2201.11903",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2005.11401",
+    "group": "ML",
+    "type": "Paper",
+    "title": "Retrieval-Augmented Generation",
+    "goal": "Retrieve passages from three public notes. Show the source alongside a short answer.",
+    "question": "How can you separate retrieval failures from generation failures?",
+    "url": "https://arxiv.org/abs/2005.11401",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2106.09685",
+    "group": "ML",
+    "type": "Paper",
+    "title": "LoRA · Low-Rank Adaptation",
+    "goal": "Count trainable weights for a rank-8 update to a 4096 × 4096 projection.",
+    "question": "How does merging the update affect inference?",
+    "url": "https://arxiv.org/abs/2106.09685",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2302.13971",
+    "group": "ML",
+    "type": "Paper",
+    "title": "LLaMA",
+    "goal": "Trace a decoder block. Annotate where normalization and position information enter.",
+    "question": "Which choices affect training stability versus inference cost?",
+    "url": "https://arxiv.org/abs/2302.13971",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2205.14135",
+    "group": "ML",
+    "type": "Paper",
+    "title": "FlashAttention",
+    "goal": "Draw the reads and writes for ordinary attention and tiled attention.",
+    "question": "How can you compute exact attention without storing the entire score matrix?",
+    "url": "https://arxiv.org/abs/2205.14135",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2305.18290",
+    "group": "ML",
+    "type": "Paper",
+    "title": "DPO · Direct Preference Optimization",
+    "goal": "For one chosen and rejected answer, label the policy and reference log probabilities.",
+    "question": "How does the reference model influence the objective?",
+    "url": "https://arxiv.org/abs/2305.18290",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2502.12851",
+    "group": "ML",
+    "type": "Paper",
+    "title": "MeMo · Associative Memory",
+    "goal": "Trace one association through storage and retrieval. Compare the result with external retrieval.",
+    "question": "What would count as interference between two memories?",
+    "url": "https://arxiv.org/abs/2502.12851",
+    "minutes": 35
+  },
+  {
+    "key": "paper-2605.15156",
+    "group": "ML",
+    "type": "Paper",
+    "title": "MeMo · Memory as a Model",
+    "goal": "Identify what is learned, what persists and when memory changes.",
+    "question": "How would you measure recall across separate sessions?",
+    "url": "https://arxiv.org/abs/2605.15156",
+    "minutes": 35
+  },
+  {
+    "key": "design-1",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Parking lot",
+    "goal": "Assign a compatible space and issue a ticket.",
+    "question": "Two gates try to reserve the last space.",
+    "minutes": 30
+  },
+  {
+    "key": "design-2",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Pastebin",
+    "goal": "Create an expiring paste with a short URL.",
+    "question": "A cached paste expires while someone reads it.",
+    "minutes": 30
+  },
+  {
+    "key": "design-3",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · One-to-one chat",
+    "goal": "Persist a message and deliver it after reconnect.",
+    "question": "A sender retries after losing an acknowledgement.",
+    "minutes": 30
+  },
+  {
+    "key": "design-4",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Event RSVPs",
+    "goal": "Handle invitations, cancellations and a waitlist.",
+    "question": "Two people accept the final invitation simultaneously.",
+    "minutes": 30
+  },
+  {
+    "key": "design-5",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · File sharing",
+    "goal": "Create a resumable upload and an expiring download link.",
+    "question": "A client retries a partially uploaded file.",
+    "minutes": 30
+  },
+  {
+    "key": "design-6",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Small social feed",
+    "goal": "Page through posts from followed accounts.",
+    "question": "New posts arrive between pages.",
+    "minutes": 30
+  },
+  {
+    "key": "design-7",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Online quiz",
+    "goal": "Save answers and grade a timed submission.",
+    "question": "The browser reconnects at the deadline.",
+    "minutes": 30
+  },
+  {
+    "key": "design-8",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Restaurant ordering",
+    "goal": "Model the order lifecycle from checkout to pickup.",
+    "question": "An item sells out during checkout.",
+    "minutes": 30
+  },
+  {
+    "key": "design-9",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Clinic appointments",
+    "goal": "Book, cancel and reschedule available slots.",
+    "question": "A doctor changes hours while a booking is pending.",
+    "minutes": 30
+  },
+  {
+    "key": "design-10",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Product catalog",
+    "goal": "Represent variants and filter products by attribute.",
+    "question": "A price changes after search results are cached.",
+    "minutes": 30
+  },
+  {
+    "key": "design-11",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Signup and login",
+    "goal": "Model accounts, sessions and sign-out.",
+    "question": "A user wants to end all sessions across devices.",
+    "minutes": 30
+  },
+  {
+    "key": "design-12",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Shopping cart",
+    "goal": "Merge guest and account carts during sign-in.",
+    "question": "The same item appears in both carts at different prices.",
+    "minutes": 30
+  },
+  {
+    "key": "design-13",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Subscription billing",
+    "goal": "Track plan changes, renewals and invoices.",
+    "question": "A payment callback arrives twice.",
+    "minutes": 30
+  },
+  {
+    "key": "design-14",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Search autocomplete",
+    "goal": "Return five suggestions for a prefix.",
+    "question": "A popular result changes while the index rebuilds.",
+    "minutes": 30
+  },
+  {
+    "key": "design-15",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Elevator dispatch",
+    "goal": "Assign hall calls and pending stops across cars.",
+    "question": "How do you avoid starving requests on a quiet floor?",
+    "minutes": 30
+  },
+  {
+    "key": "design-16",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Music playlists",
+    "goal": "Add, remove and reorder tracks.",
+    "question": "Two devices edit the same playlist offline.",
+    "minutes": 30
+  },
+  {
+    "key": "design-17",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Coupons and discounts",
+    "goal": "Validate stacking rules and redemption limits.",
+    "question": "Two orders redeem the last coupon at once.",
+    "minutes": 30
+  },
+  {
+    "key": "design-18",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Email newsletters",
+    "goal": "Schedule sends and handle unsubscribe requests.",
+    "question": "A recipient opts out after the batch is queued.",
+    "minutes": 30
+  },
+  {
+    "key": "design-19",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · Student results portal",
+    "goal": "Publish grades by subject and semester.",
+    "question": "Everyone signs in immediately after results are published.",
+    "minutes": 30
+  },
+  {
+    "key": "design-20",
+    "group": "System design",
+    "type": "Fresher",
+    "title": "Design · OTP verification",
+    "goal": "Model code issuance, expiry and single-use verification.",
+    "question": "A delayed message arrives after a replacement code.",
+    "minutes": 30
+  },
+  {
+    "key": "design-21",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Collaborative editor",
+    "goal": "Sync concurrent edits with reconnect and offline support.",
+    "question": "Compare OT and CRDT behavior when both clients edit the same range.",
+    "minutes": 45
+  },
+  {
+    "key": "design-22",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Video streaming",
+    "goal": "Design ingestion, transcoding, adaptive playback and caching.",
+    "question": "A new video goes viral before all renditions are ready.",
+    "minutes": 45
+  },
+  {
+    "key": "design-23",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Chat with read receipts",
+    "goal": "Coordinate delivery and read state across devices.",
+    "question": "One device advances the read cursor while another is offline.",
+    "minutes": 45
+  },
+  {
+    "key": "design-24",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Ride hailing",
+    "goal": "Match nearby drivers and manage trip state.",
+    "question": "Two riders receive offers for the same driver.",
+    "minutes": 45
+  },
+  {
+    "key": "design-25",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · UPI-style payment switch",
+    "goal": "Model routing, transaction state and reconciliation.",
+    "question": "A bank times out after accepting the debit.",
+    "minutes": 45
+  },
+  {
+    "key": "design-26",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Large social feed",
+    "goal": "Compare fan-out on write and read for ranked feeds.",
+    "question": "A celebrity posts to millions of followers.",
+    "minutes": 45
+  },
+  {
+    "key": "design-27",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Flash sale",
+    "goal": "Control admission, inventory holds and checkout retries.",
+    "question": "Demand spikes while reservations expire.",
+    "minutes": 45
+  },
+  {
+    "key": "design-28",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Distributed file storage",
+    "goal": "Split files into chunks and synchronize versioned metadata.",
+    "question": "Two clients update one file during a region outage.",
+    "minutes": 45
+  },
+  {
+    "key": "design-29",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · High-throughput typeahead",
+    "goal": "Serve millions of prefix queries per second across regions.",
+    "question": "One trending prefix dominates cache traffic.",
+    "minutes": 45
+  },
+  {
+    "key": "design-30",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Live cricket scores",
+    "goal": "Fan out ordered updates to 50 million concurrent viewers.",
+    "question": "A scoring correction arrives after a reconnect.",
+    "minutes": 45
+  },
+  {
+    "key": "design-31",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Exactly-once processing",
+    "goal": "Define the boundary for deduplication, offsets and side effects.",
+    "question": "A worker crashes after committing the database write.",
+    "minutes": 45
+  },
+  {
+    "key": "design-32",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Multi-bureau loan approval",
+    "goal": "Orchestrate checks with consent, audit records and timeouts.",
+    "question": "One bureau responds late with conflicting information.",
+    "minutes": 45
+  },
+  {
+    "key": "design-33",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Distributed ID generator",
+    "goal": "Allocate sortable Snowflake-style identifiers.",
+    "question": "A clock moves backwards while a worker restarts.",
+    "minutes": 45
+  },
+  {
+    "key": "design-34",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Multi-tenant SaaS",
+    "goal": "Separate customer data and resource quotas.",
+    "question": "One tenant saturates shared infrastructure.",
+    "minutes": 45
+  },
+  {
+    "key": "design-35",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Geo-sharded database",
+    "goal": "Choose shard placement, routing and replication rules.",
+    "question": "A user moves regions during an active write.",
+    "minutes": 45
+  },
+  {
+    "key": "design-36",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Webhook delivery",
+    "goal": "Schedule ordered deliveries with retries and replay.",
+    "question": "A slow endpoint delays subsequent events.",
+    "minutes": 45
+  },
+  {
+    "key": "design-37",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Real-time analytics",
+    "goal": "Aggregate billions of events into time windows.",
+    "question": "Late arrivals change an already published metric.",
+    "minutes": 45
+  },
+  {
+    "key": "design-38",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Rewards and cashback",
+    "goal": "Build an auditable rewards ledger with reversals and caps.",
+    "question": "Refunds arrive after a reward is redeemed.",
+    "minutes": 45
+  },
+  {
+    "key": "design-39",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Banking disaster recovery",
+    "goal": "Define recovery objectives, failover and reconciliation.",
+    "question": "A partition leaves two regions believing they are primary.",
+    "minutes": 45
+  },
+  {
+    "key": "design-40",
+    "group": "System design",
+    "type": "Experienced",
+    "title": "Design · Fleet deployments",
+    "goal": "Plan canaries, progressive rollout and automatic rollback.",
+    "question": "A schema change breaks older clients halfway through rollout.",
+    "minutes": 45
+  },
+  {
+    "key": "course-1",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "Hello Algo",
+    "url": "https://www.hello-algo.com/en/",
+    "goal": "Visualize arrays, lists and recursion. Trace a stack of calls in Java.",
+    "minutes": 30
+  },
+  {
+    "key": "course-2",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "Coding patterns for DSA",
+    "url": "https://seanprashad.com/leetcode-patterns/",
+    "goal": "Pick two problems with the same pattern. Identify the shared invariant.",
+    "minutes": 30
+  },
+  {
+    "key": "course-3",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "Company-wise LeetCode problems",
+    "url": "https://github.com/liquidslr/leetcode-company-wise-problems",
+    "goal": "Choose a company and a recent problem. Solve it again without hints in Java.",
+    "minutes": 30
+  },
+  {
+    "key": "course-4",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "Algorithm Visualizer",
+    "url": "https://algorithm-visualizer.org/",
+    "goal": "Predict a BFS queue after each step, then compare with the animation.",
+    "minutes": 30
+  },
+  {
+    "key": "course-5",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "The Algorithms · Java",
+    "url": "https://github.com/TheAlgorithms/Java",
+    "goal": "Implement a heap from scratch before reviewing the Java version.",
+    "minutes": 30
+  },
+  {
+    "key": "course-6",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "CrackOffer",
+    "url": "https://crackoffer.in/",
+    "goal": "Pause before each transition and predict the next array state.",
+    "minutes": 30
+  },
+  {
+    "key": "course-7",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "MIT 6.006 · Introduction to Algorithms",
+    "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/",
+    "goal": "Choose a problem set and justify your time and space complexity.",
+    "minutes": 30
+  },
+  {
+    "key": "course-8",
+    "type": "Resource",
+    "group": "DSA",
+    "title": "Princeton · Algorithms, Part I",
+    "url": "https://www.coursera.org/learn/algorithms-part1",
+    "goal": "Implement weighted union-find in Java and test it on a grid.",
+    "minutes": 30
+  },
+  {
+    "key": "course-9",
+    "type": "Resource",
+    "group": "ML",
+    "title": "Neural Networks · Zero to Hero",
+    "url": "https://karpathy.ai/zero-to-hero.html",
+    "goal": "Build a tiny autodiff graph and check its derivatives numerically.",
+    "minutes": 30
+  },
+  {
+    "key": "course-10",
+    "type": "Resource",
+    "group": "Foundations",
+    "title": "Harvard CS50x",
+    "url": "https://cs50.harvard.edu/x/",
+    "goal": "Choose a section on memory or data structures. Recreate one exercise.",
+    "minutes": 30
+  },
+  {
+    "key": "course-11",
+    "type": "Resource",
+    "group": "Foundations",
+    "title": "CMU · Database Systems",
+    "url": "https://15445.courses.cs.cmu.edu/fall2024/",
+    "goal": "Sketch the write path of an indexed transaction.",
+    "minutes": 30
+  },
+  {
+    "key": "course-12",
+    "type": "Resource",
+    "group": "Foundations",
+    "title": "NPTEL",
+    "url": "https://nptel.ac.in/",
+    "goal": "Pick one lecture related to your current track. Summarize it from memory.",
+    "minutes": 30
+  },
+  {
+    "key": "course-13",
+    "type": "Resource",
+    "group": "Foundations",
+    "title": "Operating Systems · Three Easy Pieces",
+    "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+    "goal": "Trace a context switch and identify the state saved for each process.",
+    "minutes": 30
+  },
+  {
+    "key": "course-14",
+    "type": "Resource",
+    "group": "Foundations",
+    "title": "MIT · The Missing Semester",
+    "url": "https://missing.csail.mit.edu/",
+    "goal": "Use Git bisect on a toy repository to locate a regression.",
+    "minutes": 30
+  }
+]

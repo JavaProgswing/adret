@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/phone-icons.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M8 7h8a5 5 0 0 1 4.900 4.100l.9 4.600a2.500 2.500 0 0 1-4.400 2L15.500 15h-7l-1.900 2.700a2.500 2.500 0 0 1-4.400-2l.9-4.600A5 5 0 0 1 8 7z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M8 9.700v3M6.500 11.200h3M15.500 10.500h.01M17.500 12.200h.01" />
+</vector>

@@ -1,0 +1,55 @@
+/* Study a repository: route on the left, file in the middle, explanation on the right. */
+.app .modal.project-detail.studying {width:96vw;height:93vh;max-width:none;max-height:none;display:flex;flex-direction:column;overflow:hidden}
+.rs {flex:1;min-height:0;display:grid;grid-template-columns:minmax(200px,248px) minmax(0,1fr) minmax(320px,400px);gap:18px;margin-top:14px}
+.rs-route {display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;padding-right:4px}
+.rs-route header {display:flex;flex-direction:column}
+.rs-route small,.rs-file small {color:var(--text-dim);font-size:13px}
+.rs-route :is(ol,ul) {list-style:none;margin:0;padding:0}
+.app .rs-route li button {display:flex;justify-content:flex-start;gap:10px;width:100%;padding:8px;border:0;border-radius:9px;background:none;color:var(--text);text-align:left;white-space:normal;min-height:0;height:auto}
+.app .rs-route li button:hover {background:var(--bg-elev-2)}
+.app .rs-route li button[aria-current] {background:var(--accent-soft)}
+.rs-route i {flex:none;width:18px;font-style:normal;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.rs-route [data-done] i {color:var(--accent);font-weight:700}
+.rs-route span {min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere;line-height:1.35}
+.rs-route b {font-weight:600}
+.app .rs-route input {width:100%;flex:none}
+.rs-file {display:flex;flex-direction:column;min-width:0;min-height:0}
+.rs-file header {display:flex;align-items:baseline;gap:12px;padding-bottom:8px}
+.rs-file header code {margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;padding:0;color:var(--text)}
+.rs-file header small {flex:none}
+.rs-code {position:relative;flex:1;min-height:0;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:8px 0;font:13px/1.6 var(--font-code);tab-size:4}
+.rs-code section {width:max-content;min-width:100%;padding:3px 0;color:var(--text-dim);cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 300px}
+.rs-code section:not([data-now]):hover {background:var(--bg-elev)}
+.rs-code section[data-now] {color:var(--text);background:var(--accent-soft);cursor:auto;content-visibility:visible}
+.rs-line {display:flex;min-height:1.6em;padding-right:16px}
+.rs-line i {flex:none;width:52px;padding-right:14px;text-align:right;font-style:normal;color:var(--text-dim);opacity:.75;user-select:none}
+.rs-line code {white-space:pre;font:inherit;background:none;padding:0;color:inherit}
+.rs-code.prose section {width:auto}.rs-code.prose .rs-line code {white-space:pre-wrap;overflow-wrap:anywhere}
+.rs-code section:not([data-now]) .rs-line code span {color:inherit}
+.rs-code .t-c {color:var(--text-dim);font-style:italic}
+.rs-code .t-k {color:light-dark(#8b2fa8,#d7a4ef)}.rs-code .t-s {color:light-dark(#2b6a34,#a3d9a5)}.rs-code .t-n {color:light-dark(#9a4a00,#f2b880)}.rs-code .t-f {color:light-dark(#1f56a8,#9cc4f7)}
+.rs-side {display:flex;flex-direction:column;min-height:0;gap:12px}
+.rs-stream {flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:flex-start;gap:12px;line-height:1.6;padding-right:6px}
+.rs-stream>* {max-width:100%;flex:none}
+.rs-stream h3 {margin:0;font-size:18px;overflow-wrap:anywhere}
+.rs-check.open,.rs-note,.rs-ask {width:100%}
+.rs-check.open {display:grid;gap:10px;padding:14px;border-radius:12px;background:var(--bg)}
+.rs-check p {margin:0}
+.rs-note {display:grid;gap:6px;color:var(--text-dim)}
+.app .rs textarea {width:100%;resize:vertical;font:inherit}
+.rs-form {display:flex;gap:8px}.app .rs-form input {flex:1;min-width:0}
+.rs-actions {display:flex;flex-wrap:wrap;gap:8px}
+footer.rs-actions {justify-content:space-between}
+.rs-finish {grid-column:2/-1;overflow:auto;max-width:74ch;line-height:1.6}
+.rs-finish li {margin-bottom:6px}
+.rs-finish .rs-actions {margin-top:20px}
+.app .repo-topic-results.alone {grid-template-columns:1fr}
+.repo-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.app .repo-cards .repo-topic-card {display:flex;flex-direction:column;align-items:flex-start;gap:4px;height:auto;margin:0;white-space:normal;text-align:left}
+.repo-cards p {margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
+.repo-cards small {color:var(--text-dim);font-size:13px}
+.repo-cards progress {width:100%;height:5px;margin-top:4px;accent-color:var(--accent)}
+.repo-home {margin-bottom:22px}.repo-home h3 {margin:0 0 10px;font-size:16px}
+.app .repo-home select {margin-bottom:14px;max-width:340px}
+.repo-similar {display:grid;gap:22px;margin-top:16px}
+@media(max-width:1050px) {.rs {grid-template-columns:minmax(0,1fr) minmax(300px,360px)}.rs-route {display:none}.rs-finish {grid-column:1/-1}}

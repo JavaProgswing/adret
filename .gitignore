@@ -1,0 +1,46 @@
+# Dependencies and builds
+node_modules/
+dist/
+release/
+*.log
+
+# Icons in build/ are source files. Anything else there is output.
+build/*
+!build/*.png
+!build/*.ico
+!build/*.svg
+
+# Android
+mobile_android/build/
+mobile_android/app/build/
+mobile_android/.gradle/
+mobile_android/.idea/
+mobile_android/local.properties
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Personal data. Never commit these.
+userdata/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example
+.apex-backups/
+output/
+plans/
+
+# Local tools and scratch work
+scratch/
+.codex/
+.claude/
+.tmp-*/
+tools/shots/
+.DS_Store
+Thumbs.db

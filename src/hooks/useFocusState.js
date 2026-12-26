@@ -1,0 +1,4 @@
+import {useEffect,useState} from 'react';
+import api from '../lib/api.js';
+export const focusClock=(timer,now)=>{const start=new Date(timer?.started_at||now).getTime();const seconds=Math.max(0,Math.ceil(((timer?.planned_minutes||0)+(timer?.extended_minutes||0))*60-Math.max(0,now-start)/1000));return `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;};
+export default function useFocusState(){const [state,setState]=useState({timer:null,intention:null,pending:null}),[error,setError]=useState('');const load=async()=>{try{const value=await api.focus.state();if(value)setState(value);setError('');}catch(e){setError(e.message);}};useEffect(()=>{load();const off=api.focus.onChanged?.(load),timerOff=api.timer.onUpdate?.(load);return()=>{off?.();timerOff?.();};},[]);return {state,error,load};}

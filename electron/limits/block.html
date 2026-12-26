@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Apex limit</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; place-items: center; background: #0c0e12; color: #eef1f5; font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+  main { width: min(520px, 88vw); }
+  h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+  p { margin: 0; color: #a5aebb; }
+  #next { margin-top: 28px; padding: 16px 18px; border: 1px solid #272d37; border-radius: 12px; background: #13161c; color: #eef1f5; }
+  #next small { display: block; color: #8b95a3; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  button { font: inherit; padding: 10px 18px; border-radius: 10px; border: 1px solid #2c333e; background: transparent; color: #d5dbe3; cursor: pointer; }
+  button:hover { background: #1a1e26; }
+  button.primary { background: #eef1f5; border-color: #eef1f5; color: #0c0e12; font-weight: 600; }
+  button.primary:hover { background: #fff; }
+  button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="head"></h1>
+  <p id="sub"></p>
+  <div id="next" hidden><small>Next in Apex</small><span id="task"></span></div>
+  <div class="row">
+    <button class="primary" id="back">Back to work</button>
+    <button id="more"></button>
+    <button id="study" hidden>This video is for study</button>
+  </div>
+</main>
+<script src="block.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'self'">
+<title>Answer Lens</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;font:500 12px/1.35 "Segoe UI",sans-serif;user-select:none}
+  #stage{position:absolute;inset:0}
+  #frame{position:absolute;display:none}
+  .phone #frame{display:block}
+  .tick{position:absolute;color:#16a34a;opacity:.8;filter:drop-shadow(0 0 1px #fff)}
+  .tick.multi{border:1.5px solid currentColor;border-radius:3px;box-sizing:border-box}
+  .unsure{color:#b7791f;opacity:.75}
+  .note{position:absolute;box-sizing:border-box;max-width:340px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.9);color:#166534;box-shadow:0 0 0 1px rgba(22,101,52,.22);overflow-wrap:anywhere}
+  .note.unsure{color:#8a5a12;box-shadow:0 0 0 1px rgba(138,90,18,.3);opacity:.95}
+  .note.numeric{font:700 20px/1.3 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding:4px 11px;color:white;background:#074e41;border:1px solid #52dbba;border-radius:10px}
+  .note small{margin-left:8px;font:500 11px "Segoe UI",sans-serif;opacity:.75}
+  .code{position:absolute;box-sizing:border-box;margin:0;padding:10px 12px;overflow:hidden;border-radius:9px;background:#10151b;color:#e6edf3;border:1px solid #2f8f7c;font:12.5px/1.45 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+  .phone .code{overflow:auto;user-select:text}
+  #state{position:absolute;right:14px;bottom:56px;display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:20px;background:rgba(17,20,24,.72);color:#e8ecef;font-size:11px}
+  .phone #state{bottom:12px}
+  #state i{width:6px;height:6px;border-radius:50%;background:#34d399}
+  #state.solving i{background:#fbbf24}#state.error i,#state.paused i{background:#f87171}
+</style></head>
+<body><img id="frame" alt=""><div id="stage"></div><div id="state" role="status"><i></i><span></span></div>
+<script src="lens.js"></script></body></html>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The cloud API is HTTPS. Plain HTTP is allowed only so the phone can reach
+     the desktop's Wi-Fi hub (http://<pc-ip>:8788), which has no certificate. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

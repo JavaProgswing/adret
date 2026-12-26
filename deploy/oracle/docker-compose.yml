@@ -1,0 +1,31 @@
+# Apex sync API behind Caddy (automatic HTTPS). Lives at /opt/apex on the server.
+services:
+  apex-sync-api:
+    build: ./sync_api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APEX_SYNC_DB: /data/apex_sync.sqlite
+    volumes:
+      - ./apex-data:/data
+    expose:
+      - "8787"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8787/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APEX_DOMAIN: ${APEX_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy-data:/data
+    depends_on:
+      - apex-sync-api

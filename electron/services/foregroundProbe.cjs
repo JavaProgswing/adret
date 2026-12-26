@@ -1,0 +1,175 @@
+// ───────────────────────────────────────────────────────────────────────────
+// foregroundProbe.cjs — one long-lived foreground-window probe (Windows).
+//
+// The tracker, the strict focus guard and Zen used to spawn a fresh
+// PowerShell (and recompile its C# via Add-Type) for every check - every 30s,
+// and every 5s while a task timer runs. This keeps ONE PowerShell alive that
+// compiles once and prints the foreground window as a JSON line each second:
+//   { exe, title, cls, fullscreen }
+// "Fullscreen" = covers its whole monitor and is not merely maximized (a
+// maximized window spills past an auto-hidden taskbar too).
+// Callers read the latest sample (get()); the overlay listens for fullscreen
+// changes (onFullscreen) so it can step aside for games, videos and slides.
+//
+// It stops itself after a minute without callers or listeners, exits when the
+// Apex process is gone (parent-pid check), and backs off if it keeps failing.
+// ───────────────────────────────────────────────────────────────────────────
+const { spawn } = require("node:child_process");
+const readline = require("node:readline");
+
+const INTERVAL_MS = 1000;
+const IDLE_STOP_MS = 60_000;
+
+function script(parentPid) {
+  return `
+$ErrorActionPreference = 'SilentlyContinue'
+$sig = @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public class ApexProbe {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+}
+"@
+Add-Type -TypeDefinition $sig -Language CSharp
+$names = @{}
+$shell = @('Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd')
+$i = 0
+while ($true) {
+  $i++
+  if (($i % 10) -eq 0 -and -not (Get-Process -Id ${parentPid} -ErrorAction SilentlyContinue)) { exit }
+  $h = [ApexProbe]::GetForegroundWindow()
+  $exe = ''; $title = ''; $cls = ''; $full = $false
+  if ($h -ne [IntPtr]::Zero) {
+    $root = [ApexProbe]::GetAncestor($h, 3); if ($root -eq [IntPtr]::Zero) { $root = $h }
+    $procId = [uint32]0
+    [ApexProbe]::GetWindowThreadProcessId($root, [ref]$procId) | Out-Null
+    if ($procId) {
+      if (-not $names.ContainsKey($procId)) { $p = Get-Process -Id $procId -ErrorAction SilentlyContinue; $names[$procId] = if ($p) { $p.ProcessName } else { '' } }
+      $exe = $names[$procId]
+    }
+    $sb = New-Object System.Text.StringBuilder 512
+    [ApexProbe]::GetWindowText($root, $sb, 512) | Out-Null; $title = $sb.ToString()
+    $cb = New-Object System.Text.StringBuilder 128
+    [ApexProbe]::GetClassName($root, $cb, 128) | Out-Null; $cls = $cb.ToString()
+    $r = New-Object ApexProbe+RECT
+    if ([ApexProbe]::GetWindowRect($root, [ref]$r) -and ($shell -notcontains $cls) -and -not [ApexProbe]::IsZoomed($root)) {
+      $mi = New-Object ApexProbe+MONITORINFO; $mi.cbSize = [Runtime.InteropServices.Marshal]::SizeOf($mi)
+      $m = [ApexProbe]::MonitorFromWindow($root, 2)
+      if ([ApexProbe]::GetMonitorInfo($m, [ref]$mi)) {
+        $full = ($r.L -le $mi.rcMonitor.L) -and ($r.T -le $mi.rcMonitor.T) -and ($r.R -ge $mi.rcMonitor.R) -and ($r.B -ge $mi.rcMonitor.B)
+      }
+    }
+    if ($names.Count -gt 300) { $names.Clear() }
+  }
+  [Console]::Out.WriteLine((@{ hwnd = $h.ToInt64().ToString(); exe = $exe; title = $title; cls = $cls; fullscreen = $full } | ConvertTo-Json -Compress))
+  [Console]::Out.Flush()
+  Start-Sleep -Milliseconds ${INTERVAL_MS}
+}
+`.trim();
+}
+
+let child = null;
+let latest = null;
+let latestAt = 0;
+let lastTouch = 0;
+let failures = 0;
+let restartTimer = null;
+let idleTimer = null;
+let stopped = false;
+const fullscreenListeners = new Set();
+let lastFullscreen = false;
+
+function available() {
+  return process.platform === "win32" && !stopped;
+}
+
+function start() {
+  if (!available() || child) return;
+  const encoded = Buffer.from(script(process.pid), "utf16le").toString("base64");
+  try {
+    child = spawn("powershell.exe",
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+      { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    child = null;
+    return;
+  }
+
+  const rl = readline.createInterface({ input: child.stdout });
+  rl.on("line", (line) => {
+    let s;
+    try { s = JSON.parse(line); } catch { return; }
+    failures = 0;
+    latest = { hwnd: s.hwnd, exe: s.exe || "", title: s.title || "", cls: s.cls || "", fullscreen: !!s.fullscreen };
+    latestAt = Date.now();
+    if (latest.fullscreen !== lastFullscreen) {
+      lastFullscreen = latest.fullscreen;
+      for (const fn of fullscreenListeners) { try { fn(lastFullscreen, latest); } catch { /* listener errors are theirs */ } }
+    }
+  });
+  child.on("exit", () => {
+    child = null;
+    if (stopped) return;
+    failures++;
+    // Keep going only while someone needs it; back off on repeated failures.
+    if (needed() && failures <= 6) {
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(start, Math.min(30_000, 1000 * 2 ** failures));
+    }
+  });
+
+  clearInterval(idleTimer);
+  idleTimer = setInterval(() => { if (!needed()) stop(); }, 15_000);
+  idleTimer.unref?.();
+}
+
+function needed() {
+  return fullscreenListeners.size > 0 || Date.now() - lastTouch < IDLE_STOP_MS;
+}
+
+function stop() {
+  clearInterval(idleTimer);
+  clearTimeout(restartTimer);
+  if (child) { try { child.kill(); } catch { /* already gone */ } }
+  child = null;
+}
+
+/**
+ * Latest foreground sample if it is fresh, else null (caller falls back to a
+ * one-shot probe). Calling this keeps the probe running for another minute.
+ */
+function get(maxAgeMs = 2500) {
+  lastTouch = Date.now();
+  if (!child) start();
+  return latest && Date.now() - latestAt <= maxAgeMs ? { ...latest } : null;
+}
+
+/** Subscribe to fullscreen on/off changes of the foreground window. Returns an unsubscribe. */
+function onFullscreen(fn) {
+  fullscreenListeners.add(fn);
+  start();
+  return () => fullscreenListeners.delete(fn);
+}
+
+function isFullscreen() {
+  return Date.now() - latestAt <= 3000 && lastFullscreen;
+}
+
+/** App quit: stop for good. */
+function shutdown() {
+  stopped = true;
+  stop();
+}
+
+module.exports = { get, onFullscreen, isFullscreen, shutdown, _script: script };

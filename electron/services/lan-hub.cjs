@@ -1,0 +1,451 @@
+// Wi-Fi hub: the desktop serves the subset of the sync API the phone uses, on
+// the local network, backed directly by the desktop database. When the cloud
+// server is down the phone falls back to this, so tasks, notes, alarms,
+// journal and focus keep working between phone and PC on the same Wi-Fi.
+//
+// Phones link once, either automatically (presenting a token the cloud
+// vouches for, while the cloud is up) or with a 6-digit code shown on the
+// desktop. They find the hub again after an IP change by UDP broadcast.
+const crypto = require("node:crypto");
+const dgram = require("node:dgram");
+const http = require("node:http");
+const os = require("node:os");
+const db = require("./db.cjs");
+const routine = require("./routine.cjs");
+const wellbeing = require("./wellbeing.cjs");
+const journalInbox = require("./journal-inbox.cjs");
+
+const PORT = 8788;
+const DISCOVERY_PORT = 8789;
+const DISCOVER_MSG = "APEX_HUB_DISCOVER";
+const KEY_ENABLED = "lan.hub.enabled";
+const KEY_DEVICES = "lan.hub.devices";
+const KEY_NOTES = "lan.hub.notes";
+const MAX_BODY = 16 * 1024 * 1024;
+const CODE_TTL_MS = 10 * 60_000;
+
+let server = null;
+let udp = null;
+let hooks = {};
+let pairCode = null; // { code, expires, tries }
+let lastError = null;
+
+const nowIso = () => new Date().toISOString();
+const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function readJson(key, fallback) {
+  try { return JSON.parse(db.getSetting(key) || "") ?? fallback; } catch { return fallback; }
+}
+const devices = () => readJson(KEY_DEVICES, []);
+const saveDevices = (list) => db.setSetting(KEY_DEVICES, JSON.stringify(list));
+
+function addresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family === "IPv4" && !a.internal && !a.address.startsWith("169.254.")) out.push(a.address);
+    }
+  }
+  return out;
+}
+
+function issueToken(name, cloudDeviceId) {
+  const token = crypto.randomBytes(24).toString("base64url");
+  const list = devices().filter((d) => !cloudDeviceId || d.cloudDeviceId !== cloudDeviceId);
+  const device = {
+    id: "lan_" + crypto.randomBytes(6).toString("hex"),
+    name: String(name || "Phone").slice(0, 80),
+    type: "android",
+    cloudDeviceId: cloudDeviceId || null,
+    hash: sha(token),
+    created_at: nowIso(),
+    last_seen_at: nowIso(),
+  };
+  saveDevices([...list, device]);
+  hooks.onChange?.();
+  return { token, device };
+}
+
+function authDevice(req) {
+  const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "");
+  if (!m) return null;
+  const hash = sha(m[1].trim());
+  const list = devices();
+  const d = list.find((x) => x.hash === hash);
+  if (!d) return null;
+  // Throttle last-seen writes to one a minute.
+  if (Date.now() - Date.parse(d.last_seen_at || 0) > 60_000) {
+    d.last_seen_at = nowIso();
+    saveDevices(list);
+  }
+  return d;
+}
+
+const publicDevice = (d) => ({ id: d.id, name: d.name, type: d.type, created_at: d.created_at, last_seen_at: d.last_seen_at });
+
+// ── data, in the sync API's shapes ───────────────────────────────────────────
+function routineToday() {
+  const cfg = routine.getConfig();
+  const date = localDate();
+  return {
+    id: `desktop-${date}`,
+    date,
+    name: "Apex daily routine",
+    wake_time: cfg.wakeTime || null,
+    sleep_time: cfg.sleepTime || null,
+    objective_id: null,
+    linked_task_id: null,
+    payload: {
+      objective: cfg.objective || null,
+      source: "desktop-hub",
+      weekWork: routine.weekWorkForSync(),
+      day: routine.dayForSync(),
+      editedAt: db.getSetting("routine.mobileEditApplied") || null,
+    },
+    updated_at: nowIso(),
+  };
+}
+
+function taskJson(row) {
+  return {
+    id: `desktop-task-${row.id}`,
+    title: row.title,
+    status: row.completed ? "done" : "open",
+    due_at: row.deadline || null,
+    source: "desktop",
+    payload: { priority: row.priority, category: row.category, course_code: row.course_code, recurrence: row.recurrence_rule || null },
+    updated_at: row.updated_at || nowIso(),
+  };
+}
+
+function localTask(id) {
+  const m = /^desktop-task-(\d+)$/.exec(String(id || ""));
+  const localId = m ? Number(m[1]) : Number(db.getSetting("cloudtask.map." + id) || 0);
+  if (!localId) return null;
+  return db._db().prepare("SELECT * FROM tasks WHERE id = ?").get(localId) || null;
+}
+
+function saveTask(body) {
+  const existing = body.id ? localTask(body.id) : null;
+  if (existing) {
+    const wantDone = body.status === "done";
+    if (!!existing.completed !== wantDone) db.toggleTask(existing.id);
+    if ((body.title && body.title !== existing.title) || (body.due_at !== undefined && body.due_at !== existing.deadline)) {
+      db.updateTask(existing.id, { title: body.title || existing.title, deadline: body.due_at ?? null });
+    }
+    return taskJson(db._db().prepare("SELECT * FROM tasks WHERE id = ?").get(existing.id));
+  }
+  if (!String(body.title || "").trim()) throw httpError(422, "Task title required");
+  const pl = body.payload || {};
+  const row = db.createTask({
+    title: String(body.title).trim().slice(0, 300),
+    deadline: body.due_at || null,
+    category: pl.category || "Personal",
+    priority: pl.priority || 3,
+    recurrence_rule: pl.recurrence || null,
+    tags: [body.source || "mobile"],
+    kind: "task",
+    source: body.source || "mobile",
+  });
+  // Same mapping the cloud import uses, so this todo is never imported twice.
+  if (body.id) db.setSetting("cloudtask.map." + body.id, String(row.id));
+  if (body.status === "done") db.toggleTask(row.id);
+  return taskJson(db._db().prepare("SELECT * FROM tasks WHERE id = ?").get(row.id));
+}
+
+// Notes written over Wi-Fi: kept here for the phone's list, and stored on the
+// desktop exactly as the cloud import does.
+function saveNote(body, device) {
+  const notes = readJson(KEY_NOTES, []);
+  const id = body.id || "lan-note-" + crypto.randomBytes(6).toString("hex");
+  const prev = notes.find((n) => n.id === id);
+  const note = {
+    id,
+    date: String(body.date || localDate()).slice(0, 10),
+    title: body.title || null,
+    body: String(body.body || "").slice(0, 8000),
+    kind: body.kind || "day_note",
+    source: body.source || "mobile",
+    payload: {},
+    created_at: prev?.created_at || nowIso(),
+    updated_at: nowIso(),
+  };
+  db.setSetting(KEY_NOTES, JSON.stringify([note, ...notes.filter((n) => n.id !== id)].slice(0, 200)));
+  require("./phone-notes.cjs").receive(note);
+  return note;
+}
+
+function eventsToday() {
+  try {
+    return new Set(db._db().prepare("SELECT kind FROM routine_events WHERE date = ?").all(localDate()).map((r) => r.kind));
+  } catch { return new Set(); }
+}
+
+function dueReminders() {
+  const out = [];
+  const r = routineToday();
+  const done = eventsToday();
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const mins = (hhmm) => { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ""); return m ? +m[1] * 60 + +m[2] : null; };
+  const wake = mins(r.wake_time);
+  const sleep = mins(r.sleep_time);
+  if (wake != null && !done.has("wake_done") && nowMin >= wake && nowMin <= wake + 240) {
+    out.push({ kind: "wake", title: "Morning check-in - open today's plan", routine: r });
+  }
+  if (sleep != null && !done.has("sleep_done") && (nowMin >= sleep || nowMin <= 240)) {
+    out.push({ kind: "sleep", title: "Night wind-down - wrap up cleanly", routine: r });
+  }
+  const today = localDate();
+  const nowFull = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+  for (const t of db.listTasks({ kind: "task" }) || []) {
+    if (t.completed || !t.deadline) continue;
+    const due = String(t.deadline);
+    if (due.slice(0, 10) > today) continue;
+    const overdue = due.slice(0, 10) < today || (due.length > 10 && due.slice(0, 19) < nowFull);
+    out.push({ kind: "task", title: t.title, overdue, due_at: due, task: taskJson(t) });
+  }
+  return out;
+}
+
+function logPhoneEvent(kind, at) {
+  if (!["wake_done", "sleep_done", "objective_done"].includes(kind)) return;
+  if (kind !== "objective_done" && eventsToday().has(kind)) return;
+  routine.logEvent(kind, { source: "mobile", at: at || nowIso(), date: localDate() });
+}
+
+function focusState() {
+  const f = readJson(routine.KEY_FOCUS_LAST, null);
+  if (!f) return { active: false, title: null, mode: null, intensity: "strict", ends_at: null, stop_requested_at: null };
+  let active = !!f.active;
+  if (active && f.ends_at && Date.parse(f.ends_at) < Date.now()) active = false;
+  return { ...f, active, stop_requested_at: f.stop_requested_at || null };
+}
+
+// ── HTTP plumbing ────────────────────────────────────────────────────────────
+function httpError(status, detail) { return Object.assign(new Error(detail), { status }); }
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(httpError(413, "Body too large")); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8");
+      if (!text) return resolve({});
+      try { resolve(JSON.parse(text)); } catch { reject(httpError(400, "Invalid JSON")); }
+    });
+    req.on("error", reject);
+  });
+}
+
+async function verifyCloudToken(cloudToken) {
+  const cfg = routine.getConfig();
+  const base = String(cfg.apiBase || "").trim().replace(/\/+$/, "");
+  if (!base) throw httpError(409, "Desktop is not paired with the cloud");
+  const res = await fetch(base + "/me", { headers: { Authorization: `Bearer ${cloudToken}` }, signal: AbortSignal.timeout(8000) })
+    .catch(() => { throw httpError(503, "Cloud unreachable - link with a code instead"); });
+  if (!res.ok) throw httpError(401, "Cloud did not accept that token");
+  return res.json();
+}
+
+// [method, path regex, auth, handler(ctx)] — first match wins.
+const routes = [
+  ["GET", /^\/health$/, false, () => ({ ok: true, name: "Apex desktop hub", hub: true, host: os.hostname(), time: nowIso() })],
+  ["POST", /^\/pair$/, false, ({ body, base }) => {
+    const code = String(body.code || "").trim();
+    if (!pairCode || Date.now() > pairCode.expires) throw httpError(410, "No active link code - make one on the desktop");
+    if (code !== pairCode.code) {
+      if (++pairCode.tries >= 8) pairCode = null;
+      throw httpError(401, "Wrong code");
+    }
+    pairCode = null;
+    const { token, device } = issueToken(body.device_name, null);
+    return { api_base: base, token, device: publicDevice(device) };
+  }],
+  ["POST", /^\/pair\/cloud$/, false, async ({ body, base }) => {
+    const me = await verifyCloudToken(String(body.cloud_token || ""));
+    const { token, device } = issueToken(body.device_name || me.name, me.id);
+    return { api_base: base, token, device: publicDevice(device) };
+  }],
+  ["GET", /^\/me$/, true, ({ device }) => publicDevice(device)],
+  ["GET", /^\/devices$/, true, ({ device }) => ({ self: device.id, devices: devices().map(publicDevice) })],
+  ["DELETE", /^\/devices\/([\w-]+)$/, true, ({ m }) => { unlink(m[1]); return { ok: true, deleted: m[1] }; }],
+  ["GET", /^\/bootstrap$/, true, ({ device }) => ({ device: publicDevice(device), routine: routineToday(), tasks: routine.tasksPayload(null) })],
+  ["GET", /^\/routine\/today$/, true, () => routineToday()],
+  ["PUT", /^\/routine\/today$/, true, ({ body }) => {
+    routine.saveConfig({
+      ...(body.wake_time ? { wakeTime: body.wake_time } : {}),
+      ...(body.sleep_time ? { sleepTime: body.sleep_time } : {}),
+    });
+    // Mark the edit as adopted, so a later cloud pull can't revert it with an older one.
+    db.setSetting("routine.mobileEditApplied", body.payload?.editedAt || nowIso());
+    hooks.onChange?.();
+    return routineToday();
+  }],
+  ["GET", /^\/tasks$/, true, () => routine.tasksPayload(null).map((t) => ({ ...t, updated_at: nowIso() }))],
+  ["POST", /^\/tasks$/, true, ({ body }) => { const t = saveTask(body); hooks.onChange?.(); return t; }],
+  ["DELETE", /^\/tasks\/(.+)$/, true, ({ m }) => {
+    const t = localTask(decodeURIComponent(m[1]));
+    if (!t) throw httpError(404, "Task not found");
+    db.deleteTask(t.id);
+    hooks.onChange?.();
+    return { ok: true, deleted: m[1] };
+  }],
+  ["GET", /^\/notes$/, true, ({ query }) => readJson(KEY_NOTES, []).slice(0, Math.min(200, +query.get("limit") || 60))],
+  ["POST", /^\/notes$/, true, ({ body, device }) => saveNote(body, device)],
+  ["DELETE", /^\/notes\/(.+)$/, true, ({ m }) => {
+    const id = decodeURIComponent(m[1]);
+    const notes = readJson(KEY_NOTES, []);
+    if (!notes.some((n) => n.id === id)) throw httpError(404, "Note not found");
+    db.setSetting(KEY_NOTES, JSON.stringify(notes.filter((n) => n.id !== id)));
+    return { ok: true, deleted: id };
+  }],
+  ["GET", /^\/reminders\/due$/, true, () => dueReminders()],
+  ["POST", /^\/events$/, true, ({ body }) => {
+    logPhoneEvent(body.kind, body.at);
+    return { id: body.id || "lan-event-" + Date.now(), kind: body.kind, at: body.at || nowIso(), payload: body.payload || {} };
+  }],
+  ["POST", /^\/sync\/push$/, true, ({ body }) => {
+    for (const e of Array.isArray(body.events) ? body.events : []) logPhoneEvent(e.kind, e.at);
+    if (Array.isArray(body.wellbeing) && body.wellbeing.length) wellbeing.writeMobileUsage(body.wellbeing);
+    return { ok: true };
+  }],
+  ["POST", /^\/wellbeing$/, true, ({ body }) => {
+    const { days } = wellbeing.writeMobileUsage(Array.isArray(body) ? body : []);
+    return { ok: true, ids: [], days: days.length };
+  }],
+  ["GET", /^\/focus$/, true, () => focusState()],
+  ["POST", /^\/focus\/stop$/, true, () => {
+    const at = nowIso();
+    const f = readJson(routine.KEY_FOCUS_LAST, {});
+    db.setSetting(routine.KEY_FOCUS_LAST, JSON.stringify({ ...f, active: false, stop_requested_at: at, updated_at: at }));
+    hooks.onFocusStop?.();
+    return { ok: true, stopped_at: at };
+  }],
+  ["POST", /^\/journal\/inbox$/, true, ({ body }) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || ""))) throw httpError(422, "Bad date");
+    if (!String(body.text || "").trim() && !body.audio_b64) throw httpError(422, "Empty journal entry");
+    if (journalInbox.importOnce(body)) hooks.onJournal?.(1);
+    return { ok: true, id: body.id };
+  }],
+  // Entries are imported on arrival, so nothing is ever waiting here.
+  ["GET", /^\/journal\/inbox$/, true, () => []],
+  ["GET", /^\/progress$/, true, () => require("./points.cjs").snapshot()],
+  // Harbor answers from this PC only; these routes have no cloud twin.
+  ["POST", /^\/harbor\/chat$/, true, async ({ body }) => {
+    const messages = (Array.isArray(body.messages) ? body.messages : [])
+      .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+      .slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+    const res = await require("./harbor/companion.cjs").reply(messages);
+    const people = require("./harbor/store.cjs").people(4).filter((p) => !p.muted).map((p) => p.name);
+    return { ...res, people };
+  }],
+  ["POST", /^\/harbor\/calls$/, true, ({ body }) => {
+    require("./harbor/store.cjs").setCalls(Array.isArray(body.calls) ? body.calls : []);
+    return { ok: true };
+  }],
+  ["POST", /^\/focus\/sessions$/, true, ({ body }) => {
+    if (!require("./focus-inbox.cjs").importSession(body)) throw httpError(422, "Bad focus session");
+    hooks.onChange?.();
+    return { ok: true, id: body.id };
+  }],
+  ["GET", /^\/focus\/sessions$/, true, () => []],
+  // A focus block started on the phone: kept so the phone's blocker and the
+  // desktop see the same state while offline.
+  ["PUT", /^\/focus$/, true, ({ body }) => {
+    db.setSetting(routine.KEY_FOCUS_LAST, JSON.stringify({
+      active: !!body.active, title: body.title || null, mode: body.mode || "phone",
+      intensity: body.intensity || "relaxed", ends_at: body.ends_at || null, updated_at: nowIso(),
+    }));
+    return { ok: true, active: !!body.active };
+  }],
+  ["GET", /^\/recall$/, true, () => []],
+  ["GET", /^\/recall\/live$/, true, () => ({ active: false })],
+];
+
+async function handle(req, res) {
+  const url = new URL(req.url, "http://hub");
+  const send = (status, data) => {
+    const text = JSON.stringify(data);
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(text);
+  };
+  try {
+    const route = routes.find(([method, rx]) => method === req.method && rx.test(url.pathname));
+    if (!route) return send(404, { detail: "Not available over the Wi-Fi link" });
+    const [, rx, needsAuth, fn] = route;
+    const device = needsAuth ? authDevice(req) : null;
+    if (needsAuth && !device) return send(401, { detail: "Not linked - link this phone again" });
+    const body = ["POST", "PUT", "PATCH"].includes(req.method) ? await readBody(req) : {};
+    const base = `http://${req.headers.host || `${addresses()[0]}:${PORT}`}`;
+    send(200, await fn({ body, device, m: rx.exec(url.pathname), query: url.searchParams, base }));
+  } catch (e) {
+    send(e.status || 500, { detail: e.message || "Hub error" });
+  }
+}
+
+// ── lifecycle ────────────────────────────────────────────────────────────────
+function enabled() { return db.getSetting(KEY_ENABLED) !== "0"; }
+
+function start(h = {}) {
+  hooks = h;
+  if (!enabled() || server) return status();
+  lastError = null;
+  server = http.createServer((req, res) => { handle(req, res); });
+  server.on("error", (e) => { lastError = e.code === "EADDRINUSE" ? `Port ${PORT} is in use` : e.message; stopServer(); hooks.onChange?.(); });
+  server.listen(PORT, "0.0.0.0");
+  udp = dgram.createSocket({ type: "udp4", reuseAddr: true });
+  udp.on("message", (msg, rinfo) => {
+    if (msg.toString("utf8").trim() !== DISCOVER_MSG) return;
+    const reply = Buffer.from(JSON.stringify({ type: "apex_hub", port: PORT, name: os.hostname() }));
+    udp.send(reply, rinfo.port, rinfo.address);
+  });
+  udp.on("error", () => { try { udp.close(); } catch {} udp = null; });
+  udp.bind(DISCOVERY_PORT);
+  return status();
+}
+
+function stopServer() {
+  try { server?.close(); } catch {}
+  try { udp?.close(); } catch {}
+  server = null;
+  udp = null;
+}
+
+function setEnabled(on) {
+  db.setSetting(KEY_ENABLED, on ? "1" : "0");
+  if (on) start(hooks); else stopServer();
+  return status();
+}
+
+function newCode() {
+  pairCode = { code: String(crypto.randomInt(0, 1_000_000)).padStart(6, "0"), expires: Date.now() + CODE_TTL_MS, tries: 0 };
+  return { ...status(), code: pairCode.code, expiresAt: new Date(pairCode.expires).toISOString() };
+}
+
+function unlink(id) {
+  saveDevices(devices().filter((d) => d.id !== id));
+  hooks.onChange?.();
+  return status();
+}
+
+function status() {
+  return {
+    enabled: enabled(),
+    running: !!server?.listening,
+    port: PORT,
+    addresses: addresses(),
+    error: lastError,
+    devices: devices().map(publicDevice),
+    code: pairCode && Date.now() < pairCode.expires ? { code: pairCode.code, expiresAt: new Date(pairCode.expires).toISOString() } : null,
+  };
+}
+
+module.exports = { start, setEnabled, newCode, unlink, status, _handle: handle, PORT };
