@@ -88,6 +88,7 @@ function checkDate(date){
 async function apply(draft,input,startTimer){
   const kind=draft.kind;
   if(input.dismiss===true)return {kind,dismissed:true,label:'Dismissed'};
+  if(kind==='edit'){const r=require('./task-edit.cjs').apply(draft);return {kind,label:r.label,undo:true};}
   let title=typeof input.title==='string'?input.title.trim():'';
   if(!title||title.length>180)throw Error('Enter a title of up to 180 characters.');
   if(kind==='timer'){

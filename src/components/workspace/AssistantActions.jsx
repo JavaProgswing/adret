@@ -1,5 +1,6 @@
 import React,{useState,useEffect} from 'react';
 import api from '../../lib/api.js';
+import {Changes} from '../PlanSheet.jsx';
 
 export function ReplyTask({text,go}){
   const [title,setTitle]=useState(''),[minutes,setMinutes]=useState(25);
@@ -57,6 +58,12 @@ export function ActionCard({message,busy,perform,go}){
     }else if(kind==='task'){sessionStorage.setItem('apex.plannerSearch',receipt.title);go('plan');}
     else go(kind==='pin'?'today':'progress');
   }
+  if(kind==='edit'&&receipt)return <div role="status" className="action-receipt"><span>{receipt.label}{error&&<small role="alert">{error}</small>}</span>
+    {!receipt.dismissed&&!form.undone&&<button className="ghost small" onClick={async()=>{const r=await api.quick.undo();if(r.ok)patch({undone:true});else fail(r.error);}}>Undo</button>}{form.undone&&<small>Undone</small>}</div>;
+  if(kind==='edit')return <form className="chat-action" onSubmit={e=>{e.preventDefault();apply();}}>
+    <strong>{draft.label}</strong><Changes changes={draft.changes}/>
+    <div className="desk-row"><button className="primary small" type="submit" disabled={busy}>Apply</button><button className="ghost small" type="button" disabled={busy} onClick={()=>apply(true)}>Dismiss</button></div>
+    {error&&<small role="alert">{error}</small>}</form>;
   if(receipt)return <div role="status" className="action-receipt">
     <span>{receipt.label}{receipt.warning&&<small>{receipt.warning}</small>}</span>
     {!receipt.dismissed&&<button className="ghost small" onClick={jump}>{({timer:'Open timer',project:'View project',task:'Open task',reminder:'View reminders',complete:'View progress',pin:'Open Today'})[kind]}</button>}

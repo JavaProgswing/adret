@@ -658,6 +658,7 @@ function ObsidianCard({ setMsg }) {
 // Planner agent: enable the always-on loop, pick the LLM route, and opt into
 // auto-acting (arming a focus block for you on high-confidence drift).
 function PlannerAgentCard() {
+  const [tips, setTips] = useState(true);
   const [on, setOn] = useState(true);
   const [autoAct, setAutoAct] = useState(false);
   const [model, setModel] = useState("auto");
@@ -671,11 +672,13 @@ function PlannerAgentCard() {
       setHasCloud(!!s.hasCloud);
     }).catch(() => {});
   }, []);
+  useEffect(() => { api.settings?.get?.("suggest.enabled").then((v) => setTips(v !== "0")).catch(() => {}); }, []);
   function toggle(v) { setOn(v); api.planner?.setEnabled?.(v); }
   function setAuto(v) { setAutoAct(v); api.settings?.set?.("planner.autoAct", v ? "1" : "0"); }
   function pickModel(m) { setModel(m); api.settings?.set?.("planner.model", m); }
   return (
     <div className="set-group">
+      <ToggleRow label="Suggestions on Today" checked={tips} onChange={(v) => { setTips(v); api.settings?.set?.("suggest.enabled", v ? "1" : "0"); }} />
       <ToggleRow label="Suggest a next step when I drift" checked={on} onChange={toggle} />
       <ToggleRow label="Start a focus block for me when I drift far" checked={autoAct} disabled={!on} onChange={setAuto} />
       <Row label="Written by" disabled={!on}><select aria-label="Model for suggestions" value={model} onChange={(e) => pickModel(e.target.value)} disabled={!on}>
@@ -718,7 +721,7 @@ function ActivityTab({ all, setAll, save, setMsg }) {
         <ToggleRow label="Track app use" checked={!!status?.running} disabled={loading||!status} onChange={(on) => on ? start() : stop()} />
         <NumberRow label="Remind me to take a break after" unit="min" min={10} max={240} step={5} {...number("activity.nudgeAfterMin", 45)} />
         <NumberRow label="Count me as away after" unit="min" min={1} max={60} {...number("activity.idleThresholdMin", 5)} />
-        <NumberRow label="Warn about a distraction after" unit="min" min={2} max={120} {...number("activity.distractionNudgeMin", 10)} />
+        <NumberRow label="Ask when I drift off for" unit="min" min={2} max={120} {...number("activity.distractionNudgeMin", 3)} />
         <NumberRow label="Weekly work target" unit="hours" min={0} max={100} value={Number(all["activity.weeklyTargetHours"] ?? 35)} onSave={(n) => { setAll({ ...all, "activity.weeklyTargetHours": String(n) }); save("activity.weeklyTargetHours", String(n)); }} />
         <ToggleRow label="Bring Apex forward on distractions during focus" checked={all["timer.strictGuard"] === "1"} onChange={(on) => { const v = on ? "1" : "0"; setAll({ ...all, "timer.strictGuard": v }); save("timer.strictGuard", v); }} />
       </div>
@@ -936,29 +939,6 @@ function CloudWellbeingPanel({ save, setMsg }) {
     finally { setBusy(""); }
   }
 
-  // Web version: served by the sync API at /web. With an admin token we mint
-  // a one-shot pairing code and pass it in the hash so the browser signs in
-  // by itself; already-paired browsers ignore the code (it just expires).
-  async function openWebApp() {
-    setBusy("web"); setMsg("");
-    try {
-      const base = (apiBase || "").trim().replace(/\/+$/, "");
-      if (!base) throw new Error("add the server address first");
-      if (adminToken) {
-        save("cloud.apiBase", base); save("cloud.adminToken", adminToken);
-        const made = await api.routine.createPairingCode({ apiBase: base, adminToken });
-        if (made?.ok) {
-          await api.ext.open(`${base}/web#pair=${made.code}`);
-          setMsg("Opened in your browser.");
-          return;
-        }
-      }
-      await api.ext.open(`${base}/web`);
-      setMsg("Opened in your browser. Use Add a phone for a sign-in code.");
-    } catch (e) { setMsg("Open failed: " + e.message); }
-    finally { setBusy(""); }
-  }
-
   async function syncNow() {
     setBusy("sync"); setMsg("");
     try {
@@ -1017,7 +997,6 @@ function CloudWellbeingPanel({ save, setMsg }) {
         <summary><span className="set-name">Server</span></summary>
         <TextRow label="Address" placeholder="https://apex.example.com" value={apiBase} onChange={setApiBase} onSave={(v) => save("cloud.apiBase", v)} />
         <TextRow label="Server password" type="password" value={adminToken} onChange={setAdminToken} onSave={(v) => save("cloud.adminToken", v)} />
-        <Row label="Apex in a browser"><button type="button" className="ghost small" onClick={openWebApp} disabled={busy === "web" || !apiBase}>Open</button></Row>
         {paired && <Row label="Pair this PC again"><button type="button" className="ghost small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>Connect again</button></Row>}
       </details>
     </div>

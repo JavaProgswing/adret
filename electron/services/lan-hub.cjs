@@ -14,6 +14,7 @@ const db = require("./db.cjs");
 const routine = require("./routine.cjs");
 const wellbeing = require("./wellbeing.cjs");
 const journalInbox = require("./journal-inbox.cjs");
+const phoneTasks = require("./phone-tasks.cjs");
 
 const PORT = 8788;
 const DISCOVERY_PORT = 8789;
@@ -108,17 +109,7 @@ function routineToday() {
   };
 }
 
-function taskJson(row) {
-  return {
-    id: `desktop-task-${row.id}`,
-    title: row.title,
-    status: row.completed ? "done" : "open",
-    due_at: row.deadline || null,
-    source: "desktop",
-    payload: { priority: row.priority, category: row.category, course_code: row.course_code, recurrence: row.recurrence_rule || null },
-    updated_at: row.updated_at || nowIso(),
-  };
-}
+const taskJson = (row) => ({ ...phoneTasks.shape(row), updated_at: row.updated_at || nowIso() });
 
 function localTask(id) {
   const m = /^desktop-task-(\d+)$/.exec(String(id || ""));
@@ -130,11 +121,11 @@ function localTask(id) {
 function saveTask(body) {
   const existing = body.id ? localTask(body.id) : null;
   if (existing) {
-    const wantDone = body.status === "done";
-    if (!!existing.completed !== wantDone) db.toggleTask(existing.id);
-    if ((body.title && body.title !== existing.title) || (body.due_at !== undefined && body.due_at !== existing.deadline)) {
-      db.updateTask(existing.id, { title: body.title || existing.title, deadline: body.due_at ?? null });
-    }
+    if (body.status === "deleted") { db.deleteTask(existing.id); return { ...taskJson(existing), status: "deleted" }; }
+    const patch = phoneTasks.patchFrom(body);
+    const edited = body.payload?.edited_at || (patch.title && patch.title !== existing.title) || (patch.deadline !== undefined && patch.deadline !== existing.deadline);
+    if (edited) db.updateTask(existing.id, patch);
+    if (!!existing.completed !== (body.status === "done")) db.toggleTask(existing.id);
     return taskJson(db._db().prepare("SELECT * FROM tasks WHERE id = ?").get(existing.id));
   }
   if (!String(body.title || "").trim()) throw httpError(422, "Task title required");
@@ -145,6 +136,10 @@ function saveTask(body) {
     category: pl.category || "Personal",
     priority: pl.priority || 3,
     recurrence_rule: pl.recurrence || null,
+    estimated_minutes: pl.minutes || null,
+    steps: pl.steps || null,
+    look: pl.look || null,
+    remind_minutes: pl.remind_minutes ?? null,
     tags: [body.source || "mobile"],
     kind: "task",
     source: body.source || "mobile",
@@ -329,6 +324,11 @@ const routes = [
     hooks.onFocusStop?.();
     return { ok: true, stopped_at: at };
   }],
+  // Run the PC's own timer from the phone: state, start, extend, break, resume, stop.
+  ["POST", /^\/focus\/control$/, true, ({ body }) => {
+    const task = body.task_id ? localTask(body.task_id) : null;
+    return require("./phone-focus.cjs").control({ ...body, task_id: task && !task.completed ? task.id : undefined, title: task?.title || body.title }, hooks.focus);
+  }],
   ["POST", /^\/journal\/inbox$/, true, ({ body }) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || ""))) throw httpError(422, "Bad date");
     if (!String(body.text || "").trim() && !body.audio_b64) throw httpError(422, "Empty journal entry");
@@ -346,6 +346,43 @@ const routes = [
     const res = await require("./harbor/companion.cjs").reply(messages);
     const people = require("./harbor/store.cjs").people(4).filter((p) => !p.muted).map((p) => p.name);
     return { ...res, people };
+  }],
+  // Search and Ask from the phone: read here, changed here, only over Wi-Fi.
+  ["POST", /^\/quick\/read$/, true, async ({ body }) => {
+    const text = String(body.text || "").trim().slice(0, 300);
+    if (!text) return { edits: [] };
+    const engine = require("./task-edit.cjs"), guide = require("./task-guide.cjs");
+    const edits = engine.propose(text).filter((x) => x.changes?.length || x.add?.length)
+      .slice(0, 4).map((x) => ({ label: x.label, changes: x.changes || [], add: x.add || [] }));
+    if (!edits.length && body.think === true && guide.wants(text)) {
+      const plan = await guide.rearrange(text);
+      if (plan?.changes?.length) edits.push({ label: plan.label || "Change the plan", note: plan.note || "", changes: plan.changes, add: plan.add || [] });
+    }
+    return { edits, plan: guide.wants(text) };
+  }],
+  ["POST", /^\/quick\/apply$/, true, ({ body }) => {
+    const res = require("./task-edit.cjs").apply({ label: String(body.label || "Changed").slice(0, 120), changes: body.changes, add: body.add });
+    hooks.onChange?.();
+    return { ...res, tasks: routine.tasksPayload(null) };
+  }],
+  ["POST", /^\/quick\/undo$/, true, () => {
+    const res = require("./task-edit.cjs").undoLast();
+    hooks.onChange?.();
+    return { ...res, tasks: routine.tasksPayload(null) };
+  }],
+  ["POST", /^\/quick\/steps$/, true, ({ body }) => {
+    const task = localTask(body.id);
+    if (!task) throw httpError(404, "Task not found");
+    return require("./task-guide.cjs").steps({ task_id: task.id, title: task.title, note: String(body.note || "").slice(0, 300) });
+  }],
+  ["POST", /^\/quick\/ask$/, true, async ({ body, device }) => {
+    const assistant = require("./assistant.cjs");
+    const res = await assistant.chat(
+      { message: String(body.text || "").slice(0, 1500), mode: "work", provider: "local", workspace: !!assistant.preferences().workspace, threadId: body.thread || undefined },
+      { owner: "phone:" + device.id, canReadDiary: () => false },
+    );
+    if (!res.ok) throw httpError(409, res.error || "The PC could not answer");
+    return { text: res.content, thread: res.threadId };
   }],
   ["POST", /^\/harbor\/calls$/, true, ({ body }) => {
     require("./harbor/store.cjs").setCalls(Array.isArray(body.calls) ? body.calls : []);
@@ -448,4 +485,4 @@ function status() {
   };
 }
 
-module.exports = { start, setEnabled, newCode, unlink, status, _handle: handle, PORT };
+module.exports = { start, setEnabled, newCode, unlink, status, _handle: handle, _hooks: (h) => { hooks = h; }, PORT };

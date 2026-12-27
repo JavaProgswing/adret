@@ -60,27 +60,34 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_GAP_START = "gap_start"
         const val EXTRA_GAP_END = "gap_end"
         const val EXTRA_OPEN_TAB = "open_tab"
+        const val EXTRA_DO = "do"
         private const val FOCUS_POLL_MS = 12_000L // in-app focus banner refresh
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private lateinit var store: ApexStore
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    internal lateinit var store: ApexStore
+    /** Neither the server nor the PC knows this phone. */
+    internal val unlinked get() = store.token.isNullOrBlank() && !lanLink.linked
 
     // ── shared chrome ────────────────────────────────────────────────────────
-    private lateinit var statusText: TextView
+    internal lateinit var statusText: TextView
     private lateinit var offlineText: TextView
-    private lateinit var contentFrame: FrameLayout
+    internal lateinit var contentFrame: FrameLayout
     private val tabViews = HashMap<String, View>()
     private val navButtons = HashMap<String, TextView>()
     private val navMeta = LinkedHashMap<String, Pair<Int, String>>() // key -> icon drawable, title
     private lateinit var settingsButton: android.widget.ImageView
     private var navBar: View? = null
-    private var currentTab = ""
+    private lateinit var navRow: LinearLayout
+    private lateinit var navPill: View
+    internal lateinit var stage: FrameLayout
+    private var sheet: Sheet? = null
+    private var tipBox: LinearLayout? = null
+    internal val touched = HashSet<String>()
+    private val seenTabs = HashSet<String>()
+    internal var currentTab = ""
 
     // ── Today tab ────────────────────────────────────────────────────────────
-    private lateinit var focusBanner: LinearLayout
-    private lateinit var focusBannerTitle: TextView
-    private lateinit var focusBannerDetail: TextView
     private lateinit var planBox: LinearLayout
     private lateinit var dayScene: DayScene
     private lateinit var greetingText: TextView
@@ -90,9 +97,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var scheduleBox: LinearLayout
     private lateinit var quickCaptureInput: EditText
     private lateinit var remindersBox: LinearLayout
-    private var currentRoutine: ApexRoutine? = null
+    internal var currentRoutine: ApexRoutine? = null
     private var reminders: List<ApexReminder> = emptyList()
-    private var notes: List<ApexNote> = emptyList()
+    internal var notes: List<ApexNote> = emptyList()
 
     // ── Tasks tab ────────────────────────────────────────────────────────────
     private lateinit var taskAddInput: EditText
@@ -100,7 +107,7 @@ class MainActivity : ComponentActivity() {
     private var taskFilter = "open"
     private lateinit var taskListBox: LinearLayout
     private var pendingVoiceTodo = false
-    private var tasks: List<ApexTask> = emptyList()
+    internal var tasks: List<ApexTask> = emptyList()
 
     // ── Notes tab ────────────────────────────────────────────────────────────
     private lateinit var noteTitleInput: EditText
@@ -159,37 +166,37 @@ class MainActivity : ComponentActivity() {
     private lateinit var deviceCountText: TextView
     private lateinit var readinessBox: LinearLayout
     private lateinit var pairButton: Button
-    private val lanLink by lazy { LanLink(this) }
+    internal val lanLink by lazy { LanLink(this) }
     private lateinit var lanStatusText: TextView
     private lateinit var lanAction: TextView
 
     // ── palette — the desktop's dark theme and its celebration colours. ──
-    private var paper = false
+    internal var paper = false
     private var tasksLoaded = false
     private var clearRecaps: View? = null
     private var usageGroup = ""
     private var sortByOpens = false
     private var usageLimit = 7
     private var usageDrawn = false
-    private val bg get() = if (paper) 0xFFF5F6F8.toInt() else 0xFF14171B.toInt()
-    private val panel get() = if (paper) 0xFFFFFFFF.toInt() else 0xFF1C2026.toInt()
-    private val panel2 get() = if (paper) 0xFFEDF0F4.toInt() else 0xFF252B32.toInt()
-    private val border get() = if (paper) 0xFFD9DFE6.toInt() else 0xFF323940.toInt()
-    private val border2 get() = if (paper) 0xFFA4B0BD.toInt() else 0xFF48545E.toInt()
-    private val textColor get() = if (paper) 0xFF192331.toInt() else 0xFFEDF1F5.toInt()
-    private val muted get() = if (paper) 0xFF445266.toInt() else 0xFFB8C3CD.toInt()
-    private val faint get() = if (paper) 0xFF5C6979.toInt() else 0xFF97A6B5.toInt()
-    private val accent get() = if (paper) 0xFF245D98.toInt() else 0xFF8FB8EF.toInt()
-    private val green get() = if (paper) 0xFF256B59.toInt() else 0xFF93C8B7.toInt()
-    private val amber get() = if (paper) 0xFF84571F.toInt() else 0xFFDEC091.toInt()
-    private val sky get() = if (paper) 0xFF245D98.toInt() else 0xFF8FB8EF.toInt()
+    internal val bg get() = if (paper) 0xFFF5F6F8.toInt() else 0xFF14171B.toInt()
+    internal val panel get() = if (paper) 0xFFFFFFFF.toInt() else 0xFF1C2026.toInt()
+    internal val panel2 get() = if (paper) 0xFFEDF0F4.toInt() else 0xFF252B32.toInt()
+    internal val border get() = if (paper) 0xFFD9DFE6.toInt() else 0xFF323940.toInt()
+    internal val border2 get() = if (paper) 0xFFA4B0BD.toInt() else 0xFF48545E.toInt()
+    internal val textColor get() = if (paper) 0xFF192331.toInt() else 0xFFEDF1F5.toInt()
+    internal val muted get() = if (paper) 0xFF445266.toInt() else 0xFFB8C3CD.toInt()
+    internal val faint get() = if (paper) 0xFF5C6979.toInt() else 0xFF97A6B5.toInt()
+    internal val accent get() = if (paper) 0xFF245D98.toInt() else 0xFF8FB8EF.toInt()
+    internal val green get() = if (paper) 0xFF256B59.toInt() else 0xFF93C8B7.toInt()
+    internal val amber get() = if (paper) 0xFF84571F.toInt() else 0xFFDEC091.toInt()
+    internal val sky get() = if (paper) 0xFF245D98.toInt() else 0xFF8FB8EF.toInt()
     private val pink get() = if (paper) 0xFF864666.toInt() else 0xFFD2AFBE.toInt()
-    private val red get() = if (paper) 0xFFA03332.toInt() else 0xFFED9D97.toInt()
-    private val accentSoft get() = tint(accent, 38)
-    private fun tint(color: Int, alpha: Int = 34) = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+    internal val red get() = if (paper) 0xFFA03332.toInt() else 0xFFED9D97.toInt()
+    internal val accentSoft get() = tint(accent, 38)
+    internal fun tint(color: Int, alpha: Int = 34) = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 
-    private lateinit var confetti: ConfettiView
-    private lateinit var cheers: Cheers
+    internal lateinit var confetti: ConfettiView
+    internal lateinit var cheers: Cheers
 
     private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
         result.contents?.let { handleScan(it) }
@@ -304,7 +311,7 @@ class MainActivity : ComponentActivity() {
             setTurnScreenOn(true)
         }
         buildUi()
-        if (!store.token.isNullOrBlank()) client().let { kept ->
+        if (!unlinked) client().let { kept ->
             tasksLoaded = kept.keptTasks()?.also { tasks = it } != null
             kept.keptNotes()?.let { notes = it }
             currentRoutine = kept.keptRoutine()
@@ -313,12 +320,13 @@ class MainActivity : ComponentActivity() {
         val startTab = intent?.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { navMeta.containsKey(it) }
             ?: savedInstanceState?.getString("current_tab")
             ?.takeIf { navMeta.containsKey(it) }
-            ?: if (store.token.isNullOrBlank()) "settings" else "today"
+            ?: if (unlinked) "settings" else "today"
         selectTab(startTab)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (ringOverlay != null) return
-                if (currentTab != "today" && !store.token.isNullOrBlank()) {
+                sheet?.let { it.close(); return }
+                if (currentTab != "today" && !unlinked) {
                     selectTab("today")
                 } else {
                     isEnabled = false
@@ -341,12 +349,29 @@ class MainActivity : ComponentActivity() {
         val gapEnd = intent?.getLongExtra(EXTRA_GAP_END, 0L) ?: 0L
         if (gapStart > 0 && gapEnd > gapStart) showGapLogDialog(gapStart, gapEnd)
         maybeShowRingingOverlay()
+        if (savedInstanceState == null) shortcut(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { navMeta.containsKey(it) }?.let { selectTab(it) }
+        shortcut(intent)
+    }
+
+    // Long-press the app icon: straight to the thing.
+    private var openTaskForm: (() -> Unit)? = null
+    private fun shortcut(from: Intent?) {
+        val what = from?.getStringExtra(EXTRA_DO) ?: return
+        from.removeExtra(EXTRA_DO)
+        contentFrame.post {
+            when (what) {
+                "focus" -> selectTab("activity")
+                "journal" -> selectTab("journal")
+                "search" -> openSearch()
+                "add" -> { selectTab("tasks"); contentFrame.postDelayed({ openTaskForm?.invoke() }, 320) }
+            }
+        }
     }
 
     // ── In-app alarm dismissal ───────────────────────────────────────────────
@@ -478,7 +503,7 @@ class MainActivity : ComponentActivity() {
             .setView(inputBox)
             .setPositiveButton("Log it") { _, _ ->
                 val what = inputBox.text.toString().trim().ifBlank { "Away from screens" }
-                if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return@setPositiveButton }
+                if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return@setPositiveButton }
                 runTask("Logging $range...") {
                     client().pushWellbeing(listOf(WellbeingSession(
                         date = java.time.LocalDate.now().toString(),
@@ -508,12 +533,12 @@ class MainActivity : ComponentActivity() {
         // even if the OS killed the service or a background start was denied.
         ZenWatchService.ensure(this)
         startFocusPolling()
-        // A focus block may have ended while the app was away.
-        if (phoneFocus.running != null) renderFocus()
+        focus.resume()
     }
 
     override fun onPause() {
         stopFocusPolling()
+        focus.leave()
         super.onPause()
     }
 
@@ -522,6 +547,8 @@ class MainActivity : ComponentActivity() {
         // clip now (it stays attached to the draft) and lock the journal.
         if (recorder.isRecording) stopRecording()
         stopPlayback()
+        removal?.let { (job, send) -> if (job.isActive) { job.cancel(); scope.launch { runCatching { send() } } } }
+        removal = null
         journalUnlocked = false
         // Harbor shares the journal's lock: leaving the app closes it and
         // forgets the conversation.
@@ -551,7 +578,7 @@ class MainActivity : ComponentActivity() {
     // the in-app banner honest while the user is looking at it.)
     private val focusPoll = object : Runnable {
         override fun run() {
-            if (currentTab == "today" && !store.token.isNullOrBlank()) checkFocusState()
+            if ((currentTab == "today" || currentTab == "activity") && !unlinked) focus.poll()
             if (::contentFrame.isInitialized) contentFrame.postDelayed(this, FOCUS_POLL_MS)
         }
     }
@@ -580,7 +607,8 @@ class MainActivity : ComponentActivity() {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            // A sheet makes room for the keyboard itself; the page behind it stays put.
+            val ime = if (sheet != null) 0 else insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime))
             navBar?.visibility = if (ime > 0) View.GONE else View.VISIBLE
             insets
@@ -610,7 +638,7 @@ class MainActivity : ComponentActivity() {
                     if (s.isNullOrBlank()) { visibility = View.GONE; return }
                     visibility = View.VISIBLE
                     alpha = 1f
-                    postDelayed(hideStatusRunnable, 5_000)
+                    postDelayed(hideStatusRunnable, readingTime(this@MainActivity, 5_000))
                 }
             })
         }
@@ -628,7 +656,7 @@ class MainActivity : ComponentActivity() {
         navBar = buildBottomNav()
         root.addView(navBar)
         // Confetti and cheers float above everything without catching touches.
-        val stage = FrameLayout(this).apply { setBackgroundColor(bg) }
+        stage = FrameLayout(this).apply { setBackgroundColor(bg) }
         stage.addView(root)
         confetti = ConfettiView(this)
         stage.addView(confetti, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -647,12 +675,16 @@ class MainActivity : ComponentActivity() {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            screenTitle = label("Today", 23f, textColor, true).apply { letterSpacing = -0.02f }
+            screenTitle = label("Today", 23f, textColor, true).apply { letterSpacing = -0.02f }.heading()
             titleCol.addView(screenTitle)
             addView(titleCol)
             // Being connected is normal, so only the exception is shown.
             offlineText = label("Offline", 12.5f, muted, false).apply { visibility = View.GONE; setPadding(0, 0, dp(8), 0) }
             addView(offlineText)
+            addView(iconImage(R.drawable.ic_search, "Search") { openSearch() }.apply {
+                background = rippleRounded(Color.TRANSPARENT, dp(24), Color.TRANSPARENT)
+                imageTintList = ColorStateList.valueOf(muted)
+            })
             settingsButton = iconImage(R.drawable.ic_settings, "Settings") { selectTab(if (currentTab == "settings") "today" else "settings") }.apply {
                 background = rippleRounded(Color.TRANSPARENT, dp(24), Color.TRANSPARENT)
                 (layoutParams as LinearLayout.LayoutParams).marginEnd = -dp(12)
@@ -661,10 +693,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun buildBottomNav(): LinearLayout {
+    private fun buildBottomNav(): View {
         val navBg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(panel)
             setPadding(dp(6), dp(6), dp(6), dp(8))
         }
         navMeta["today"] = R.drawable.ic_nav_today to "Today"
@@ -678,13 +709,14 @@ class MainActivity : ComponentActivity() {
         navMeta.keys.filter { it != "settings" }.forEach { key ->
             val btn = TextView(this).apply {
                 gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                // The bar has a fixed height, so its words grow only as far as they fit.
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 12.5f * resources.displayMetrics.density * resources.configuration.fontScale.coerceAtMost(1.25f))
+                maxLines = 1
                 setTextColor(muted)
                 compoundDrawablePadding = dp(4)
                 setPadding(0, dp(8), 0, dp(6))
                 background = rippleRounded(Color.TRANSPARENT, dp(14), Color.TRANSPARENT)
-                contentDescription = navMeta[key]?.second
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                role()
                 layoutParams = LinearLayout.LayoutParams(0, dp(62), 1f)
                 setOnClickListener {
                     hapticTap(this)
@@ -694,8 +726,28 @@ class MainActivity : ComponentActivity() {
             navButtons[key] = btn
             navBg.addView(btn)
         }
+        navRow = navBg
+        // One marker that travels between the tabs.
+        navPill = View(this).apply { background = rounded(accentSoft, dp(14), Color.TRANSPARENT); alpha = 0f }
         renderNav()
-        return navBg
+        navBg.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) navBg.post { placePill(false) } }
+        return FrameLayout(this).apply {
+            setBackgroundColor(panel)
+            addView(navPill, FrameLayout.LayoutParams(0, dp(62)).also { it.topMargin = dp(6) })
+            addView(navBg)
+        }
+    }
+
+    private fun placePill(animate: Boolean) {
+        val at = navButtons[currentTab]
+        if (at == null || at.width == 0) { navPill.animate().alpha(0f).setDuration(160).start(); return }
+        if (navPill.width != at.width) navPill.layoutParams = navPill.layoutParams.also { it.width = at.width }
+        val x = at.left.toFloat()
+        navPill.animate().cancel()
+        if (!animate || navPill.alpha < .1f || !Motion.on) {
+            navPill.translationX = x
+            if (Motion.on) navPill.animate().alpha(1f).setDuration(160).start() else navPill.alpha = 1f
+        } else navPill.animate().translationX(x).alpha(1f).setDuration(280).setInterpolator(Motion.ease).start()
     }
 
     // Every destination keeps its label visible. Glyph-only tabs looked clean,
@@ -712,7 +764,7 @@ class MainActivity : ComponentActivity() {
             btn.typeface = Typeface.create(if (active) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
             btn.setCompoundDrawablesWithIntrinsicBounds(null, navIcon(meta.first, tint), null, null)
             btn.isSelected = active
-            btn.background = rippleRounded(if (active) accentSoft else Color.TRANSPARENT, dp(14), Color.TRANSPARENT)
+            btn.contentDescription = meta.second + if (badge != null) ", $openCount open" else ""
         }
         if (::settingsButton.isInitialized) {
             settingsButton.imageTintList = ColorStateList.valueOf(if (currentTab == "settings") accent else muted)
@@ -725,20 +777,17 @@ class MainActivity : ComponentActivity() {
             setBounds(0, 0, dp(22), dp(22))
         }
 
-    private fun selectTab(key: String) {
+    internal fun selectTab(key: String) {
         if (key == currentTab) return
         // An untouched form folds away when you leave its page.
         hideKeyboard()
         if (journalDraft.isBlank() && journalAudio == null && !recorder.isRecording) journalWriting = false
         if (::noteBodyInput.isInitialized && editingNoteId == null && noteBodyInput.text.isBlank() && noteTitleInput.text.isBlank()) clearNoteEditor()
+        val from = currentTab
         currentTab = key
         if (::screenTitle.isInitialized) screenTitle.text = key.replaceFirstChar { it.uppercase() }
         renderNav()
-        navButtons[key]?.let { b ->
-            b.scaleX = 0.88f; b.scaleY = 0.88f
-            b.animate().scaleX(1f).scaleY(1f).setDuration(180).start()
-        }
-        contentFrame.removeAllViews()
+        placePill(true)
         val view = tabViews.getOrPut(key) {
             scrollWrap(when (key) {
                 "today" -> buildTodayTab()
@@ -749,16 +798,10 @@ class MainActivity : ComponentActivity() {
                 else -> buildSettingsTab()
             })
         }
-        contentFrame.addView(view)
+        slideTo(view, from, key)
         if (key == "activity") loadRecall()
-        // Quick container fade, then cards rise in sequence so the tab reads as
-        // assembling itself rather than snapping in abruptly.
-        view.alpha = 0f
-        view.animate().alpha(1f).setDuration(160)
-            .setInterpolator(DecelerateInterpolator()).start()
-        tabColumnOf(view)?.let { column ->
-            column.post { staggerChildren(column) }
-        }
+        // The first visit assembles the page; after that it is simply there.
+        if (seenTabs.add(key)) tabColumnOf(view)?.let { column -> column.post { staggerChildren(column) } }
         when (key) {
             "tasks" -> renderTasks()
             "journal" -> { renderJournal(); syncJournal(quiet = true) }
@@ -766,6 +809,28 @@ class MainActivity : ComponentActivity() {
             "activity" -> { renderReadiness(); renderLocalUsage() }
             "settings" -> { renderStoredState(); loadDevices() }
         }
+    }
+
+    // The new page comes in from the side its tab is on, and pushes the old one a little.
+    private fun slideTo(view: View, from: String, key: String) {
+        val old = (0 until contentFrame.childCount).map { contentFrame.getChildAt(it) }.filter { it !== view }
+        old.dropLast(1).forEach { it.animate().cancel(); contentFrame.removeView(it) }
+        view.animate().cancel()
+        (view.parent as? ViewGroup)?.removeView(view)
+        contentFrame.addView(view)
+        val order = navMeta.keys.toList()
+        val way = if (order.indexOf(key) >= order.indexOf(from)) 1 else -1
+        val gone = old.lastOrNull()
+        val rest = { v: View -> v.translationX = 0f; v.alpha = 1f }
+        rest(view)
+        if (gone == null) return
+        gone.animate().cancel()
+        if (!Motion.on || contentFrame.width == 0) { contentFrame.removeView(gone); rest(gone); return }
+        gone.animate().translationX(-way * dp(36).toFloat()).alpha(0f).setDuration(130).setInterpolator(Motion.ease)
+            .withEndAction { contentFrame.removeView(gone); rest(gone) }.start()
+        view.translationX = way * dp(56).toFloat()
+        view.alpha = 0f
+        view.animate().translationX(0f).alpha(1f).setDuration(270).setInterpolator(Motion.ease).start()
     }
 
     private fun scrollWrap(content: View): SwipeRefreshLayout {
@@ -783,7 +848,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun fullRefresh() {
-        if (store.token.isNullOrBlank()) {
+        if (unlinked) {
             statusText.text = "Pair your phone in Settings first."
             stopSpinners()
             renderLocalUsage()
@@ -834,8 +899,17 @@ class MainActivity : ComponentActivity() {
         // "Now": only what needs doing this minute.
         remindersBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
         addView(remindersBox)
-        focusBanner = focusBannerCard()
-        addView(focusBanner)
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(6))
+            background = rounded(panel, dp(18), Color.TRANSPARENT)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .also { it.setMargins(0, 0, 0, dp(14)) }
+            focus.attachBanner(this)
+        })
+        tipBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+        addView(tipBox)
 
         val plan = fold("today.plan", "Plan", open = true)
         planLeftText = plan.summary
@@ -850,6 +924,7 @@ class MainActivity : ComponentActivity() {
                 setOnEditorActionListener { _, id, _ -> if (id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { addTodayTask(); true } else false }
             }
             addView(quickCaptureInput)
+            addView(meaningOf(quickCaptureInput))
             addView(composerActions(close, "Add") { addTodayTask() })
             quickCaptureInput
         })
@@ -907,7 +982,7 @@ class MainActivity : ComponentActivity() {
             })
         })
         renderScene()
-        if (store.token.isNullOrBlank()) addView(label("Pair with your desktop", 13f, accent, true).apply {
+        if (unlinked) addView(label("Pair with your desktop", 13f, accent, true).apply {
             setPadding(0, dp(8), dp(12), dp(8))
             setOnClickListener { selectTab("settings") }
         })
@@ -923,39 +998,6 @@ class MainActivity : ComponentActivity() {
 
     private fun openNotificationSettings() {
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-    }
-
-    private fun focusBannerCard(): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(12), dp(12), dp(12))
-            background = rippleRounded(tint(accent, 30), dp(18), Color.TRANSPARENT)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .also { it.setMargins(0, 0, 0, dp(14)) }
-            visibility = View.GONE
-            isClickable = true
-            pressable(0.98f)
-            setOnClickListener {
-                hapticPress(this)
-                confirmEmergencyStop()
-            }
-
-            addView(tile("timer"))
-            val col = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            focusBannerTitle = label("", 14.5f, textColor, true)
-            focusBannerDetail = label("", 11.8f, muted, false)
-            col.addView(focusBannerTitle)
-            col.addView(space(3))
-            col.addView(focusBannerDetail)
-            addView(col)
-            // Tap the banner to stop (confirm dialog). No persistent red button —
-            // just a quiet chevron so it reads as tappable, not as an alert.
-            addView(label("Stop", 13f, accent, true).apply { setPadding(dp(8), 0, dp(4), 0) })
-        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -1257,7 +1299,7 @@ class MainActivity : ComponentActivity() {
                         addView(label(name, 13.5f, textColor, true))
                         addView(label(note, 12f, muted, false))
                     })
-                    addView(baseButton("Call", red, bg) { dial(number) }.apply { minHeight = dp(40) })
+                    addView(baseButton("Call", red, bg) { dial(number) }.apply { minHeight = dp(48) })
                 })
             }
         }
@@ -1394,7 +1436,7 @@ class MainActivity : ComponentActivity() {
     )
 
     private fun loadProgress() {
-        if (store.token.isNullOrBlank() && !lanLink.linked) return
+        if (unlinked) return
         scope.launch {
             val json = runCatching { client().progress() }.getOrNull() ?: return@launch
             progressPrefs.edit().putString("json", json.toString()).apply()
@@ -1607,7 +1649,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncJournal(quiet: Boolean = false) {
-        if (store.token.isNullOrBlank()) return
+        if (unlinked) return
         scope.launch {
             val before = journal.all()
             val r = JournalSync.run(journal, client())
@@ -1667,7 +1709,7 @@ class MainActivity : ComponentActivity() {
         renderNotesList()
     }
 
-    private fun openNoteEditor(note: ApexNote?) {
+    internal fun openNoteEditor(note: ApexNote?) {
         editingNoteId = note?.id
         noteTitleInput.setText(note?.title.orEmpty())
         noteBodyInput.setText(note?.body.orEmpty())
@@ -1758,7 +1800,7 @@ class MainActivity : ComponentActivity() {
     private fun saveNoteFromEditor() {
         val body = noteBodyInput.text.toString().trim()
         if (body.isBlank()) return
-        if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return }
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         val title = noteTitleInput.text.toString().trim()
             .ifBlank { body.lineSequence().firstOrNull().orEmpty().take(80) }
             .ifBlank { "Phone note" }
@@ -1780,7 +1822,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteNote(id: String) {
-        if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return }
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         runTask("Deleting note...") {
             client().deleteNote(id)
             if (editingNoteId == id) {
@@ -2001,8 +2043,9 @@ class MainActivity : ComponentActivity() {
                 if (!pickedDays.add(iso)) pickedDays.remove(iso)
                 refreshDays()
             }.apply {
-                minHeight = dp(36)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                minHeight = dp(48)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                contentDescription = java.time.DayOfWeek.of(iso).getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     .also { it.marginEnd = dp(4) }
             }
@@ -2130,7 +2173,7 @@ class MainActivity : ComponentActivity() {
         android.app.TimePickerDialog(this, { _, hour, minute ->
             val hhmm = String.format("%02d:%02d", hour, minute)
             val next = if (kind == "wake") routine.copy(wakeTime = hhmm) else routine.copy(sleepTime = hhmm)
-            if (store.token.isNullOrBlank()) {
+            if (unlinked) {
                 // Unpaired: keep it local so alarms still work. Mark the edit
                 // so a later server refresh pushes it up instead of stomping it.
                 store.routineLocalEditAt = java.time.Instant.now().toString()
@@ -2193,15 +2236,15 @@ class MainActivity : ComponentActivity() {
             }
             if (styleText != null && onStyleTap != null) {
                 chipRow.addView(quietButton(styleText, onStyleTap).apply {
-                    minHeight = dp(32)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    minHeight = dp(48)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 })
                 chipRow.addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(dp(6), 1) })
             }
             if (actionText != null && onAction != null) {
                 chipRow.addView(quietButton(actionText, onAction).apply {
-                    minHeight = dp(32)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    minHeight = dp(48)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 })
             }
             if (chipRow.childCount > 0) {
@@ -2255,7 +2298,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchVoiceTodo() {
-        if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return }
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         pendingVoiceTodo = true
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -2272,6 +2315,11 @@ class MainActivity : ComponentActivity() {
     private fun renderTodayPlan() {
         if (!::planBox.isInitialized) return
         renderScene()
+        tipBox?.let { renderTip(it) }
+        Motion.redraw(planBox) { drawTodayPlan() }
+    }
+
+    private fun drawTodayPlan() {
         planBox.removeAllViews()
         routineTiles.removeAllViews()
         val today = java.time.LocalDate.now().toString()
@@ -2319,8 +2367,8 @@ class MainActivity : ComponentActivity() {
     } ?: ""
 
     /** The subject icon that starts every row. */
-    private fun tile(kind: String?, faded: Boolean = false): View {
-        val look = Kinds.look(kind)
+    internal fun tile(kind: String?, faded: Boolean = false, hue: Float? = null): View {
+        val look = Kinds.look(kind).let { if (hue == null) it else Kinds.Look(it.icon, hue, false) }
         return FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(34))
             if (faded) alpha = .45f
@@ -2381,7 +2429,7 @@ class MainActivity : ComponentActivity() {
                     hapticConfirm(this)
                     burstFrom(this, 24)
                     run()
-                }.apply { minHeight = dp(40); setTypeface(typeface, Typeface.BOLD) })
+                }.apply { minHeight = dp(48); setTypeface(typeface, Typeface.BOLD) })
             })
         }
     }
@@ -2401,6 +2449,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             addView(taskAddInput)
+            addView(meaningOf(taskAddInput))
             addView(space(10))
             val days = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
             fun drawDays() {
@@ -2422,7 +2471,7 @@ class MainActivity : ComponentActivity() {
             addView(days)
             addView(composerActions(close, "Add", "Dictate" to { launchVoiceTodo() }) { addTask(newTaskDue) })
             taskAddInput
-        })
+        }.also { box -> openTaskForm = { box.getChildAt(0).takeIf { it.visibility == View.VISIBLE }?.performClick() } })
         taskFilterBar = LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(4), 0, dp(6))
@@ -2434,7 +2483,7 @@ class MainActivity : ComponentActivity() {
 
     private var newTaskDue: String? = null
 
-    private fun dayLabel(iso: String): String = runCatching {
+    internal fun dayLabel(iso: String): String = runCatching {
         java.time.LocalDate.parse(iso.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
     }.getOrDefault(iso)
 
@@ -2446,7 +2495,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun renderTasks() {
+    internal fun renderTasks() {
         // Badges + the Today plan depend on task data, not on the Tasks tab
         // having been opened — update them even when the list view isn't built.
         if (!::taskListBox.isInitialized) {
@@ -2454,6 +2503,12 @@ class MainActivity : ComponentActivity() {
             renderTodayPlan()
             return
         }
+        Motion.redraw(taskListBox) { drawTasks() }
+        updateNavBadges()
+        renderTodayPlan()
+    }
+
+    private fun drawTasks() {
         taskListBox.removeAllViews()
         val today = java.time.LocalDate.now().toString()
         val visible = tasks.filter { it.status != "archived" }
@@ -2473,7 +2528,7 @@ class MainActivity : ComponentActivity() {
             items.forEach { f.body.addView(taskRow(it)) }
             taskListBox.addView(f.view)
         }
-        val unpaired = store.token.isNullOrBlank() && !lanLink.linked
+        val unpaired = unlinked
         if (taskFilter == "done") {
             done.take(40).forEach { taskListBox.addView(taskRow(it)) }
             if (done.isEmpty()) taskListBox.addView(emptyState("Nothing finished yet", R.drawable.spot_camp))
@@ -2493,8 +2548,6 @@ class MainActivity : ComponentActivity() {
             section("later", "Later", upcoming.filter { it.dueAt!!.take(10) > week }, false)
             if (open.isEmpty()) taskListBox.addView(emptyState(if (unpaired) "Connect your desktop in Settings to see tasks" else "Nothing to do", if (unpaired) 0 else R.drawable.spot_summit))
         }
-        updateNavBadges()
-        renderTodayPlan()
     }
 
     private fun emptyState(text: String, picture: Int = 0): TextView = label(text, 14f, muted, false).apply {
@@ -2512,7 +2565,7 @@ class MainActivity : ComponentActivity() {
         if (navButtons.isNotEmpty()) renderNav()
     }
 
-    private fun prettyRecurrence(rule: String): String = when {
+    internal fun prettyRecurrence(rule: String): String = when {
         rule == "daily" -> "daily"
         rule.startsWith("day:") -> "day order ${rule.substringAfter(':')}"
         rule.startsWith("weekly:") -> "weekly · ${rule.substringAfter(':').replaceFirstChar { it.uppercase() }}"
@@ -2524,148 +2577,154 @@ class MainActivity : ComponentActivity() {
         if (done) setColor(green) else { setColor(Color.TRANSPARENT); setStroke(dp(2), color) }
     }
 
-    private fun taskRow(t: ApexTask): LinearLayout {
+    internal fun taskRow(t: ApexTask): View {
         val isDone = t.status == "done"
-        val today = java.time.LocalDate.now().toString()
-        val isOverdue = !isDone && (t.dueAt?.take(10) ?: "9999") < today
-        return LinearLayout(this).apply {
+        val today = java.time.LocalDate.now()
+        val isOverdue = !isDone && (t.dueAt?.take(10) ?: "9999") < "$today"
+        val tick = TextView(this).apply {
+            text = if (isDone) "✓" else ""
+            setTextColor(bg)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            background = checkCircle(isDone, if (isOverdue) red else faint)
+        }
+        val name = label(t.title, 14.5f, if (isDone) faint else textColor, false).apply {
+            if (isDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        }
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(3), 0, dp(3))
             background = rippleRounded(Color.TRANSPARENT, dp(12), Color.TRANSPARENT)
-
-            val tick = TextView(this@MainActivity).apply {
-                text = if (isDone) "✓" else ""
-                setTextColor(bg)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                background = checkCircle(isDone, if (isOverdue) red else faint)
-                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
-            }
-            addView(tile(Kinds.of(t.title, t.courseCode), isDone))
-
-            val col = LinearLayout(this@MainActivity).apply {
+            addView(tile(t.icon ?: Kinds.of(t.title, t.courseCode), isDone, t.hue ?: listHue(t.category)))
+            addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            col.addView(label(t.title, 14.5f, if (isDone) faint else textColor, false).apply {
-                if (isDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                addView(name)
+                val detail = listOfNotNull(
+                    t.dueAt?.let { if (isDone) dayLabel(it) else (if (isOverdue) "Overdue, " else "") + dueLabel(it) },
+                    t.steps.takeIf { it.isNotEmpty() && !isDone }?.let { s -> "${s.count { it.done }} of ${s.size} steps" },
+                    "High priority".takeIf { t.priority == 1 && !isDone }, t.courseCode,
+                    t.recurrence?.let { repeatLabel(it) },
+                ).joinToString("  ·  ")
+                if (detail.isNotBlank()) addView(label(detail, 12f, if (isOverdue) red else muted, false))
             })
-            val due = t.dueAt?.let { raw ->
-                val day = raw.take(10)
-                val date = runCatching { java.time.LocalDate.parse(day).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(day)
-                when {
-                    isDone -> date
-                    isOverdue -> "Overdue, $date"
-                    day == today -> "Today" + hhmmOf(raw)
-                    day == java.time.LocalDate.now().plusDays(1).toString() -> "Tomorrow" + hhmmOf(raw)
-                    else -> date + hhmmOf(raw)
+        }
+        lateinit var swipe: SwipeRow
+        row.addView(FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            addView(tick, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER_VERTICAL or Gravity.END))
+            contentDescription = t.title
+            role(android.widget.CheckBox::class.java.name, checked = isDone, tap = if (isDone) "reopen" else "mark done")
+            setOnClickListener {
+                if (isDone) { hapticTap(this); changeTasks(listOf(t to t.copy(status = "open")), "Reopened") }
+                else {
+                    hapticConfirm(tick)
+                    tick.text = "✓"
+                    tick.background = checkCircle(true, green)
+                    tick.scaleX = 0.4f; tick.scaleY = 0.4f
+                    tick.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(3f)).start()
+                    name.paintFlags = name.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                    name.animate().alpha(.5f).setDuration(260).start()
+                    burstFrom(tick)
+                    isClickable = false
+                    swipe.postDelayed({ swipe.leave { finishTask(t) } }, 380)
                 }
             }
-            val detail = listOfNotNull(due, "High priority".takeIf { t.priority == 1 && !isDone }, t.courseCode,
-                t.recurrence?.let { prettyRecurrence(it) }).joinToString("  ·  ")
-            if (detail.isNotBlank()) col.addView(label(detail, 12f, if (isOverdue) red else muted, false))
-            addView(col)
-            addView(FrameLayout(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-                addView(tick, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER_VERTICAL or Gravity.END))
-                contentDescription = if (isDone) "Completed" else "Mark ${t.title} done"
-                if (!isDone) setOnClickListener { completeTask(t, tick) }
-            })
-            setOnClickListener { showTaskMenu(t, it) }
-            setOnLongClickListener { showTaskMenu(t, it); true }
+        })
+        row.role(tap = "open")
+        row.setOnClickListener { hapticTap(it); openTaskSheet(t) }
+
+        val due = t.dueAt?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val next = if (due != null && due > today) due.plusDays(1) else today.plusDays(1)
+        val right = if (isDone) SwipeRow.Side("Reopen", accent, bg) { it.leave { changeTasks(listOf(t to t.copy(status = "open")), "Reopened") } }
+            else SwipeRow.Side("Done", green, bg) { burstFrom(it); it.leave { finishTask(t) } }
+        val name2 = dayName(next)
+        val left = if (isDone) null else SwipeRow.Side(name2, amber, bg) { r ->
+            r.leave { changeTasks(listOf(t to t.copy(dueAt = "$next" + t.dueAt.orEmpty().drop(10))), "Moved to ${midLine(name2)}", t.title) }
         }
+        swipe = SwipeRow(this, row, right, left) { held -> swipeLayouts.forEach { it.isEnabled = !held } }
+        // What a swipe does, for anyone who can't swipe.
+        row.alsoCan(if (isDone) "Reopen" else "Mark done") { right.run(swipe) }
+        if (left != null) {
+            row.alsoCan("Move to ${midLine(name2)}") { left.run(swipe) }
+            row.alsoCan("Focus on it") { startFocusOn(t.title, t.minutes ?: 25, t.id) }
+        }
+        Motion.key(swipe, t.id ?: t.title)
+        return swipe
     }
+
+    internal fun listHue(name: String?): Float? = currentRoutine?.lists?.firstOrNull { it.name.equals(name, true) }?.hue
+
+    internal fun dayName(day: java.time.LocalDate): String = when (day) {
+        java.time.LocalDate.now() -> "Today"
+        java.time.LocalDate.now().plusDays(1) -> "Tomorrow"
+        else -> day.format(java.time.format.DateTimeFormatter.ofPattern(if (day < java.time.LocalDate.now().plusDays(7) && day > java.time.LocalDate.now()) "EEEE" else "EEE d MMM"))
+    }
+
+    /** Weekdays and months keep their capital; today and tomorrow do not. */
+    internal fun midLine(day: String) = if (Regex("^(Today|Tomorrow|Yesterday)").containsMatchIn(day)) day.replaceFirstChar { it.lowercase() } else day
+    internal fun dueLabel(due: String): String =
+        (runCatching { dayName(java.time.LocalDate.parse(due.take(10))) }.getOrDefault(due.take(10))) + hhmmOf(due)
 
     // "2026-06-10T18:00:00" → " 18:00"; date-only strings add nothing.
-    private fun hhmmOf(due: String): String =
+    internal fun hhmmOf(due: String): String =
         if (due.length >= 16 && due[10] == 'T') " ${due.substring(11, 16)}" else ""
 
-    private fun showTaskMenu(t: ApexTask, anchor: View) {
-        if (t.status == "done") {
-            PopupMenu(this, anchor).apply {
-                menu.add(0, 1, 0, "Reopen")
-                menu.add(0, 2, 1, "Archive")
-                menu.add(0, 3, 2, "Delete")
-                setOnMenuItemClickListener { item ->
-                    when (item.itemId) {
-                        1 -> rescheduleTask(t.copy(status = "open"), "Reopened")
-                        2 -> rescheduleTask(t.copy(status = "archived"), "Archived")
-                        3 -> deleteTask(t)
-                    }
-                    true
-                }
-                show()
-            }
-            return
-        }
-        PopupMenu(this, anchor).apply {
-            menu.add(0, 1, 0, "Mark done")
-            menu.add(0, 2, 1, "Due today 18:00")
-            menu.add(0, 3, 2, "Due tomorrow 09:00")
-            if (t.dueAt != null) menu.add(0, 4, 3, "Clear due date")
-            menu.add(0, 5, 4, "Delete")
-            setOnMenuItemClickListener { item ->
-                val today = java.time.LocalDate.now()
-                when (item.itemId) {
-                    1 -> rescheduleTask(t.copy(status = "done"), "Done")
-                    2 -> rescheduleTask(t.copy(dueAt = "${today}T18:00:00"), "Due today 18:00")
-                    3 -> rescheduleTask(t.copy(dueAt = "${today.plusDays(1)}T09:00:00"), "Due tomorrow 09:00")
-                    4 -> rescheduleTask(t.copy(dueAt = null), "Due date cleared")
-                    5 -> deleteTask(t)
-                }
-                true
-            }
-            show()
-        }
-    }
+    private var removal: Pair<kotlinx.coroutines.Job, suspend () -> Unit>? = null
 
-    private fun deleteTask(t: ApexTask) {
-        if (store.token.isNullOrBlank() || t.id == null) return
-        runTask("Deleting todo...") {
-            client().deleteTask(t.id)
-            tasks = tasks.filter { it.id != t.id }
+    /**
+     * Shows the change at once and sends it after. If it cannot be sent, the old
+     * version comes back. Every change offers its own way back.
+     */
+    internal fun changeTasks(pairs: List<Pair<ApexTask, ApexTask>>, said: String?, sub: String = "", emoji: String = "", tone: Int = accent, canUndo: Boolean = true) {
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; renderTasks(); return }
+        val at = Instant.now().toString()
+        val next = pairs.filter { it.first.id != null }.associate { it.first.id to it.second.copy(editedAt = at) }
+        pairs.forEach { (a, _) -> a.id?.let { if (canUndo) touched.add(it) else touched.remove(it) } }
+        fun put(changes: Map<String?, ApexTask>) {
+            val known = tasks.map { it.id }.toSet()
+            tasks = (tasks.map { changes[it.id] ?: it } + changes.values.filter { it.id !in known }).filter { it.status != "deleted" }
             TaskReminderScheduler.reconcile(this, tasks)
             renderTasks()
-            statusText.text = "Task deleted."
         }
+        val going = next.values.any { it.status == "deleted" }
+        removal?.let { (job, send) -> if (job.isActive) { job.cancel(); if (said != null) scope.launch { runCatching { send() } } } }
+        removal = null
+        put(next)
+        if (said != null) cheers.show(said, emoji, sub, tone, undo = if (!canUndo) null else {
+            { hapticTap(); changeTasks(pairs.map { (a, b) -> b to a }, null, canUndo = false) }
+        })
+        val send: suspend () -> Unit = { next.values.forEach { client().saveTask(it) } }
+        val job = scope.launch {
+            // A deleted task is only sent once the chance to undo it has passed.
+            if (going) kotlinx.coroutines.delay(5_400)
+            try { send() }
+            catch (stop: kotlinx.coroutines.CancellationException) { throw stop }
+            catch (error: Throwable) { put(pairs.associate { it.first.id to it.first }); statusText.text = friendly(error) }
+        }
+        if (going) removal = job to send
     }
 
-    private fun rescheduleTask(updated: ApexTask, doneMsg: String) {
-        if (store.token.isNullOrBlank() || updated.id == null) return
-        runTask("Updating...") {
-            client().saveTask(updated)
-            tasks = tasks.map { if (it.id == updated.id) updated else it }
-            TaskReminderScheduler.reconcile(this, tasks)
-            renderTasks()
-            statusText.text = "${updated.title.take(36)} - $doneMsg"
-        }
+    internal fun finishTask(t: ApexTask) {
+        val left = tasks.count { it.id != t.id && it.status != "done" && it.status != "archived" }
+        val (head, sub) = CheerLines.taskDone(t.title, left)
+        changeTasks(listOf(t to t.copy(status = "done")), head, sub, if (left == 0) "🎉" else "✅", green)
+        if (left == 0) confetti.rain()
     }
 
-    private fun completeTask(t: ApexTask, tick: TextView) {
-        if ((store.token.isNullOrBlank() && !lanLink.linked) || t.id == null) return
-        hapticConfirm(tick)
-        tick.text = "✓"
-        tick.background = checkCircle(true, green)
-        tick.scaleX = 0.4f; tick.scaleY = 0.4f
-        tick.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(3f)).start()
-        burstFrom(tick)
-        runTask("Completing...") {
-            client().saveTask(t.copy(status = "done"))
-            tasks = tasks.map { if (it.id == t.id) it.copy(status = "done") else it }
-            TaskReminderScheduler.reconcile(this, tasks)
-            val left = tasks.count { it.status != "done" && it.status != "archived" }
-            val (head, sub) = CheerLines.taskDone(t.title, left)
-            cheers.show(head, if (left == 0) "🎉" else "✅", sub, green)
-            if (left == 0) confetti.rain()
-            tick.postDelayed({ renderTasks() }, 450)
-            statusText.text = ""
-        }
+    internal fun openSheet(title: String, onClose: () -> Unit = {}): Sheet {
+        sheet?.close()
+        lateinit var made: Sheet
+        made = Sheet(stage, panel, border2) { hideKeyboard(); if (sheet === made) sheet = null; onClose() }
+        sheet = made
+        ViewCompat.setAccessibilityPaneTitle(made, title)
+        return made
     }
 
     // Confetti from a view's centre (a checkbox, a button).
-    private fun burstFrom(view: View, count: Int = 34, power: Float = 1f, colors: IntArray = ConfettiView.COLORS) {
+    internal fun burstFrom(view: View, count: Int = 34, power: Float = 1f, colors: IntArray = ConfettiView.COLORS) {
         val at = IntArray(2); val origin = IntArray(2)
         view.getLocationInWindow(at); confetti.getLocationInWindow(origin)
         confetti.burst(at[0] - origin[0] + view.width / 2f, at[1] - origin[1] + view.height / 2f, count, power, colors)
@@ -2678,22 +2737,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun addTaskFromText(rawTitle: String, doneMsg: String = "Task added", dueAt: String? = null): Boolean {
-        val title = rawTitle.trim()
-        if (title.isBlank()) return false
-        if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return false }
+    internal fun addTaskFromText(rawTitle: String, doneMsg: String = "Task added", dueAt: String? = null): Boolean {
+        if (rawTitle.isBlank()) return false
+        val said = TaskText.read(rawTitle)
+        val title = said.title
+        val due = said.dueOr(dueAt)
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return false }
         runTask("Adding…") {
-            val created = client().saveTask(ApexTask(id = null, title = title.take(220), status = "open", dueAt = dueAt, source = "mobile"))
+            val created = client().saveTask(ApexTask(id = null, title = title.take(220), status = "open", dueAt = due, source = "mobile",
+                priority = said.priority, minutes = said.minutes, recurrence = said.recurrence))
             tasks = listOf(created) + tasks
             TaskReminderScheduler.reconcile(this, tasks)
             renderTasks()
-            statusText.text = "$doneMsg."
+            statusText.text = if (said.due != null) "Added for ${midLine(dueLabel(due!!))}." else "$doneMsg."
         }
         return true
     }
 
     private fun completeReminderTask(task: ApexTask) {
-        if (store.token.isNullOrBlank() || task.id == null) return
+        if (unlinked || task.id == null) return
         runTask("Completing reminder...") {
             val done = task.copy(status = "done")
             client().saveTask(done)
@@ -2712,136 +2774,12 @@ class MainActivity : ComponentActivity() {
     // ═══════════════════════════════════════════════════════════════════════
     // Focus session - a timer on the phone that counts as desktop focus time
     // ═══════════════════════════════════════════════════════════════════════
-    private val phoneFocus by lazy { PhoneFocus(this) }
-    private lateinit var focusCard: LinearLayout
-    private var focusPick = 25
-    private var focusTitleDraft = ""
-    private var focusScene: DayScene? = null
-    private var focusRingAt = 0f
-    private var focusClock: TextView? = null
-    private val focusTick = object : Runnable {
-        override fun run() {
-            val r = phoneFocus.running ?: return
-            val left = r.remainingMs()
-            if (left <= 0) { finishFocus(true); return }
-            val s = (left / 1000).toInt()
-            focusClock?.text = "%d:%02d".format(s / 60, s % 60)
-            focusScene?.climbTo(1f - left.toFloat() / (r.minutes * 60_000f), animate = false)
-            contentFrame.postDelayed(this, 1000)
-        }
-    }
-
-    private fun renderFocus() {
-        if (!::focusCard.isInitialized) return
-        focusCard.removeAllViews()
-        contentFrame.removeCallbacks(focusTick)
-        val r = phoneFocus.running
-        if (r != null) {
-            drawRunningFocus(r)
-            return
-        }
-        val clock = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(104), dp(104)).also { it.marginEnd = dp(18) }
-            val ring = RingView(this@MainActivity, tint(accent, 34), accent, 8f, Kinds.ink(262f, paper))
-            addView(ring, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                addView(label("$focusPick", 30f, textColor, true).apply { gravity = Gravity.CENTER; includeFontPadding = false })
-                addView(label("min", 12f, muted, false).apply { gravity = Gravity.CENTER; includeFontPadding = false })
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            ring.setProgress(focusRingAt, animate = false)
-            focusRingAt = focusPick / 60f
-            ring.post { ring.setProgress(focusRingAt) }
-        }
-        val today = phoneFocus.todayMinutes()
-        focusCard.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
-            addView(clock)
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(input("What are you working on?").apply {
-                    setText(focusTitleDraft)
-                    addTextChangedListener(object : android.text.TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                        override fun afterTextChanged(s: android.text.Editable?) { focusTitleDraft = s?.toString().orEmpty() }
-                    })
-                })
-                addView(label(if (today > 0) "${fmtMins(today)} focused today" else "Nothing focused yet today", 12.5f, if (today > 0) green else muted, false)
-                    .apply { setPadding(dp(2), dp(10), 0, 0) })
-            })
-        })
-        focusCard.addView(space(12))
-        focusCard.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            listOf(15, 25, 45, 60).forEach { m -> addView(segment("$m min", focusPick == m) { focusPick = m; renderFocus() }) }
-        })
-        focusCard.addView(space(12))
-        focusCard.addView(baseButton("Start focus", accent, bg) { startFocus() }.fullWidth())
-    }
-
-    // The flag climbs the peak as the timer runs.
-    private fun drawRunningFocus(r: PhoneFocus.Running) {
-        val ends = java.time.Instant.ofEpochMilli(r.endsAt).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
-        val scene = DayScene(this)
-        val clock = label("", 46f, Color.WHITE, true).apply { letterSpacing = -0.02f; includeFontPadding = false }
-        focusCard.addView(FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(172))
-            addView(scene, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(18), 0, dp(18), 0)
-                addView(label(r.title, 15f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                addView(space(4))
-                addView(clock)
-                addView(space(6))
-                addView(label("of ${r.minutes} min, ends ${"%02d:%02d".format(ends.hour, ends.minute)}", 13f, 0xE6FFFFFF.toInt(), false))
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        })
-        focusScene = scene; focusClock = clock
-        focusCard.addView(space(12))
-        focusCard.addView(quietButton("Stop early") { finishFocus(false) }.fullWidth())
-        focusTick.run()
-    }
-
-    private fun startFocus() {
-        val r = phoneFocus.start(focusTitleDraft.trim(), focusPick)
-        hapticConfirm()
-        renderFocus()
-        cheers.show("Focus on", "🎯", "${r.minutes} minutes. The phone nudges you off distracting apps if Zen blocker is on.", green)
-        scope.launch {
-            runCatching { client().setFocus(true, r.title, java.time.Instant.ofEpochMilli(r.endsAt).toString()) }
-        }
-    }
-
-    private fun finishFocus(completed: Boolean) {
-        contentFrame.removeCallbacks(focusTick)
-        val minutes = phoneFocus.finish(completed)
-        renderFocus()
-        if (completed) {
-            hapticConfirm()
-            confetti.post { confetti.cannons() }
-            val (head, sub) = CheerLines.focus(minutes)
-            cheers.show(head, "🎯", sub, green)
-        } else if (minutes > 0) {
-            cheers.show("Logged $minutes min", "⏱", "Partial blocks still count.", sky)
-        }
-        scope.launch {
-            runCatching { client().setFocus(false, null, null) }
-            runCatching { phoneFocus.sync(client()) }
-        }
-    }
+    internal val focus by lazy { FocusPanel(this) }
 
     private fun buildActivityTab(): LinearLayout = tabColumn {
-        val focus = fold("activity.focus", "Focus", open = true)
-        focusCard = focus.body
-        addView(focus.view)
-        renderFocus()
+        val focusFold = fold("activity.focus", "Focus", open = true)
+        addView(focusFold.view)
+        focus.attachCard(focusFold.body)
 
         val screen = fold("activity.screen", "Screen time", open = true)
         usageTotalText = screen.summary
@@ -2975,7 +2913,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun fmtMins(total: Int): String {
+    internal fun fmtMins(total: Int): String {
         val h = total / 60; val m = total % 60
         return if (h > 0) "${h}h ${m}m" else "${m}m"
     }
@@ -3077,11 +3015,6 @@ class MainActivity : ComponentActivity() {
             if (paired) {
                 addView(settingRow("Sync now", "") { refreshFromServer(asked = true); syncUsage() })
                 addView(settingRow("Pair again with a QR code", "") { launchScan() })
-                addView(settingRow("Open Apex in a browser", "") {
-                    val base = store.apiBase.trim().trimEnd('/').ifBlank { ApexStore.DEFAULT_API_BASE }
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/web"))) }
-                        .onFailure { statusText.text = "No browser available." }
-                })
             } else {
                 addView(space(10))
                 addView(wideButton("Scan the QR code") { launchScan() })
@@ -3178,6 +3111,7 @@ class MainActivity : ComponentActivity() {
                 ZenWatchService.ensure(this@MainActivity)
                 renderLimits(rows)
             })
+            addView(toggleRow("Solve a puzzle for extra time", "", PhoneLimits(this@MainActivity).puzzle) { on -> PhoneLimits(this@MainActivity).puzzle = on })
             addView(space(6))
             addView(rows)
             renderLimits(rows)
@@ -3251,6 +3185,7 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         addView(label(value, 14f, accent, true))
+        role()
         setOnClickListener { hapticTap(this); onClick() }
     }
 
@@ -3335,9 +3270,14 @@ class MainActivity : ComponentActivity() {
             }
             col.addView(label(title, 14f, textColor, false))
             if (sub.isNotBlank()) col.addView(label(sub, 12f, faint, false))
+            col.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(col)
+            setOnClickListener { hapticTap(this); (getChildAt(1) as android.widget.Switch).toggle() }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             addView(android.widget.Switch(this@MainActivity).apply {
                 isChecked = initial
+                minHeight = dp(48)
+                contentDescription = if (sub.isBlank()) title else "$title. $sub"
                 tintSwitch(this)
                 setOnCheckedChangeListener { buttonView, on ->
                     if (buttonView.isPressed) hapticTap(buttonView)
@@ -3403,56 +3343,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Emergency stop from the phone — POST /focus/stop; the desktop watcher
-    // force-ends the block (even a locked Zen) and the banner clears.
-    private fun confirmEmergencyStop() {
-        if (store.token.isNullOrBlank()) { statusText.text = "Pair first to stop a desktop block."; return }
-        hapticPress()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Stop focus everywhere?")
-            .setMessage("This ends the active timer or Zen block on desktop and clears the phone blocker.")
-            .setPositiveButton("Stop now") { _, _ ->
-                hapticConfirm()
-                runTask("Stopping focus...") {
-                    client().stopFocus()
-                    if (::focusBanner.isInitialized) focusBanner.visibility = View.GONE
-                    statusText.text = "Focus block stopped."
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
+    // The guard runs whenever the blocker is on, so a desktop block that starts
+    // later is caught within seconds.
     private fun checkFocusState() {
-        if (store.token.isNullOrBlank()) return
-        scope.launch {
-            val focus = try { client().focus() } catch (_: Throwable) { return@launch }
-            if (::focusBanner.isInitialized) {
-                if (focus.active) {
-                    val until = focus.endsAt?.let { "Until ${shortTime(it)}" } ?: "No end time set"
-                    // mode-derived so a plain timer reads "FOCUS TIMER" and a
-                    // Zen block reads "ZEN - STRICT" etc. (was always strict).
-                    val eff = focus.effectiveIntensity
-                    val heading = if (eff == "notify") "Focus timer active" else "Zen ${eff.uppercase()} active"
-                    focusBannerTitle.text = heading
-                    focusBannerTitle.setTextColor(if (eff == "notify") accent else amber)
-                    focusBannerDetail.text = "${focus.title ?: "Focus"}  ·  $until"
-                    focusBanner.background = rippleRounded(panel2, dp(16), if (eff == "notify") accent else amber)
-                    focusBanner.visibility = View.VISIBLE
-                } else {
-                    focusBanner.visibility = View.GONE
-                }
-            }
-            // The guard is persistent: run it whenever the blocker is on (it
-            // polls /focus itself and enforces only while a block is live), so a
-            // desktop Zen that starts later is caught within seconds instead of
-            // waiting for the app to be reopened.
-            if (store.blockerEnabled) {
-                ZenWatchService.start(this@MainActivity)
-            } else {
-                ZenWatchService.ensure(this@MainActivity)
-            }
-        }
+        focus.poll()
+        ZenWatchService.ensure(this)
     }
 
     // [sentinel] Arm/disarm speech capture on the desktop from the phone.
@@ -3754,7 +3649,7 @@ class MainActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
-            addView(field("Code from PC (Settings > Mobile > Wi-Fi link)", codeField))
+            addView(field("On your PC: Settings, Phone and sync", codeField))
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Link over Wi-Fi")
@@ -3771,7 +3666,7 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
-    private fun client(): ApexApiClient {
+    internal fun client(): ApexApiClient {
         val base = (if (::apiBaseInput.isInitialized) apiBaseInput.text.toString() else store.apiBase)
             .trim().trimEnd('/').ifBlank { ApexStore.DEFAULT_API_BASE }
         store.apiBase = base
@@ -3782,8 +3677,8 @@ class MainActivity : ComponentActivity() {
     // Loads quietly: the page already shows the last known plan, so only a
     // refresh the user asked for reports a problem. One part failing does not
     // hold back the others.
-    private fun refreshFromServer(asked: Boolean = false) {
-        if (store.token.isNullOrBlank()) { return }
+    internal fun refreshFromServer(asked: Boolean = false) {
+        if (unlinked) { return }
         scope.launch {
             val api = client()
             var problem: Throwable? = null
@@ -3810,6 +3705,7 @@ class MainActivity : ComponentActivity() {
             stopSpinners()
 
             if (routine != null) {
+                if (routine.tips != currentRoutine?.tips) touched.clear()
                 currentRoutine = routine
                 store.lastRoutineSummary = buildString {
                     append("Morning ${routine.wakeTime ?: "--"}   -   Night ${routine.sleepTime ?: "--"}")
@@ -3838,13 +3734,13 @@ class MainActivity : ComponentActivity() {
             checkFocusState()
             if (ApexApiClient.lastRoute == "cloud" && !lanLink.linked) tryAutoLink()
             loadProgress()
-            runCatching { phoneFocus.sync(client()) }
+            runCatching { focus.phone.sync(client()) }
             syncJournal(quiet = true)
         }
     }
 
     // Says what to do, never the server's own text.
-    private fun friendly(error: Throwable?): String {
+    internal fun friendly(error: Throwable?): String {
         val text = error?.message.orEmpty()
         val answered = Regex("^(Apex API|Desktop \\(Wi-Fi\\)) (\\d{3})").find(text)?.groupValues?.get(2)?.toInt()
         return when {
@@ -3856,7 +3752,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun markRoutine(kind: String) {
-        if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return }
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         runTask("Logging...") {
             client().markEvent(kind)
             reminders = client().dueReminders()
@@ -3866,7 +3762,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun markObjectiveDone() {
-        if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return }
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         runTask("Marking goal...") {
             client().markEvent("objective_done")
             statusText.text = "Goal marked done."
@@ -3875,7 +3771,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncUsage() {
-        if (store.token.isNullOrBlank()) { statusText.text = "Connect your desktop in Settings first."; return }
+        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         if (!WellbeingReader.hasUsageAccess(this)) {
             statusText.text = "Allow screen time access first."
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -3992,7 +3888,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun hapticTap(view: View? = null) {
+    internal fun hapticTap(view: View? = null) {
         val target = view ?: if (::contentFrame.isInitialized) contentFrame else null
         target?.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
@@ -4000,7 +3896,7 @@ class MainActivity : ComponentActivity() {
     // Springy press feedback: tap dips the view, release overshoots back like a
     // physical key. Returns false so the underlying click still fires.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private fun View.pressable(scaleTo: Float = 0.94f): View = apply {
+    internal fun View.pressable(scaleTo: Float = 0.94f): View = apply {
         setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN ->
@@ -4023,15 +3919,16 @@ class MainActivity : ComponentActivity() {
 
     // Cards/rows fade up one after another so a tab reads as "assembling"
     // rather than snapping in all at once.
-    private fun staggerChildren(container: ViewGroup, rise: Int = 16, step: Long = 45L) {
+    private fun staggerChildren(container: ViewGroup, rise: Int = 14, step: Long = 24L) {
+        if (!Motion.on) return
         for (i in 0 until container.childCount) {
             val child = container.getChildAt(i)
             child.alpha = 0f
             child.translationY = dp(rise).toFloat()
             child.animate().alpha(1f).translationY(0f)
-                .setStartDelay(step * i)
-                .setDuration(360)
-                .setInterpolator(DecelerateInterpolator())
+                .setStartDelay(step * minOf(i, 9))
+                .setDuration(280)
+                .setInterpolator(Motion.ease)
                 .start()
         }
     }
@@ -4041,7 +3938,7 @@ class MainActivity : ComponentActivity() {
         target?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
 
-    private fun hapticConfirm(view: View? = null) {
+    internal fun hapticConfirm(view: View? = null) {
         val target = view ?: if (::contentFrame.isInitialized) contentFrame else null
         target?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
     }
@@ -4101,7 +3998,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun Button.fullWidth(): Button = apply {
+    internal fun Button.fullWidth(): Button = apply {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
@@ -4130,15 +4027,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun actionButton(textValue: String, onClick: () -> Unit): Button =
+    internal fun actionButton(textValue: String, onClick: () -> Unit): Button =
         baseButton(textValue, accent, bg, onClick)
 
-    private fun quietButton(textValue: String, onClick: () -> Unit): Button =
+    internal fun quietButton(textValue: String, onClick: () -> Unit): Button =
         baseButton(textValue, panel2, textColor, onClick).apply {
             background = rippleRounded(panel2, dp(14), Color.TRANSPARENT)
         }
 
-    private fun wideButton(textValue: String, onClick: () -> Unit): Button =
+    internal fun wideButton(textValue: String, onClick: () -> Unit): Button =
         baseButton(textValue, accent, bg, onClick).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             minHeight = dp(48)
@@ -4200,7 +4097,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun input(hintText: String): EditText {
+    internal fun input(hintText: String): EditText {
         return EditText(this).apply {
             hint = hintText
             setHintTextColor(faint)
@@ -4217,28 +4114,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun label(value: String, sp: Float, color: Int, bold: Boolean): TextView {
+    internal fun label(value: String, sp: Float, color: Int, bold: Boolean): TextView {
         return TextView(this).apply {
             text = value
             setTextColor(color)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+            // Nothing the app writes is smaller than this; the phone's own text size scales it further.
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.coerceAtLeast(13f))
             // Real medium weight — faux-bold smears on dark backgrounds.
             if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setLineSpacing(dp(3).toFloat(), 1.0f)
         }
     }
 
-    private fun space(height: Int): View =
+    internal fun space(height: Int): View =
         View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
 
     private fun dot(color: Int): GradientDrawable =
         GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
     private fun setStatusDot(ok: Boolean) {
-        if (::offlineText.isInitialized) offlineText.visibility = if (ok || store.token.isNullOrBlank()) View.GONE else View.VISIBLE
+        if (::offlineText.isInitialized) offlineText.visibility = if (ok || unlinked) View.GONE else View.VISIBLE
     }
 
-    private fun rounded(fill: Int, radius: Int, stroke: Int): GradientDrawable {
+    internal fun rounded(fill: Int, radius: Int, stroke: Int): GradientDrawable {
         return GradientDrawable().apply {
             setColor(fill)
             cornerRadius = radius.toFloat()
@@ -4246,13 +4144,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun rippleRounded(fill: Int, radius: Int, stroke: Int): Drawable {
+    internal fun rippleRounded(fill: Int, radius: Int, stroke: Int): Drawable {
         val content = rounded(fill, radius, stroke)
         val mask = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = radius.toFloat() }
         return RippleDrawable(ColorStateList.valueOf(Color.parseColor("#33FFFFFF")), content, mask)
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
+    internal fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     // ends_at / timestamps from the API are UTC ISO. Render them in the
     // phone's LOCAL zone — the old string-slice showed raw UTC (a 10:08 IST
@@ -4296,6 +4194,7 @@ class MainActivity : ComponentActivity() {
             setImageResource(R.drawable.ic_chevron)
             imageTintList = ColorStateList.valueOf(faint)
             rotation = if (initially) 180f else 0f
+            tag = initially
             layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).also { it.marginStart = dp(8) }
         }
         val view = LinearLayout(this).apply {
@@ -4310,11 +4209,14 @@ class MainActivity : ComponentActivity() {
                 })
                 addView(summary)
                 addView(arrow)
+                heading().role().state(if (initially) "Open" else "Closed")
                 setOnClickListener {
                     hapticTap(this)
-                    val now = body.visibility != View.VISIBLE
-                    body.visibility = if (now) View.VISIBLE else View.GONE
-                    arrow.animate().rotation(if (now) 180f else 0f).setDuration(150).start()
+                    val now = arrow.tag != true
+                    arrow.tag = now
+                    state(if (now) "Open" else "Closed")
+                    Motion.expand(body, now)
+                    arrow.animate().rotation(if (now) 180f else 0f).setDuration(240).setInterpolator(Motion.ease).start()
                     if (onToggle == null) prefs.edit().putBoolean(key, now).apply() else onToggle(now)
                 }
             })
@@ -4351,13 +4253,18 @@ class MainActivity : ComponentActivity() {
         addView(hairline())
     }
 
-    private fun linkText(text: String, color: Int = accent, onClick: (View) -> Unit): TextView = label(text, 14f, color, true).apply {
+    internal fun linkText(text: String, color: Int = accent, onClick: (View) -> Unit): TextView = label(text, 14f, color, true).apply {
+        minHeight = dp(48)
+        gravity = Gravity.CENTER_VERTICAL
         setPadding(0, dp(12), 0, dp(12))
+        role()
         setOnClickListener { hapticTap(this); onClick(this) }
     }
 
-    private fun segment(text: String, on: Boolean, onClick: () -> Unit): TextView = label(text, 13.5f, if (on) accent else muted, on).apply {
+    internal fun segment(text: String, on: Boolean, onClick: () -> Unit): TextView = label(text, 13.5f, if (on) accent else muted, on).apply {
         gravity = Gravity.CENTER
+        minHeight = dp(48)
+        role(selected = on)
         setPadding(dp(4), dp(10), dp(4), dp(10))
         background = rippleRounded(if (on) accentSoft else Color.TRANSPARENT, dp(12), Color.TRANSPARENT)
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -4390,15 +4297,19 @@ class MainActivity : ComponentActivity() {
         row.setOnClickListener {
             hapticTap(row)
             row.visibility = View.GONE
-            panelBox.visibility = View.VISIBLE
-            focusAndType(field)
+            // A field without height cannot hold the cursor, so typing starts once it is open.
+            Motion.expand(panelBox, true) {
+                focusAndType(field)
+                // Once the keyboard is up, the whole form should still be in view.
+                panelBox.postDelayed({ panelBox.requestRectangleOnScreen(android.graphics.Rect(0, 0, panelBox.width, panelBox.height + dp(8))) }, 480)
+            }
         }
-        field = panelBox.form { hideKeyboard(); panelBox.visibility = View.GONE; row.visibility = View.VISIBLE }
+        field = panelBox.form { hideKeyboard(); Motion.expand(panelBox, false) { row.visibility = View.VISIBLE } }
         addView(row)
         addView(panelBox)
     }
 
-    private fun composerActions(close: () -> Unit, save: String, extra: Pair<String, () -> Unit>? = null, onSave: () -> Unit): LinearLayout =
+    internal fun composerActions(close: () -> Unit, save: String, extra: Pair<String, () -> Unit>? = null, onSave: () -> Unit): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -4409,7 +4320,7 @@ class MainActivity : ComponentActivity() {
             addView(actionButton(save) { onSave() })
         }
 
-    private fun focusAndType(field: View?) {
+    internal fun focusAndType(field: View?) {
         field ?: return
         field.requestFocus()
         field.postDelayed({
@@ -4418,7 +4329,7 @@ class MainActivity : ComponentActivity() {
         }, 120)
     }
 
-    private fun hideKeyboard() {
+    internal fun hideKeyboard() {
         currentFocus?.let { v ->
             (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .hideSoftInputFromWindow(v.windowToken, 0)

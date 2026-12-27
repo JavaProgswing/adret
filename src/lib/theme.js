@@ -83,11 +83,23 @@ export async function applyTheme({ persistMigration = false } = {}) {
       setProp('--primary-label',luminance(hex)>0.179?'#080b10':'#fff');
       setProp('--button',fill);setProp('--button-label',luminance(fill)>0.2?'#080b10':'#fff');
     }
+    keepCardColors(root, light);
     return preset.mode;
   } catch {
     root.dataset.theme = "dark";
     return "dark";
   }
+}
+
+// Alerts that appear over other apps are drawn by the main process; they read their colours from here.
+let kept = "";
+function keepCardColors(root, light) {
+  const css = getComputedStyle(root), pick = (k) => css.getPropertyValue(k).trim();
+  const card = { light, bg: pick("--bg-elev"), text: pick("--text"), dim: pick("--text-dim"), line: pick("--border-strong"), fill: pick("--bg-elev-2"), main: pick("--button"), label: pick("--button-label") };
+  const text = JSON.stringify(card);
+  if (text === kept) return;
+  kept = text;
+  try { api?.settings?.set?.("ui.cardColors", text); } catch { /* the plain colours still work */ }
 }
 
 /** Re-apply whenever the main process says an appearance setting changed. Returns an unsubscribe. */

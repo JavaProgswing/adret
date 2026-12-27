@@ -27,7 +27,7 @@ const PAGES = [...MODULES.map((m) => ({ route: m.id, title: m.label })),
   { route: "focus-shield", title: "Protection", words: "limits block apps shield" },
   { route: "music", title: "Music", words: "spotify playlist" }];
 const TILES = { today: "sun", plan: "task", focus: "timer", notes: "pen", journal: "book", assistant: "spark", practice: "dsa", progress: "chart", network: "net", settings: "window", "plan-schedule": "calendar", "focus-activity": "phone", "focus-shield": "shield", music: "play" };
-export const LABELS = { task: "Task", project: "Project", track: "Track", topic: "Topic", note: "Note", person: "Person", class: "Class", page: "Page", setting: "Setting", command: "Action", ask: "Ask", add: "Add", do: "Do" };
+export const LABELS = { task: "Task", project: "Project", track: "Track", topic: "Topic", note: "Note", person: "Person", class: "Class", page: "Page", setting: "Setting", command: "Action", tip: "", ask: "Ask", add: "Add", do: "Do" };
 
 /** Every typed word has to start a word in the title or the extra words. */
 const matches = (text, ...where) => {
@@ -63,7 +63,15 @@ function draftRow(draft) {
   if (draft.task) return row((draft.kind === "pin" ? "Pick for today: " : "Mark done: ") + draft.title, "", draft.kind === "pin" ? "sun" : "task");
   return null;
 }
-const item = (r) => ({ type: r.kind, key: r.kind + r.id, title: r.title, detail: r.due && r.detail !== "Picked for today" ? "Due " + day(r.due) : r.detail, done: r.done, picture: r.picture, open: { open: { kind: r.kind, id: r.id, title: r.title, track: r.track } } });
+/** One order about saved tasks: a single certain change runs at once, everything else is shown first. */
+function editRow(e, n) {
+  if (e.kind === "undo") return { type: "do", key: "undo", title: e.label, tile: "task", undo: true };
+  const one = e.changes.length === 1 && e.changes[0];
+  const tile = { delete: "task", done: "task", move: "calendar", repeat: "calendar", length: "timer", steps: "task" }[e.op] || "pen";
+  return { type: "do", key: "edit" + n, title: e.label, detail: one ? (one.from && e.op !== "done" ? "Now " + one.from : "") : e.changes.slice(0, 3).map((c) => c.title).join(", ") + (e.changes.length > 3 ? " and " + (e.changes.length - 3) + " more" : ""), tile, plan: e, now: !!one && e.sure && e.op !== "delete" };
+}
+const tipRow = (t) => ({ type: "tip", key: t.id, title: t.title, detail: t.detail, tile: t.tile, action: t.action, tip: t });
+const item = (r) => ({ type: r.kind, key: r.kind + r.id, title: r.title, detail: r.due && r.detail !== "Picked for today" ? "Due " + day(r.due) : r.detail, done: r.done, picture: r.picture, look: r.look, open: { open: { kind: r.kind, id: r.id, title: r.title, track: r.track } } });
 
 export function rows({ text = "", found = {}, timer = null, daily = false }) {
   const { kind, body } = intent(text), results = (found.rows || []).map(item);
@@ -72,8 +80,11 @@ export function rows({ text = "", found = {}, timer = null, daily = false }) {
   if (!text.trim()) return [
     ...(timer ? [{ type: "command", key: "finish", command: "finish", title: "Finish " + timer.title, tile: "timer" }, { type: "command", key: "extend", command: "extend", title: "Add 5 minutes", tile: "timer" }]
       : [{ type: "command", key: "focus", command: "focus", title: "Start focus", tile: "timer" }]),
+    ...(found.undo ? [editRow({ kind: "undo", label: "Undo: " + found.undo })] : []),
+    ...(found.tips || []).map(tipRow),
     ...results,
-    ...["Plan the rest of my day", "Where did my time go?", "What am I behind on?"].map((q, n) => ({ type: "ask", key: "q" + n, ask: q, title: q, tile: ["calendar", "chart", "flame"][n] })),
+    { type: "ask", key: "q0", title: "Plan the rest of my day", tile: "calendar", rearrange: "Plan the rest of my day" },
+    { type: "ask", key: "q1", title: "Where did my time go?", tile: "chart", ask: "Where did my time go?" },
   ];
   if (!body) return [];
   if (kind === "ask") return [ask, ...results.slice(0, 4)];
@@ -85,7 +96,11 @@ export function rows({ text = "", found = {}, timer = null, daily = false }) {
   if (kind === "task") return [task];
   const draft = draftRow(found.draft), where = places(body), best = where.filter((p) => p.exact), rest = where.filter((p) => !p.exact);
   const extras = [task, add("note", "Save as a note", "", "pen"), ask];
-  if (draft) return [draft, ...results.slice(0, 3), ask];
+  const edits = (found.edits || []).map(editRow), guide = found.guide;
+  if (draft && !(edits.length && found.draft.kind === "complete")) return [draft, ...results.slice(0, 3), ask];
+  if (edits.length) return found.edits[0].changes?.length > 1 ? [...edits, ask] : [...edits, ...results.slice(0, 3), task, ask];
+  if (guide) return [{ type: "ask", key: "guide", title: (guide.stuck ? "Find a first step for " : "Break down ") + guide.title, tile: "bulb", guide }, ...results.slice(0, 3), ask, task];
+  if (found.plan) return [{ type: "ask", key: "plan", title: "Rearrange my tasks: " + body, tile: "calendar", rearrange: body }, ask, ...results.slice(0, 3), task];
   if (isQuestion(body)) return [ask, ...results.slice(0, 6), task];
   // Pages and settings named after the words come before items that only mention them.
   const mentions = new Set((found.rows || []).filter((r) => r.score < 4).map((r) => r.kind + r.id));

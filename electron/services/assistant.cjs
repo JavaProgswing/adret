@@ -209,7 +209,10 @@ async function chat(input={}, {owner,canReadDiary,onToken}={}) {
     }
     acquired=true;thread.busy=true;thread.controller=new AbortController();
     const tools=value.workspace&&value.mode==='work'&&!value.noteIds.length;
-    const draft=tools?actions.propose(message):null;
+    const asked=tools?actions.propose(message):null;
+    // "push the lab report to friday" is a change to a saved task, shown for a yes first.
+    const edit=tools&&(!asked||asked.kind==='complete')?require('./task-edit.cjs').propose(message)[0]:null;
+    const draft=edit?.kind==='edit'?edit:asked;
     const summarize=tools&&!draft&&recap.isRecap(message);
     const exact=tools&&!draft&&!summarize?(value.provider==='local'&&value.date===workspace.day()&&require('./insights.cjs').answer(message))||recap.activityAnswer(message,value):null;
     const scope=summarize?{...value,...recap.range(message,value)}:value;

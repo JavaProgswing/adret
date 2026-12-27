@@ -47,9 +47,9 @@ export function Glyph({kind,size=18}){
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SHAPES[kind]||SHAPES.task}</svg>;
 }
 /** A small tinted square. Give a `kind`, or `of` texts to recognise one from. */
-export function Tile({kind,of=[],other='task',quiet}){
-  const k=kind||kindOf(...of)||other;
-  return <span className="tile" data-kind={k} data-quiet={quiet||undefined} aria-hidden="true"><Glyph kind={k}/></span>;
+export function Tile({kind,of=[],other='task',quiet,look}){
+  const k=look?.icon||kind||kindOf(...of)||other;
+  return <span className="tile" data-kind={k} style={look?.hue!=null&&!quiet?{'--h':look.hue}:undefined} data-quiet={quiet||undefined} aria-hidden="true"><Glyph kind={k}/></span>;
 }
 /** Shares of a whole as a ring: `parts` are {name, value, hue}. Dims all but `picked`. */
 export function Donut({parts,picked,children}){

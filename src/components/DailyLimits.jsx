@@ -24,6 +24,10 @@ export default function DailyLimits(){
       <span className="fill"><strong>Daily limits</strong><small>When time runs out, Apex covers the screen. Lower limits apply now, higher ones from tomorrow.</small></span>
       <input role="switch" type="checkbox" aria-label="Daily limits" checked={data.enabled} onChange={e=>save({enabled:e.target.checked})}/>
     </label>
+    <label className="preference-row" data-off={!data.enabled||undefined}>
+      <span className="fill"><strong>Puzzle for extra time</strong><small>Two short questions before the 10 more minutes.</small></span>
+      <input role="switch" type="checkbox" aria-label="Puzzle for extra time" disabled={!data.enabled} checked={data.puzzle} onChange={e=>save({puzzle:e.target.checked})}/>
+    </label>
     {error&&<div className="product-notice error" role="alert">{error}</div>}
     {data.groups.map(g=>{
       const max=g.limit===null?null:g.limit+g.extra,full=max!==null&&g.used>=max;

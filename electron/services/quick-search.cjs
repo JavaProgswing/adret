@@ -25,6 +25,7 @@ function score(list,title,extra=''){
   if(name===list.join(' '))total+=20;
   return total/list.length;
 }
+const lookOf=t=>{try{return typeof t.look==='string'?JSON.parse(t.look):t.look||undefined;}catch{return undefined;}};
 const hasTable=(d,name)=>!!d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 const snippet=(body,list)=>{
   const flat=String(body||'').replace(/[#*_`>[\]]+/g,'').replace(/\s+/g,' ').trim(),low=flat.toLowerCase();
@@ -39,8 +40,8 @@ function local(list){
     // Finished work that only mentions the word in its description is noise.
     if(n&&!(more.done&&n<4))rows.push({kind,id,title,detail,score:n+(more.lift||0),...more});
   };
-  for(const t of d.prepare("SELECT id,title,description,category,deadline,course_code,completed,COALESCE(kind,'task') kind FROM tasks WHERE completed=0 OR date(completed_at)>=date('now','-30 days')").all())
-    add('task',t.id,t.title,t.completed?'Done':t.kind==='habit'?'Habit':t.category||'',[t.description,t.category,t.course_code].join(' '),{done:!!t.completed,due:t.completed?null:t.deadline,lift:t.completed?-3:1});
+  for(const t of d.prepare("SELECT id,look,title,description,category,deadline,course_code,completed,COALESCE(kind,'task') kind FROM tasks WHERE completed=0 OR date(completed_at)>=date('now','-30 days')").all())
+    add('task',t.id,t.title,t.completed?'Done':t.kind==='habit'?'Habit':t.category||'',[t.description,t.category,t.course_code].join(' '),{look:lookOf(t),done:!!t.completed,due:t.completed?null:t.deadline,lift:t.completed?-3:1});
   for(const l of workspace.list().lanes){
     const project=['project','hackathon'].includes(l.kind);
     add(project?'project':'track',l.id,l.title,l.next_step||(project?'Project':'Track'),[l.outcome,l.next_step].join(' '),{lift:l.status==='active'?1:-2});
@@ -89,16 +90,20 @@ function start(){
   const {tasks,picks}=workspace.list();
   return tasks.filter(t=>(!t.kind||t.kind==='task')&&(picks.includes(t.id)||t.deadline))
     .sort((a,b)=>picks.includes(b.id)-picks.includes(a.id)||String(a.deadline||'9999').localeCompare(String(b.deadline||'9999')))
-    .slice(0,3).map(t=>({kind:'task',id:t.id,title:t.title,detail:picks.includes(t.id)?'Picked for today':'',due:t.deadline}));
+    .slice(0,3).map(t=>({kind:'task',id:t.id,title:t.title,detail:picks.includes(t.id)?'Picked for today':'',due:t.deadline,look:lookOf(t)}));
 }
 /** Everything the quick bar needs for one line of text. */
 async function find(text){
   const clean=String(text||'').trim().slice(0,300);
-  if(!clean)return {rows:start(),draft:null};
+  const safe=(name,fn,or)=>{try{return fn();}catch(e){console.warn('[quick-search] '+name+':',e.message);return or;}};
+  const edit=safe('edits',()=>require('./task-edit.cjs'));
+  if(!clean)return {rows:start(),draft:null,tips:safe('tips',()=>require('./suggest.cjs').list(),[]).slice(0,3),undo:edit?.canUndo()||null};
   const parse=require('./quick-parse.cjs');
   let draft=null;
   try{draft=require('./assistant-actions.cjs').propose(clean);}catch(e){console.warn('[quick-search] draft:',e.message);}
-  return {rows:await search(clean),draft,task:parse.task(clean),focus:parse.focus(clean.replace(/^(?:f|focus):\s*/i,''))};
+  const guide=safe('guide',()=>require('./task-guide.cjs'));
+  return {rows:await search(clean),draft,edits:safe('edits',()=>edit.propose(clean),[]),guide:safe('guide',()=>guide.breakdown(clean),null),plan:!!guide?.wants(clean),
+    task:parse.task(clean),focus:parse.focus(clean.replace(/^(?:f|focus):\s*/i,''))};
 }
 /** Matching rows for a question, loosened word by word until something fits. */
 async function evidence(question,{noteText=false}={}){

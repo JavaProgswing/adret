@@ -34,12 +34,13 @@ function config(now=Date.now()){
     next=null;
     db.setSetting('limits.config',JSON.stringify({...saved,limits,next}));
   }
-  return {enabled:saved.enabled!==false,limits,next:next||null};
+  return {enabled:saved.enabled!==false,puzzle:saved.puzzle!==false,limits,next:next||null};
 }
 const rank=n=>n===null?Infinity:n;
 function save(input={},now=Date.now()){
   const cur=config(now);
   if(typeof input.enabled==='boolean')cur.enabled=input.enabled;
+  if(typeof input.puzzle==='boolean')cur.puzzle=input.puzzle;
   if(input.limits)for(const g of GROUPS){
     if(!Object.hasOwn(input.limits,g.key))continue;
     const value=input.limits[g.key];
@@ -152,7 +153,7 @@ function phone(now=Date.now()){
 }
 function state(now=Date.now()){
   const cfg=config(now),used=usage(now),more=extras(now),mobile=phone(now);
-  return {enabled:cfg.enabled,choices:CHOICES,games:known.size,groups:GROUPS.map(g=>({key:g.key,label:g.label,limit:cfg.limits[g.key],
+  return {enabled:cfg.enabled,puzzle:cfg.puzzle,choices:CHOICES,games:known.size,groups:GROUPS.map(g=>({key:g.key,label:g.label,limit:cfg.limits[g.key],
     tomorrow:cfg.next&&Object.hasOwn(cfg.next.limits,g.key)?cfg.next.limits[g.key]:undefined,
     used:Math.floor((used[g.key]||0)/60),extra:(more[g.key]||0)*EXTRA_MIN,phone:mobile[g.key]}))};
 }

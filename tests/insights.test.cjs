@@ -23,7 +23,7 @@ test('contests show in Reminders, due only within a day, never after the start',
 });
 test('the phone gets the same contests, and an empty day does not fail',()=>{
   const app=load(),now=new Date();
-  assert.deepEqual(app.get('routine').dayForSync(now),{study:[],contests:[]});
+  const {study,contests}=app.get('routine').dayForSync(now);assert.deepEqual({study,contests},{study:[],contests:[]});
   app.settings['contests.upcoming']=JSON.stringify({items:[contest('soon',+now+HOUR)]});
   const day=app.get('routine').dayForSync(now);
   assert.equal(day.contests[0].title,'Round soon');assert.equal(+new Date(day.contests[0].start),+now+HOUR);

@@ -89,8 +89,14 @@ class LanLink(context: Context) {
 
     fun harborCalls(calls: org.json.JSONArray): JSONObject = harborPost("/harbor/calls", JSONObject().put("calls", calls))
 
+    // Search, changes, steps and answers from the PC's own engine: Wi-Fi only too.
+    fun quick(what: String, body: JSONObject): JSONObject = harborPost("/quick/$what", body)
+
+    // The PC's own focus timer: state, start, extend, break, resume, stop.
+    fun focus(body: JSONObject): JSONObject = harborPost("/focus/control", body)
+
     private fun harborPost(path: String, body: JSONObject): JSONObject {
-        val hub = base ?: rediscover() ?: error("Harbor runs on your PC. Join the same Wi-Fi as the PC (Settings → Wi-Fi link).")
+        val hub = base ?: rediscover() ?: error("Your PC was not found. Join the same Wi-Fi as the PC.")
         val tok = token ?: error("Link this phone to your PC first (Settings → Wi-Fi link).")
         fun attempt(b: String): JSONObject {
             val req = Request.Builder().url(b + path).header("Authorization", "Bearer $tok")

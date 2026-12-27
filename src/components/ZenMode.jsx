@@ -63,7 +63,6 @@ export default function ZenMode({ onChanged, onActiveChange, openSignal = 0, hid
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [message, setMessage] = useState(null);
-  const [violation, setViolation] = useState(null);
   const [playlistState, setPlaylistState] = useState(null);
   const [lastSummary, setLastSummary] = useState(null);
   const [expanded, setExpanded] = useState(false);
@@ -84,21 +83,13 @@ export default function ZenMode({ onChanged, onActiveChange, openSignal = 0, hid
       if (next) setReview(null); // fresh session → drop the previous review
       if (payload?.timer !== undefined) setActiveTimer(payload.timer || null);
       onActiveChange?.(!!next, next);
-      if (payload?.violation) setViolation(payload.violation);
       if (payload?.playlist) setPlaylistState(payload.playlist);
       if (payload?.ended) {
         setLastSummary(payload.ended);
-        setViolation(null);
         setCheckin(null);
         loadHistory();
       }
       onChanged?.();
-    });
-    const offViolation = api.zen?.onViolation?.((payload) => {
-      setViolation({
-        foreground: payload?.foreground,
-        reason: payload?.reason,
-      });
     });
     const offTimer = api.timer?.onUpdate?.((t) => setActiveTimer(t || null));
     const offCheckin = api.recall?.onCheckin?.((c) => { if (c?.status) setCheckin(c); });
@@ -108,7 +99,6 @@ export default function ZenMode({ onChanged, onActiveChange, openSignal = 0, hid
     const offProgress = api.spotify?.onProgress?.((p) => setProgress(p));
     return () => {
       offUpdate?.();
-      offViolation?.();
       offTimer?.();
       offCheckin?.();
       offReview?.();
@@ -309,7 +299,6 @@ export default function ZenMode({ onChanged, onActiveChange, openSignal = 0, hid
     }
     setActive(null);
     onActiveChange?.(false, null);
-    setViolation(null);
     if (ended) setLastSummary(ended);
     onChanged?.();
     loadHistory();
@@ -436,13 +425,6 @@ export default function ZenMode({ onChanged, onActiveChange, openSignal = 0, hid
             </div>
           </div>
         </section>
-        {violation && active.mode !== "relaxed" && (
-          <ZenStrictOverlay
-            violation={violation}
-            mode={active.mode}
-            onDismiss={() => setViolation(null)}
-          />
-        )}
       </>
     );
   }
@@ -885,38 +867,6 @@ function ZenComposer({
         </div>
       </div>
     </section>
-  );
-}
-
-function ZenStrictOverlay({ violation, mode, onDismiss }) {
-  const [wait, setWait] = useState(3);
-  const appName = prettyAppName(violation.foreground?.app) || "Blocked app";
-  const locked = mode === "locked";
-  useEffect(() => {
-    setWait(3);
-    const id = setInterval(() => setWait((v) => Math.max(0, v - 1)), 1000);
-    return () => clearInterval(id);
-  }, [violation]);
-  return (
-    <div className="zen-lock-scrim">
-      <div className="zen-lock-panel intrusive">
-        <div className="zen-lock-eyebrow">
-          {locked ? "Locked focus" : "Outside Zen"}
-        </div>
-        <h3>{appName}</h3>
-        <p className="zen-lock-copy">
-          {locked
-            ? "Locked mode keeps blocked apps out until the timer finishes."
-            : "This app is outside the focus lane. Step back to an allowed app or dismiss after the short pause."}
-        </p>
-        <div className="zen-lock-context">
-          <span>{violation.foreground?.title || violation.reason || "Focus guard triggered"}</span>
-        </div>
-        <button className="primary" onClick={onDismiss} disabled={wait > 0}>
-          {wait > 0 ? `Ready in ${wait}` : "Back to focus"}
-        </button>
-      </div>
-    </div>
   );
 }
 

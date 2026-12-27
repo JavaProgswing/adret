@@ -1876,7 +1876,7 @@ test('popup escapes its content, does not take focus, and only its open link rou
       this.webContents.setWindowOpenHandler=()=>{};window=this;
     }
     loadURL(value){this.html=decodeURIComponent(value);this.emit('ready-to-show');return Promise.resolve();}
-    setPosition(){}showInactive(){visible=true;}
+    setBounds(){}showInactive(){visible=true;}
     isDestroyed(){return this.closed;}
     destroy(){this.closed=true;this.emit('closed');}
   }
@@ -1962,8 +1962,9 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   const session={id:1,remaining_seconds:900,mode:'relaxed',allowed_apps:[],blocked_apps:[]};
   const log=[];
   let fg={app:'brave',title:'A private detail - YouTube',category:'distraction'},exempt=false;
-  const tick=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';zenTick',{
-    activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
+  const puzzle=require('../electron/services/puzzle.cjs');
+  const {zenTick:tick,zenPuzzle:solve}=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';({zenTick,zenPuzzle})',{
+    require:()=>puzzle,Date,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
     accountability:{allowsApp:()=>exempt},emit(){},notifier:{fire(){}},mainWindow:null,
     db:{activeZenSession:()=>session,recordZenViolation:e=>{log.push(e);return session;}}
   });
@@ -1977,6 +1978,11 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   assert.equal(log[1].reason,'blocked-app');assert.equal(log[1].title,'Window title hidden');
   fg.app='Apex.exe';session.allowed_apps=['code'];await tick();assert.equal(log.length,2);
   fg.app='brave';session.blocked_apps=[];await tick();assert.equal(log[2].reason,'outside-allowlist');
+  // A solved puzzle opens that one app; a locked block has no way out.
+  session.mode='locked';assert.equal(solve().expired,true);session.mode='strict';
+  let q=solve();while(!q.done)q=solve({id:q.id,choice:puzzle._peek(q.id)});
+  fg.title='Another page';await tick();assert.equal(log.length,3);
+  fg.app='steam';await tick();assert.equal(log.length,4);
 });
 
 test('repository comparison pins both turns to the selected local model even when a cloud model is configured',async()=>{
@@ -2175,4 +2181,18 @@ test('paused notifications stay quiet, streaks arrive as one alert, and the swit
   assert.match(shown.at(-1).icon,/sun\.png$/);
   n.fire({title:'a',body:'b',kind:'contest',payload:{url:'https://codeforces.com/contests/1'}});
   assert.match(shown.at(-1).icon,/codeforces\.png$/);
+});
+test('drift counts across apps, and a check-in stays quiet while the block goes well',t=>{
+ const {c,now,sample,db,d}=coachingFixture(t);
+ const live={category:'productive',started_at:new Date(+now).toISOString(),planned_minutes:90,title:'Parser'};
+ db.getActiveTimer=()=>live;
+ const code={exe:'Code',title:'parser.c',category:'productive'},feed={exe:'Brave',title:'Reddit',category:'distraction'},game={exe:'steam',title:'Store',category:'neutral'};
+ const a=require('../electron/services/focus-assist.cjs');a.state();
+ d.prepare("INSERT INTO focus_intentions(started_at,title,outcome,checkin_minutes,checked_at) VALUES(?,?,?,?,?)").run(live.started_at,'Parser','Parser',10,live.started_at);
+ sample(now,11,code,live);
+ assert.equal(c.due(new Date(+now+11*60000)),null,'on task: no question');
+ c.savePreferences({checkWhen:'always'});assert.equal(c.due(new Date(+now+11*60000)).type,'focus_check');c.savePreferences({checkWhen:'drift'});
+ sample(+now+11*60000,1,feed,live);sample(+now+12*60000,1.5,game,live);
+ const item=c.due(new Date(+now+13.5*60000));
+ assert.equal(item.type,'drift_prompt');assert.match(item.message,/off this block, now in steam/);
 });

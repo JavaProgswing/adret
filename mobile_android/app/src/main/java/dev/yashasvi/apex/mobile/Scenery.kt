@@ -48,6 +48,12 @@ object Kinds {
         "chat" to Look(R.drawable.ic_kind_chat, 322f),
         "shield" to Look(R.drawable.ic_kind_shield, 152f),
         "task" to Look(R.drawable.ic_kind_task, 220f),
+        "cube" to Look(R.drawable.ic_kind_cube, 262f),
+        "bulb" to Look(R.drawable.ic_kind_bulb, 48f),
+        "chart" to Look(R.drawable.ic_kind_chart, 174f),
+        "link" to Look(R.drawable.ic_kind_link, 212f),
+        "play" to Look(R.drawable.ic_kind_play, 352f),
+        "spark" to Look(R.drawable.ic_kind_spark, 262f),
     )
     private val rules = listOf(
         "codeforces" to """codeforces|\bcf\b""",

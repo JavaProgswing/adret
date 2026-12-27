@@ -1,0 +1,81 @@
+/* Task editor, steps, lists and the suggestion on Today. */
+.app .te-scrim{z-index:700;backdrop-filter:none}
+.app .modal.task-editor{width:min(600px,calc(100vw - 40px));max-height:min(760px,90vh);padding:20px 22px 18px;display:grid;gap:16px;align-content:start;border-radius:18px}
+.app .task-editor.lists{width:min(460px,calc(100vw - 40px))}
+.app .task-editor h3{margin:0;font:600 17px/1.4 var(--font-ui)}
+.app .task-editor p{margin:0;font-size:13.5px}.app .task-editor p[role=alert]{color:var(--bad)}
+.app .te-top{display:flex;align-items:center;gap:10px}
+.app .te-top>.opt-trigger{padding:0 8px 0 0!important;min-height:36px;background:none!important;border:0!important}
+.app .te-top>.opt-trigger .tile{width:36px;height:36px}
+.app .te-top .te-title,.app .te-top .te-title:is(:hover,:focus){flex:1;min-width:0;height:42px;padding:0 4px!important;border:0!important;border-bottom:1px solid var(--border)!important;border-radius:0!important;background:none!important;box-shadow:none!important;outline:0!important;font-size:18px!important;font-weight:550}
+.app .te-top .te-title:focus{border-bottom-color:var(--accent)!important}
+.app .te-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px 14px}
+.app .te-field{display:grid;gap:5px;min-width:0;margin:0}
+.app .te-field>span{font-size:12.5px;color:var(--text-dim)}
+.app .te-field :is(input,select){width:100%;min-width:0;box-sizing:border-box}
+.app .te-grid>.wide{grid-column:1/-1}
+.app .te-chips{order:1;display:flex;flex-wrap:wrap;gap:6px}
+.app .te-chips button{min-width:44px;height:32px;padding:0 10px;border:1px solid var(--border);border-radius:9px;background:none;color:var(--text-dim);font-size:13px}
+.app .te-chips button[aria-pressed=true]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 50%,transparent);color:var(--text)}
+.app .task-editor textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:58px}
+.app .task-editor>footer{display:flex;gap:8px;align-items:center;padding-top:2px}.app .task-editor>footer>:first-child{margin-right:auto}
+.app .te-steps{display:grid;gap:2px}
+.app .te-steps>header{display:flex;align-items:center;gap:10px;margin-bottom:4px}.app .te-steps h4{margin:0;font:550 13.5px/1.4 var(--font-ui);color:var(--text)}
+.app .te-steps>header small{font-size:12.5px;color:var(--text-dim)}.app .te-steps>header button{margin-left:auto}
+.app .te-step{display:flex;align-items:center;gap:10px;min-height:36px}
+.app .te-step>input[type=checkbox]{flex:none;margin:0}
+.app .te-steps :is(.te-step>input[type=text],.te-new),.app .te-steps :is(.te-step>input[type=text],.te-new):is(:hover,:focus){flex:1;min-width:0;height:34px;padding:0 2px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;outline:0!important;font-size:14px!important}
+.app .te-steps .te-step>input[type=text]:focus{box-shadow:0 1px 0 var(--accent)!important}
+.app .te-steps .te-new{padding-left:27px!important}
+.app .te-step>button{opacity:0}.app .te-step:is(:hover,:focus-within)>button{opacity:1}
+.app .te-step[data-done]>input[type=text]{color:var(--text-dim);text-decoration:line-through}
+.app .swatches{display:grid;grid-template-columns:repeat(9,22px);justify-content:space-between;padding:8px 6px}
+.app .swatches button{width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:50%;background:hsl(var(--h) 65% 55%)}
+.app .swatches button.auto{background:none;box-shadow:inset 0 0 0 2px var(--text-dim)}
+.app .swatches button[aria-pressed=true]{box-shadow:inset 0 0 0 12px hsl(var(--h,0) 65% 55%/0),0 0 0 2px var(--bg-elev),0 0 0 4px var(--text)}
+.app .icon-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:6px 0 2px}
+.app .icon-grid button{display:grid;place-items:center;place-content:center;height:34px;min-height:0;padding:0;border:0;border-radius:9px;background:none;color:var(--text-dim)}
+.app .icon-grid button:hover{background:var(--hover);color:var(--text)}.app .icon-grid button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.app .list-rows{display:grid;gap:6px}
+.app .list-rows>div{display:flex;align-items:center;gap:6px}.app .list-rows input{flex:1;min-width:0}
+.app .list-rows>div>.ghost:not(.opt-trigger){width:32px;padding:0;justify-content:center}
+
+.app .list-rows .ui-chevron{display:none}.app .list-rows .opt-trigger{width:34px;padding:0!important;justify-content:center}
+.app .task-editor>.ghost{justify-self:start}
+.app .list-dot{display:block;width:14px;height:14px;border-radius:50%;background:hsl(var(--h) 65% 55%)}
+.app .list-dot[data-auto]{background:none;box-shadow:inset 0 0 0 2px var(--text-dim)}
+
+/* Steps on a row */
+.app .steps-button{display:inline-flex;align-items:center;gap:6px;min-height:30px;height:30px;padding:0 9px;border:0;border-radius:8px;background:none;color:var(--text-dim);font-size:13px;font-variant-numeric:tabular-nums}
+.app .steps-button:hover,.app .steps-button[aria-expanded=true]{background:var(--hover);color:var(--text)}
+.app .steps-button circle{fill:none;stroke:color-mix(in srgb,var(--text-dim) 30%,transparent);stroke-width:2.6}
+.app .steps-button circle+circle{stroke:var(--accent);stroke-linecap:round;transform:rotate(-90deg);transform-origin:center;transition:stroke-dasharray .35s ease-out}
+.app .steps-button circle[data-none]{stroke:none}
+.app .step-list{grid-column:1/-1;flex-basis:100%;display:grid;gap:2px;padding:4px 0 6px 40px}
+.app .step-list label{display:flex;align-items:center;gap:10px;min-height:32px;margin:0;font-size:14px;color:var(--text);cursor:pointer}
+.app .step-list label input{flex:none;width:17px;height:17px;min-height:0;margin:0}
+.app .step-list label[data-done] span{color:var(--text-dim);text-decoration:line-through}
+.app .queue-item:has(.tile):has(>.steps-button,>.row-start){grid-template-columns:auto auto minmax(0,1fr) auto auto}
+.app .row-start{opacity:0;transition:opacity .14s}.app .queue-item:is(:hover,:focus-within) .row-start{opacity:1}
+.app .task-row:has(.step-list){flex-wrap:wrap}
+.app .list-motion{position:relative}
+
+/* One change worth making today */
+.app .suggestion{display:flex;align-items:center;gap:13px;margin:0 0 18px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--bg-elev)}
+.app .suggestion>div{flex:1;min-width:0;display:grid;gap:1px}
+.app .suggestion strong{font-size:14.5px;font-weight:550}.app .suggestion small{font-size:13px;color:var(--text-dim)}.app .suggestion small[role=alert]{color:var(--bad)}
+@media(max-width:640px){.app .suggestion{flex-wrap:wrap}.app .suggestion>div{flex-basis:70%}}
+
+@media(prefers-reduced-motion:no-preference){
+  @keyframes sheet-in{from{opacity:0;transform:translateY(14px) scale(.985)}}
+  @keyframes scrim-in{from{opacity:0}}
+  .app .te-scrim{animation:scrim-in .14s ease-out}
+  .app .modal.task-editor{animation:sheet-in .22s cubic-bezier(.2,.9,.3,1.05)}
+  .app .suggestion{animation:line-in .26s cubic-bezier(.2,.8,.3,1) backwards}
+  .app .suggestion.leaving{opacity:0;transform:translateX(24px);transition:opacity .16s ease-in,transform .16s ease-in}
+  .app .step-list{animation:line-in .18s ease-out}
+  .app .te-chips button,.app .swatches button{transition:background-color .14s,box-shadow .14s,transform .12s}
+  .app .swatches button:hover{transform:scale(1.14)}
+  .app .opt-menu:popover-open{animation:menu-in .14s ease-out}
+  @keyframes menu-in{from{opacity:0;transform:translateY(-5px)}}
+}

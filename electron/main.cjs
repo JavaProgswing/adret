@@ -564,10 +564,21 @@ app.whenReady().then(async () => {
   setTimeout(pushProgress, 20_000);
   setInterval(pushProgress, 10 * 60_000);
 
+  // A change made on the phone over Wi-Fi reaches the cloud copy soon after, once.
+  let pushSoon = null;
   try {
     lanHub.start({
-      onChange: () => emit("lanHub:changed", lanHub.status()),
+      onChange: () => {
+        emit("lanHub:changed", lanHub.status()); emit("quick:changed"); emit("focus:changed");
+        clearTimeout(pushSoon);
+        pushSoon = setTimeout(() => { if (routine.getConfig?.().syncEnabled) routine.syncNow().catch(() => {}); }, 8_000);
+      },
       onFocusStop: () => emergencyStopFocus("emergency-remote"),
+      focus: {
+        start: async (input) => { const r = await focusAssist.start(input, (p) => startTimerFromUI(null, p)); emit("focus:changed"); return r; },
+        extend: (minutes, at) => extendCurrentTimer(minutes, at),
+        stop: (at) => { const r = stopCurrentTimer(at); emit("focus:changed"); return r; },
+      },
       onJournal: (count) => {
         emit("journal:inbox", { count });
         notifier.fire({ title: "Journal", body: "Entry added from your phone (Wi-Fi)", kind: "journal" });
@@ -609,7 +620,9 @@ app.whenReady().then(async () => {
     const notifier = require("./services/notifier.cjs");
     notifier.attach(Notification,require('./services/desktop-alert.cjs').popup);
     require('electron').powerMonitor.on('resume',()=>setTimeout(notifier.tick,1000).unref());
-    notifier.onClick(({ kind, payload }) => {
+    notifier.onClick(({ kind, payload, action }) => {
+      // An answer on the card is handled where the user is. Apex only opens when asked to.
+      if (kind === "accountability" && action) { answerCheck({ id: payload?.eventId, action }).catch((e) => notifier.fire({ kind: "accountability", title: "That did not work", body: e.message, payload: {} })); return; }
       if (kind === "obsidian-weekly" && payload?.uri) { shell.openExternal(payload.uri); return; }
       if (kind === "contest" && payload?.url) { shell.openExternal(payload.url); return; }
       // Bring the main window forward on the page the alert is about.
@@ -623,7 +636,7 @@ app.whenReady().then(async () => {
           emit("nav:goto", { route: "assistant", recap: payload.recap });
         } else if (kind === "accountability") {
           const current = accountability.state(new Date(), true).pending;
-          if (current && current.id === payload?.eventId) emit("accountability:prompt", { ...current, fromNotification: true });
+          if (current && current.id === payload?.eventId) emit("accountability:prompt", { ...current, actions: checkActions.list(current), fromNotification: true });
           else emit("nav:goto", { route: "focus-accountability" });
         } else {
           const route = notifier.routeFor(kind);
@@ -811,7 +824,7 @@ function createCaptureWindow() {
   else captureWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "capture" });
   return captureWindow;
 }
-function showCaptureWindow() {
+function showCaptureWindow(open = {}) {
   try {
     const win = createCaptureWindow();
     const { screen } = require("electron");
@@ -821,7 +834,7 @@ function showCaptureWindow() {
       y: Math.round(wa.y + wa.height * 0.16),
       width: CAPTURE_W, height: CAPTURE_H,
     });
-    const send = () => { try { win.webContents.send("capture:open", {}); } catch {} };
+    const send = () => { try { win.webContents.send("capture:open", open); } catch {} };
     if (win.webContents.isLoading()) win.webContents.once("did-finish-load", send); else send();
     win.show();
     win.focus();
@@ -853,6 +866,19 @@ ipcMain.handle("quick:apply", async (e, input) => {
     return { ok: false, error: draft.kind === "reminder" && !draft.starts ? "Add a time, for example at 6pm." : err.message };
   }
 });
+// Changes to saved tasks. The window sends back the exact list it showed.
+const changed = (r) => { if (r?.ok) { emit("focus:changed"); emit("quick:changed"); } return r; };
+const attempt = async (fn) => { try { return await fn(); } catch (err) { return { ok: false, error: err.message }; } };
+ipcMain.handle("quick:edit", (_e, input) => attempt(() => changed(require("./services/task-edit.cjs").apply(input))));
+ipcMain.handle("quick:undo", () => attempt(() => changed(require("./services/task-edit.cjs").undoLast())));
+ipcMain.handle("quick:rearrange", (_e, text) => attempt(() => require("./services/task-guide.cjs").rearrange(String(text || ""))));
+ipcMain.handle("quick:steps", (_e, input) => attempt(() => require("./services/task-guide.cjs").steps(input)));
+ipcMain.handle("quick:save-steps", (_e, input) => attempt(() => changed(require("./services/task-guide.cjs").saveSteps(input))));
+ipcMain.handle("suggest:list", () => { try { return require("./services/suggest.cjs").list(); } catch (e) { console.warn("[suggest]", e.message); return []; } });
+ipcMain.handle("suggest:hide", (_e, id) => require("./services/suggest.cjs").hide(String(id || "").slice(0, 300)));
+ipcMain.handle("tasks:lists", () => db.taskLists());
+ipcMain.handle("tasks:save-lists", (_e, lists) => attempt(() => ({ ok: true, lists: db.saveTaskLists(lists) })));
+ipcMain.handle("tasks:typical", (_e, category) => require("./services/suggest.cjs").typical(category));
 ipcMain.handle("quick:changed", () => { emit("focus:changed"); emit("quick:changed"); return { ok: true }; });
 // Bring Apex forward on one item: { route } or { open: { kind, id, title } }.
 ipcMain.handle("quick:open", (_e, target) => {
@@ -1505,6 +1531,7 @@ for (const name of ['saveSettings','saveBreak','removeBreak']) {
 }
 ipcMain.handle('workspace:coach', (_e,value) => require('./services/workspace-coach.cjs').preview(value));
 ipcMain.handle('workspace:applyCoach', (_e,value) => require('./services/workspace-coach.cjs').apply(value));
+ipcMain.handle("tasks:get", (_e, id) => db.listTasks({ kind: "all" }).find((t) => t.id === Number(id)) || null);
 ipcMain.handle("tasks:list", (_e, filter) => db.listTasks(filter));
 ipcMain.handle("tasks:create", (_e, task) => db.createTask(task));
 ipcMain.handle("tasks:update", (_e, id, patch) => db.updateTask(id, patch));
@@ -2820,7 +2847,20 @@ ipcMain.handle("timer:start",startTimerFromUI);
 const focusAssist=require('./services/focus-assist.cjs');
 ipcMain.handle('accountability:state',()=>accountability.state());
 for(const name of ['savePreferences','snooze','resume','grant','endException'])ipcMain.handle(`accountability:${name}`,(_e,value)=>{const result=accountability[name](value);emit('accountability:changed');return result;});
-ipcMain.handle('accountability:respond',(_e,value)=>{const result=accountability.respond(value);emit('accountability:changed');emit('focus:changed');return result;});
+const checkActions=require('./services/check-actions.cjs');
+async function answerCheck(value){
+  const result=await checkActions.run(value?.id,value?.action,{
+    stop:at=>stopCurrentTimer(at),
+    focus:async input=>focusAssist.start(input,p=>startTimerFromUI(null,p)),
+    open:route=>{focusMainWindow();emit('nav:goto',{route});},
+    stuck:about=>showCaptureWindow({stuck:about}),
+  });
+  require('./services/desktop-alert.cjs').dismiss(value?.id);
+  emit('accountability:changed');emit('focus:changed');
+  return result;
+}
+ipcMain.handle('accountability:answer',(_e,value)=>answerCheck(value));
+ipcMain.handle('accountability:respond',(_e,value)=>{const result=accountability.respond(value);require('./services/desktop-alert.cjs').dismiss(value?.id);emit('accountability:changed');emit('focus:changed');return result;});
 ipcMain.handle('accountability:review',(event,value)=>accountability.review(value,event.sender.id));
 ipcMain.handle('accountability:applyReview',(event,token)=>{const result=accountability.applyReview(token,event.sender.id);emit('accountability:changed');return result;});
 ipcMain.handle('accountability:discardProof',(event,token)=>accountability.discardProof(token,event.sender.id));
@@ -2852,9 +2892,11 @@ function startAccountability(){
       }
       return;
     }
+    // Over a full-screen game or film only a drift question is worth the interruption. The rest waits.
+    if(foregroundProbe.isFullscreen()&&item.type!=='drift_prompt'&&!mainWindow?.isFocused())return;
     if(!accountability.delivered(item,now))return;
-    if(accountability.preferences().popups)emit('accountability:prompt',{...item,at:now.toISOString()});
-    if(!mainWindow?.isFocused()||!accountability.preferences().popups)notifier.fire({kind:'accountability',title:item.title,body:item.message,payload:{route:'focus-accountability',eventId:item.id}});
+    if(accountability.preferences().popups)emit('accountability:prompt',{...item,actions:checkActions.list(item),at:now.toISOString()});
+    if(!mainWindow?.isFocused()||!accountability.preferences().popups)notifier.fire({kind:'accountability',title:item.title,body:item.message,actions:checkActions.list(item),tag:item.id,payload:{route:'focus-accountability',eventId:item.id}});
   }catch(error){console.warn('[accountability]',error.message);}};
   clearInterval(accountabilityPoll);accountabilityPoll=setInterval(tick,30000);accountabilityPoll.unref?.();setTimeout(tick,45000).unref?.();
 }
@@ -3076,8 +3118,25 @@ function isApexWindow(fg) {
   return appName === "apex" || (appName === "electron" && /\bapex$/i.test(fg?.title || ""));
 }
 
+// A solved puzzle opens one app for a few minutes. Never in a locked block.
+let zenPass = null;
+let zenBlockedApp = null;
+function zenPuzzle(input) {
+  const puzzle = require("./services/puzzle.cjs");
+  const session = db.activeZenSession?.();
+  if (!session || session.mode === "locked" || !zenBlockedApp) return { expired: true };
+  const about = `zen:${session.id}:${zenBlockedApp}`;
+  const r = input?.id ? puzzle.answer(input.id, input.choice) : puzzle.begin(about);
+  if (r.done && r.about === about) {
+    zenPass = { session: session.id, app: zenBlockedApp, until: Date.now() + 5 * 60_000 };
+    return r;
+  }
+  return r.expired ? puzzle.begin(about) : r;
+}
+
 function zenViolationReason(session, fg) {
   if (!session || !fg || isApexWindow(fg)) return null;
+  if (session.mode !== "locked" && zenPass?.session === session.id && zenPass.app === fg.app && Date.now() < zenPass.until) return null;
   const allowed = Array.isArray(session.allowed_apps) ? session.allowed_apps : [];
   const blocked = Array.isArray(session.blocked_apps) ? session.blocked_apps : [];
   if (blocked.some((token) => zenTokenMatches(fg, token))) return "blocked-app";
@@ -3138,6 +3197,7 @@ async function zenTick() {
   }
   zenLastViolationKey = key;
   zenLastViolationAt = now;
+  zenBlockedApp = fg.app;
 
   // Use the same coarse labels as App activity in logs and renderer events.
   const foreground = { ...fg, title: topic };
@@ -3196,6 +3256,7 @@ function finishZenSession(reason = "stopped", { stopTimer = true, force = false 
   return ended;
 }
 
+ipcMain.handle("zen:puzzle", (_e, input) => zenPuzzle(input));
 ipcMain.handle("zen:active", () => db.activeZenSession?.() || null);
 ipcMain.handle("zen:history", (_e, limit) => db.recentZenSessions?.(limit || 12) || []);
 ipcMain.handle("zen:start", async (_e, p) => {
@@ -3278,7 +3339,7 @@ ipcMain.handle("zen:stop", (_e, reason) => finishZenSession(reason || "stopped",
 // ── Emergency stop ─────────────────────────────────────────────────────────
 // Kill whatever focus is running — plain timer AND/OR Zen, bypassing even a
 // locked Zen. Reachable three ways: the desktop button (focus:emergencyStop),
-// or a remote request from phone/web that the watcher below picks up.
+// or a remote request from the phone that the watcher below picks up.
 function emergencyStopFocus(reason = "emergency") {
   const zen = db.activeZenSession?.();
   const timer = db.getActiveTimer?.();
@@ -3292,7 +3353,7 @@ function emergencyStopFocus(reason = "emergency") {
     mirrorTimerFocus(null);
     broadcastTimer(null);
   } else {
-    // Nothing local, but still clear the cloud flag so phones/web reflect it.
+    // Nothing local, but still clear the cloud flag so phones reflect it.
     routine.pushFocus?.({ active: false }).catch?.(() => {});
   }
   emit("focus:stopped", { reason, ...stopped });

@@ -246,7 +246,7 @@ function tasksPayload(linkedTask) {
     const open = all
       .filter((t) => !t.completed)
       .sort((a, b) => (a.priority || 3) - (b.priority || 3))
-      .slice(0, 20);
+      .slice(0, 60);
     // Recently-completed too, so the phone list reflects checked-off items.
     const doneRecent = all
       .filter((t) => t.completed && t.completed_at &&
@@ -255,19 +255,7 @@ function tasksPayload(linkedTask) {
     rows = [...open, ...doneRecent];
   } catch { rows = []; }
   if (linkedTask && !rows.some((t) => t.id === linkedTask.id)) rows.push(linkedTask);
-  return rows.map((t) => ({
-    id: `desktop-task-${t.id}`,
-    title: t.title,
-    status: t.completed ? "done" : "open",
-    due_at: t.deadline || null,
-    source: "desktop",
-    payload: {
-      priority: t.priority,
-      category: t.category,
-      course_code: t.course_code,
-      recurrence: t.recurrence_rule || null,
-    },
-  }));
+  return require("./phone-tasks.cjs").shapeAll(rows);
 }
 
 // Trimmed weekly work-hours snapshot for the phone's routine card. Null when
@@ -299,6 +287,8 @@ function dayForSync(now = new Date()) {
     out.contests = require("./contests.cjs").upcoming(+now).slice(0, 5)
       .map((c) => ({ id: c.id, title: c.name, start: new Date(c.start).toISOString(), url: c.url }));
   } catch { /* no contest list yet */ }
+  try { out.tips = require("./phone-tasks.cjs").tips(); } catch { out.tips = []; }
+  try { out.lists = db.taskLists().map((l) => ({ name: l.name, hue: l.hue ?? null })); } catch { out.lists = []; }
   return out;
 }
 
@@ -306,6 +296,8 @@ async function syncNow() {
   const config = getConfig();
   if (!config.syncEnabled) return { ok: false, error: "sync-disabled" };
   if (!config.apiBase || !config.deviceToken) return { ok: false, error: "sync-not-configured" };
+  // The push below replaces the cloud's tasks, so take the phone's edits first.
+  try { require("./phone-tasks.cjs").adopt(await apiFetch("/tasks")); } catch { /* offline: the next sync tries again */ }
   const date = today();
   const linkedTask = taskForSync(config.linkedTaskId);
   const routineId = `desktop-${date}`;
@@ -336,7 +328,7 @@ async function syncNow() {
         ...(server.sleep_time ? { sleepTime: server.sleep_time } : {}),
       });
       db.setSetting("routine.mobileEditApplied", pl.editedAt);
-      // Carry the mobile/web marker forward so this push doesn't revert it.
+      // Carry the phone's marker forward so this push doesn't revert it.
       routineMarker = { lastEditedBy: pl.lastEditedBy, editedAt: pl.editedAt };
     }
   } catch { /* offline / not paired — fall back to the local config below */ }

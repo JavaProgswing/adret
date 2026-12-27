@@ -56,6 +56,7 @@ function overrun(now,prefs,ctx,target){
   const elapsed=rows.filter(r=>r.mode==='untimed').reduce((n,r)=>n+r.active,0);
   if(elapsed<prefs.overrunAfter*MIN||!rows.at(-1)?.active||ms-rows.at(-1).end_ms>75000)return {waiting:true};
   const name=block.category==='rest'?'break':'leisure';
+  if(typeof target==='function')target=target();
   return {id,type:'overrun_prompt',title:'Ready to switch back?',
     message:Math.floor(elapsed/MIN)+' active minutes since your '+name+' timer ended.'+(target?' Next up — '+target.title:''),
     data:{...target,mode:block.category,started_at:null}};

@@ -5,14 +5,14 @@ const workspace=require('./workspace.cjs');
 const schedule=require('./workspace-schedule.cjs');
 const reflection=require('./workspace-reflection.cjs');
 const coach=require('./coaching.cjs');
-const DEFAULTS={...coach.defaults,enabled:true,workPrompts:true,checkins:true,popups:true,interval:30,aiReview:false};
+const DEFAULTS={...coach.defaults,enabled:true,workPrompts:true,checkins:true,popups:true,checkWhen:'drift',interval:30,aiReview:false};
 const proofs=new Map(),proposals=new Map();
 const trim=(value,n=400)=>String(value||'').trim().slice(0,n);
 function connection(){const d=db._db();d.exec(`CREATE TABLE IF NOT EXISTS accountability_events(id TEXT PRIMARY KEY,type TEXT NOT NULL,at TEXT NOT NULL,message TEXT NOT NULL,data TEXT NOT NULL DEFAULT '{}',handled_at TEXT);
 CREATE TABLE IF NOT EXISTS accountability_exceptions(id TEXT PRIMARY KEY,kind TEXT NOT NULL,reason TEXT NOT NULL,app TEXT NOT NULL DEFAULT '',starts_at TEXT NOT NULL,expires_at TEXT NOT NULL,origin TEXT NOT NULL,summary TEXT NOT NULL DEFAULT '',ended_at TEXT);`);return d;}
 function preferences(){let saved={};try{saved=JSON.parse(db.getSetting('accountability.settings')||'{}');}catch{}return {...DEFAULTS,...saved};}
 function initialize(){if(!db.getSetting('accountability.settings'))db.setSetting('accountability.settings',JSON.stringify(DEFAULTS));connection();}
-function savePreferences(input={}){const next={...preferences()};for(const key of ['enabled','workPrompts','checkins','popups','aiReview','nightly','daily','weekly','monthly','adaptive'])if(Object.hasOwn(input,key)){if(typeof input[key]!=='boolean')throw Error('Choose a valid accountability preference');next[key]=input[key];}coach.validate(input,next);db.setSetting('accountability.settings',JSON.stringify(next));if(!next.checkins||!next.enabled)connection().prepare("UPDATE accountability_events SET handled_at=? WHERE type='focus_check' AND handled_at IS NULL").run(new Date().toISOString());if(!next.aiReview){proofs.clear();proposals.clear();}return state();}
+function savePreferences(input={}){const next={...preferences()};for(const key of ['enabled','workPrompts','checkins','popups','aiReview','nightly','daily','weekly','monthly','adaptive'])if(Object.hasOwn(input,key)){if(typeof input[key]!=='boolean')throw Error('Choose a valid accountability preference');next[key]=input[key];}if(Object.hasOwn(input,'checkWhen')){if(!['drift','always'].includes(input.checkWhen))throw Error('Choose when to check in');next.checkWhen=input.checkWhen;}coach.validate(input,next);db.setSetting('accountability.settings',JSON.stringify(next));if(!next.checkins||!next.enabled)connection().prepare("UPDATE accountability_events SET handled_at=? WHERE type='focus_check' AND handled_at IS NULL").run(new Date().toISOString());if(!next.aiReview){proofs.clear();proposals.clear();}return state();}
 function active(now=new Date()){return connection().prepare('SELECT * FROM accountability_exceptions WHERE ended_at IS NULL AND starts_at<=? AND expires_at>? ORDER BY expires_at').all(now.toISOString(),now.toISOString());}
 function normalizedApp(app){return String(app||'').toLowerCase().replace(/\.exe$/,'').replace(/[^a-z0-9]/g,'');}
 function allowsApp(app,now=new Date()){const value=normalizedApp(app);return !!value&&active(now).some(row=>{const token=normalizedApp(row.app);return token.length>=3&&value.includes(token);});}
@@ -35,7 +35,7 @@ function state(now=new Date(),fromNotification=false){
   const events=d.prepare('SELECT * FROM accountability_events ORDER BY at DESC,rowid DESC LIMIT 40').all().map(row=>({...row,data:JSON.parse(row.data)}));
   const timer=db.getActiveTimer?.();
   const pending=(prefs.popups||fromNotification)&&permitted(now)?events.find(row=>isCurrent(row,prefs,timer,now)):null;
-  return {preferences:prefs,checksEnabled:checksEnabled(prefs),tracking:db.getSetting('activity.tracking')==='1',
+  return {actions:pending?require('./check-actions.cjs').list(pending):[],preferences:prefs,checksEnabled:checksEnabled(prefs),tracking:db.getSetting('activity.tracking')==='1',
     recapAccess:db.getSetting('assistant.workspace')!=='0'&&db.getSetting('assistant.history')!=='0',
     recapNotify:!['notifications.enabled','notifications.kind.evening','notifications.kind.accountability'].some(k=>['0','false'].includes(db.getSetting(k))),
     exceptions:active(now),recent:events,pending:pending||null,snoozedUntil:db.getSetting('accountability.snoozeUntil')||null};
@@ -53,6 +53,14 @@ function blocked(now,context){
   const day=workspace.day(now),clock=now.toTimeString().slice(0,5);
   return schedule.breaksOn(day).some(b=>b.scope==='all')||
     [...(context.classes||[]),...schedule.events(day)].some(c=>c.start_time<=clock&&c.end_time>clock&&c.override_status!=='cancelled');
+}
+// The unfinished block you just stepped away from comes before the plan.
+function interrupted(now=new Date()){
+  try{
+    const row=connection().prepare(`SELECT f.title,f.task_id,f.lane_id,f.outcome FROM focus_intentions f LEFT JOIN tasks t ON t.id=f.task_id
+      WHERE f.started_at>? AND f.reviewed_at IS NULL AND COALESCE(t.completed,0)=0 ORDER BY f.started_at DESC LIMIT 1`).get(new Date(+now-3*3600000).toISOString());
+    return row&&{title:trim(row.title,120),task_id:row.task_id,lane_id:row.task_id?null:row.lane_id,step:trim(row.outcome,160)};
+  }catch{return null;}
 }
 function targetFor(day){
   const data=workspace.list();
@@ -87,7 +95,7 @@ function due(now=new Date(),context={}){
       data:{...target,title:name,minutes:away,started_at:timer?.started_at||null}};
   }
   if(tracking&&!timer){
-    const over=coach.overrun(now,pref,context,target);
+    const over=coach.overrun(now,pref,context,()=>interrupted(now)||target);
     if(over)return over.waiting?null:over;
   }
   if(tracking){
@@ -107,7 +115,12 @@ function due(now=new Date(),context={}){
     if(ms>=end||ms-new Date(intention.checked_at).getTime()<intention.checkin_minutes*60000)return null;
     const last=connection().prepare("SELECT at FROM accountability_events WHERE type='focus_check' AND json_extract(data,'$.started_at')=? ORDER BY at DESC LIMIT 1").get(timer.started_at);
     if(last&&ms-new Date(last.at).getTime()<intention.checkin_minutes*60000)return null;
-    return {id:`check:${timer.started_at}:${Math.floor(ms/(intention.checkin_minutes*60000))}`,type:'focus_check',title:'How is this block going?',message:trim(intention.outcome||timer.title,220),data:{started_at:timer.started_at,title:timer.title}};
+    // Going well: say nothing. Ask only when the last stretch was mostly something else.
+    if(pref.checkWhen==='drift'&&tracking){
+      const seen=attention.onTask(Math.max(Date.parse(intention.checked_at),ms-intention.checkin_minutes*60000),ms,timer);
+      if(seen.active>=60000&&seen.share<.4)return null;
+    }
+    return {id:`check:${timer.started_at}:${Math.floor(ms/(intention.checkin_minutes*60000))}`,type:'focus_check',title:'How is this block going?',message:trim(intention.outcome||timer.title,220),data:{started_at:timer.started_at,title:timer.title,task_id:intention.task_id||null}};
   }
   if(!target||!cooled)return null;
   const timing=pref.adaptive?require('./patterns.cjs').timing(now,lastWork,pref.interval):null;
@@ -129,7 +142,8 @@ function respond({id,action}={},now=new Date()){const d=connection(),row=d.prepa
   d.prepare('UPDATE accountability_events SET handled_at=? WHERE id=?').run(now.toISOString(),id);
   return {ok:true,...state(now)};
 }
-if(!['dismiss','snooze','on_track','stuck','reset','open'].includes(action))throw Error('Choose a reminder action');if(['on_track','stuck','reset'].includes(action)){const data=JSON.parse(row.data);require('./focus-assist.cjs').checkIn({started_at:data.started_at,verdict:action});}if(action==='snooze'){record('reminder_response','Snoozed this reminder',{eventId:row.id,action},now);snooze(15,now);}else if(!['on_track','stuck','reset'].includes(action))record('reminder_response',action==='dismiss'?'Reminder dismissed':'Opened reminder follow-up',{eventId:row.id,action},now);d.prepare('UPDATE accountability_events SET handled_at=? WHERE type=? AND at<=? AND handled_at IS NULL').run(now.toISOString(),row.type,row.at);return {ok:true,...state(now)};}
+if(!['back','dismiss','snooze','on_track','stuck','reset','open'].includes(action))throw Error('Choose a reminder action');if(['on_track','stuck','reset'].includes(action)){const data=JSON.parse(row.data);require('./focus-assist.cjs').checkIn({started_at:data.started_at,verdict:action});}if(action==='snooze'){record('reminder_response','Snoozed this reminder',{eventId:row.id,action},now);snooze(15,now);}else if(!['on_track','stuck','reset'].includes(action))record('reminder_response',action==='back'?'Went back to the block':action==='dismiss'?'Reminder dismissed':'Opened reminder follow-up',{eventId:row.id,action},now);d.prepare('UPDATE accountability_events SET handled_at=? WHERE type=? AND at<=? AND handled_at IS NULL').run(now.toISOString(),row.type,row.at);return {ok:true,...state(now)};}
+function find(id){const row=connection().prepare('SELECT * FROM accountability_events WHERE id=?').get(String(id||''));return row&&{...row,data:JSON.parse(row.data)};}
 function noteCheckIn(input,now=new Date()){connection().prepare("UPDATE accountability_events SET handled_at=? WHERE type='focus_check' AND json_extract(data,'$.started_at')=? AND handled_at IS NULL").run(now.toISOString(),input.started_at);record('focus_response',({on_track:'On track',stuck:'Stuck - make the next step smaller',reset:'Taking a reset'})[input.verdict],{started_at:input.started_at,verdict:input.verdict},now);}
 function snooze(minutes=15,now=new Date()){if(![5,15,30,60].includes(minutes))throw Error('Choose a supported snooze');const until=new Date(now.getTime()+minutes*60000).toISOString();db.setSetting('accountability.snoozeUntil',until);clearPrompts(now);record('snooze',`Work prompts snoozed for ${minutes} minutes`,{until},now);return state(now);}
 function resume(){db.setSetting('accountability.snoozeUntil','');return state();}
@@ -147,4 +161,4 @@ async function review(input={},owner){
   }catch(e){return {ok:false,error:e.message};}
 }
 function applyReview(token,owner){cleanup();const proposal=proposals.get(token);if(!proposal||proposal.owner!==owner||proposal.decision!=='allow')throw Error('This review expired or needs more context');if(!preferences().aiReview)throw Error('Local AI review is disabled');const result=grant(proposal.value,'local_ai',proposal.summary);proposals.delete(token);discardProof(proposal.proofToken,owner);return result;}
-module.exports={checksEnabled,recentPrompt,permitted,blocked,noteCheckIn,preferences,initialize,savePreferences,state,active,allowsApp,due,delivered,respond,snooze,resume,grant,endException,addProof,discardProof,clearOwner,review,applyReview};
+module.exports={find,interrupted,targetFor,checksEnabled,recentPrompt,permitted,blocked,noteCheckIn,preferences,initialize,savePreferences,state,active,allowsApp,due,delivered,respond,snooze,resume,grant,endException,addProof,discardProof,clearOwner,review,applyReview};

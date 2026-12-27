@@ -122,6 +122,21 @@ function dayPlan(now=new Date(),classes){
   return {date:today,rows:rows.sort((a,b)=>a.start-b.start).map(r=>({...r,from:clock(r.start),to:clock(r.end)})),left};
 }
 const plain=s=>String(s).replace(/[\r\n]+/g,' ').replace(/[\\*_[\]<>~`]/g,'\\$&').slice(0,180);
+/** Open tasks with the day they are due, soonest and most important first. */
+function dueTasks(){
+  return workspace.list().tasks.filter(t=>!t.kind||t.kind==='task').map(t=>({...t,on:t.deadline?day(new Date(t.deadline.length===10?t.deadline+'T12:00:00':t.deadline)):null}));
+}
+/** The one thing to do now, why, and what comes after it. */
+function nextUp(now){
+  const today=day(now),step=t=>{try{return (Array.isArray(t.steps)?t.steps:JSON.parse(t.steps||'[]')).find(s=>!s.d)?.t;}catch{return null;}};
+  const rank=t=>(t.on&&t.on<today?0:t.on===today?1:t.on&&t.on<=shift(today,2)?3:t.on?5:6)+(t.priority||3)*.6;
+  const rows=dueTasks().sort((a,b)=>rank(a)-rank(b)||String(a.on||'9').localeCompare(String(b.on||'9')));
+  if(!rows.length)return 'No open tasks. Add one, or pick a topic from **Learning**.';
+  const why=t=>[t.on?(t.on<today?'overdue since '+short(t.on):t.on===today?'due today':'due '+short(t.on)):'no date',(t.priority||3)<=2?'high priority':'',t.estimated_minutes?'about '+time(t.estimated_minutes):''].filter(Boolean).join(', ');
+  const [t,...rest]=rows,first=step(t);
+  return ['**'+plain(t.title)+'**  \n'+why(t)[0].toUpperCase()+why(t).slice(1)+'.'+(first?'  \nStart with: '+plain(first)+'.':''),
+    rest.length?'**Then**\n\n'+rest.slice(0,2).map(x=>'- '+plain(x.title)+': '+why(x)).join('\n'):''].filter(Boolean).join('\n\n');
+}
 /** Questions with one right answer are answered from the rows, instantly and offline. */
 function answer(message,now=new Date()){
   const text=message.trim();
@@ -134,7 +149,15 @@ function answer(message,now=new Date()){
       ].filter(Boolean).join('\n\n');
   }
   const r=/\b(?:behind|off track|falling back|slipping)\b/i.test(text)||/^(?:how am i doing|what stands out)\b/i.test(text)?report(now):null;
+  if(/^(?:so )?(?:what|which (?:task|one|thing))(?:'s| is| should| do| to| must| can)*(?: i| we)?(?: do| start| work on| next| with| on)*(?: next| now| first| today| right now)*\??$/i.test(text)&&/\b(?:next|now|first|start|do|work on)\b/i.test(text))return nextUp(now);
   if(r&&text.length<120){
+    const late=dueTasks().filter(t=>t.on&&t.on<=r.to).sort((a,b)=>a.on.localeCompare(b.on));
+    if(/\b(?:behind|off track|falling back|slipping)\b/i.test(text)){
+      const missed=r.tracks.filter(t=>t.planned&&t.sittings<t.planned);
+      if(!late.length&&!missed.length)return 'Nothing. No task is overdue'+(r.tracks.length?' and every planned sitting of the last seven days was done.':'.');
+      return [late.length?'**Overdue**\n\n'+late.slice(0,10).map(t=>'- '+plain(t.title)+': '+short(t.on)).join('\n'):'',
+        missed.length?'**Learning, last seven days**\n\n'+missed.map(t=>'- '+plain(t.title)+': '+t.sittings+' of '+t.planned+' sittings'+(t.next?'  \n  Next: '+plain(t.next.title):'')).join('\n'):''].filter(Boolean).join('\n\n');
+    }
     const lines=r.tracks.map(t=>'- **'+plain(t.title)+'** '+(t.planned?t.sittings+' of '+t.planned+' planned sittings':'starts counting from its first planned day')+(t.next?'  \n  Next: '+plain(t.next.title):''));
     return ['**'+short(r.from)+' to '+short(r.to)+'**',lines.join('\n'),...r.findings.filter(f=>f.id!=='behind').slice(0,3).map(f=>'**'+plain(f.title)+'**  \n'+plain(f.detail))].filter(Boolean).join('\n\n');
   }

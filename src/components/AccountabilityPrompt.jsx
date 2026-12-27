@@ -15,7 +15,7 @@ export default function AccountabilityPrompt({go}){
   useEffect(()=>api.accountability.onPrompt?.(setPrompt),[]);
   useEffect(()=>{
     setPrompt(old=>{
-      if(state?.pending)return state.pending;
+      if(state?.pending)return {...state.pending,actions:state.actions};
       if(old?.fromNotification&&state?.preferences.enabled&&state.recent?.some(e=>e.id===old.id&&!e.handled_at)&&
         Date.now()-Date.parse(old.at)<15*60000&&(old.type!=='focus_check'||state.checksEnabled))return old;
       return null;
@@ -23,53 +23,19 @@ export default function AccountabilityPrompt({go}){
   },[state]);
   useEffect(()=>{setError('');},[prompt?.id]);
   if(!prompt||!state?.preferences.enabled||(!state.preferences.popups&&!prompt.fromNotification)||(prompt.type==='focus_check'&&!state.preferences.checkins))return null;
-  const {id,type,data}=prompt;
-  const running=!!data.started_at;
-  async function act(action,run){
+  const {id,type,data}=prompt,actions=prompt.actions||state.actions||[];
+  async function run(fn){
     setBusy(true);setError('');
-    try{
-      if(run)await run();
-      await api.accountability.respond({id,action});
-      setPrompt(null);await load();
-    }catch(e){setError(e.message);}
+    try{await fn();setPrompt(null);await load();}
+    catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
-  function resume(){
-    act('open',()=>{
-      if(!running){
-        if(data.minutes&&type==='work_prompt')sessionStorage.setItem('apex.focusPreset',JSON.stringify({minutes:data.minutes}));
-        if(data.task_id)sessionStorage.setItem('apex.focusTask',String(data.task_id));
-        else if(data.lane_id)sessionStorage.setItem('apex.focusArea',String(data.lane_id));
-        else if(data.title)sessionStorage.setItem('apex.focusTitle',data.title);
-      }
-      window.dispatchEvent(new Event('apex:show-timer'));
-      go('focus');
-    });
-  }
-  function pause(mode,minutes){
-    act('open',async()=>{
-      if(running){
-        const stopped=await api.timer.stop(data.started_at);
-        if(!stopped?.ok)throw Error(stopped?.error||'Check your current timer.');
-      }
-      const result=await api.focus.start({mode,title:mode==='rest'?'Break':'Leisure',planned_minutes:minutes});
-      if(!result?.ok)throw Error(result?.error||'Could not start a timer.');
-    });
-  }
+  const act=(action,before)=>run(async()=>{await before?.();await api.accountability.respond({id,action});});
   const button=(label,fn,main=false)=><button className={(main?'primary':'ghost')+' small'} disabled={busy} onClick={fn}>{label}</button>;
   return <section className="accountability-prompt" aria-label="Work check-in" role="status">
     <div><h2>{type==='work_prompt'&&data.minutes?'Ready for '+data.minutes+' minutes?':titles[type]}</h2><p>{prompt.message}</p>{error&&<small role="alert">{error}</small>}</div>
     <div className="accountability-prompt-actions">
-      {type==='focus_check'?<>
-        {button('On track',()=>act('on_track'),true)}
-        {button('I’m stuck',()=>act('stuck'))}
-      </>:type==='rest_prompt'?
-        button(running?'End focus & take 5 min':'Take 5 min',()=>pause('rest',5),true):
-        button(running?'Back to focus':'Choose focus',resume,true)}
-      {type==='drift_prompt'&&button('It’s relevant',()=>act('relevant'))}
-      {type==='overrun_prompt'&&button(data.mode==='rest'?'Another 5 min':'10 min leisure',()=>pause(data.mode,data.mode==='rest'?5:10))}
-      {type==='browse_prompt'&&button('15 min leisure',()=>pause('leisure',15))}
-      {type==='return_prompt'&&button(running?'End focus & take 5 min':'Take 5 min',()=>pause('rest',5))}
+      {actions.filter(x=>x.id!=='snooze').map(x=><React.Fragment key={x.id}>{button(x.label,()=>run(()=>api.accountability.answer({id,action:x.id})),x.main)}</React.Fragment>)}
       <Options label="Later" width={215} disabled={busy}>{close=><>
         {button('Snooze 15 min',()=>{close();act('snooze');})}
         {button('Away for 30 min',()=>{close();act('open',()=>api.accountability.snooze(30));})}

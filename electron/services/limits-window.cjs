@@ -2,6 +2,7 @@
 const path=require('node:path');
 const {execFile}=require('node:child_process');
 const limits=require('./limits.cjs');
+const puzzle=require('./puzzle.cjs');
 let win=null,shown=null,timer=null,hooks={};
 
 // Minimise the window that hit the limit. Nothing is closed, so no work is lost.
@@ -29,14 +30,25 @@ function show(info){
   });
   w.on('closed',()=>{if(win===w){win=null;shown=null;}});
 }
-function act(action){
+function act(action,solved=false){
   const info=shown;
   if(!info)return;
-  if(action==='more'){if(!limits.extend(info.group))return;}
+  if(action==='more'){if(limits.config().puzzle&&!solved)return;if(!limits.extend(info.group))return;}
   else if(action==='study'&&info.study)limits.markStudy(info.title);
   else{minimise(info.hwnd);limits.quiet(15000);if(action==='next')hooks.open?.();}
   hide();
   hooks.changed?.();
+}
+// Extra time costs a short puzzle: two answers in a row, three the second time that day.
+function solve(input){
+  const info=shown;
+  if(!info||info.extensions<1)return {expired:true};
+  const about='limit:'+info.group;
+  if(!limits.config().puzzle){act('more');return {done:true};}
+  if(!input?.id)return puzzle.begin(about,info.extensions>1?2:3);
+  const r=puzzle.answer(input.id,input.choice);
+  if(r.done&&r.about===about)act('more',true);
+  return r.expired?puzzle.begin(about,info.extensions>1?2:3):r;
 }
 function tick(){
   const {powerMonitor}=require('electron');
@@ -52,9 +64,10 @@ function start(h={}){
   limits.loadGames();
   const {ipcMain}=require('electron');
   ipcMain.on('limit:act',(event,action)=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents)act(action);});
+  ipcMain.handle('limit:puzzle',(event,input)=>win&&!win.isDestroyed()&&event.sender===win.webContents?solve(input):{expired:true});
   timer=setInterval(()=>{try{tick();}catch(e){console.warn('[limits]',e.message);}},limits.TICK_MS);
   // New games appear in the Windows list after their first run.
   setInterval(()=>limits.loadGames(),3600000).unref?.();
 }
 function shutdown(){clearInterval(timer);timer=null;hide();}
-module.exports={start,shutdown,tick,show,act,_window:()=>win};
+module.exports={start,shutdown,tick,show,act,solve,_window:()=>win,_show:info=>{shown=info;}};

@@ -17,6 +17,11 @@ class PhoneLimits(private val context: Context) {
         get() = prefs.getBoolean("enabled", true)
         set(value) = prefs.edit().putBoolean("enabled", value).apply()
 
+    /** Ask a short puzzle before extra time. */
+    var puzzle: Boolean
+        get() = prefs.getBoolean("puzzle", true)
+        set(value) = prefs.edit().putBoolean("puzzle", value).apply()
+
     // Minutes a day; NONE means no limit.
     fun limit(key: String, today: LocalDate = LocalDate.now()): Int {
         val current = prefs.getInt("limit_$key", GROUPS.first { it.key == key }.minutes)

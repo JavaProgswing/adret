@@ -67,8 +67,10 @@ object TaskReminderScheduler {
         if (dueMillis < now - 24 * 60 * 60_000L) return
         val contest = id.startsWith(CONTEST)
         if (contest && dueMillis <= now) return
-        val requested = dueMillis - (if (contest) CONTEST_LEAD_MINUTES else leadMinutes.coerceIn(0, 1440)) * 60_000L
         cancel(context, id)
+        val lead = task.remind ?: leadMinutes.coerceIn(0, 1440)
+        if (lead < 0) return
+        val requested = dueMillis - (if (contest) CONTEST_LEAD_MINUTES else lead) * 60_000L
         setAlarm(context, if (requested <= now) now + 3_000L else requested, fireIntent(context, task), contest)
     }
 
@@ -133,13 +135,13 @@ object TaskReminderScheduler {
             val item = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = item.optString("id").ifBlank { return@mapNotNull null }
             ApexTask(id, item.optString("title", "Task due"), "open", item.optString("dueAt").ifBlank { null },
-                item.optString("url").ifBlank { null })
+                item.optString("url").ifBlank { null }, remind = if (item.has("remind")) item.optInt("remind") else null)
         }
     }.getOrDefault(emptyList())
 
     private fun persist(context: Context, tasks: List<ApexTask>) {
         val arr = JSONArray()
-        tasks.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("dueAt", it.dueAt)
+        tasks.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("dueAt", it.dueAt).put("remind", it.remind)
             .put("url", it.source?.takeIf { s -> s.startsWith("https://") } ?: "")) }
         prefs(context).edit().putString(KEY_TASKS, arr.toString()).apply()
     }

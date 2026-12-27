@@ -4,25 +4,16 @@ import {duration,useSessionLog} from '../../hooks/useSessionLog.js';
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import { toggleTaskWithCheer } from "../../lib/celebrate.js";
+import {StepsButton,StepList} from '../workspace/StepList.jsx';
 import { SegmentedTabs } from "../ui/ProductUI.jsx";
 import { daysUntil, niceDate } from "../../lib/date.js";
+import useListMotion from '../../hooks/useListMotion.js';
+import {editTask,lookOf,useTaskLists} from '../../hooks/useTaskLists.js';
+import {ruleLabel} from '../../lib/repeat.mjs';
+import {showUndo} from '../../lib/celebrate.js';
 import BrainDumpModal from "../BrainDumpModal.jsx";
 import TaskTransferModal from "../TaskTransferModal.jsx";
 
-// Simplified + split categories. SWE is now "Deep work" (clearer intent),
-// Health was added so workouts/sleep don't hide inside Personal, and Leisure
-// is its own bucket so scheduled downtime (reading, gaming, TV, music) has a
-// legit home rather than masquerading as Personal.
-const CATEGORIES = [
-  "Deep work",
-  "DSA",
-  "Academics",
-  "Project",
-  "Social",
-  "Personal",
-  "Health",
-  "Leisure",
-];
 // `kind` is the top-level tab: task / habit / interest. Course work goes under
 // `category=Academics` with `course_code`; interests used to live on their own
 // page and are now filtered here.
@@ -30,24 +21,6 @@ const KINDS = [
   { key: "task", label: "Tasks" },
   { key: "habit", label: "Habits" },
   { key: "interest", label: "Interests" },
-];
-
-// Recurrence presets - the old freeform "day:1|day:3 or weekly:mon" text input
-// was a footgun. 99% of what users want is one of these; the remaining 1%
-// can still pick Custom and type the rule directly.
-const RECURRENCE_PRESETS = [
-  { value: "", label: "One-off (no recurrence)" },
-  { value: "daily", label: "Daily" },
-  { value: "weekly:mon", label: "Weekly · Mon" },
-  { value: "weekly:tue", label: "Weekly · Tue" },
-  { value: "weekly:wed", label: "Weekly · Wed" },
-  { value: "weekly:thu", label: "Weekly · Thu" },
-  { value: "weekly:fri", label: "Weekly · Fri" },
-  { value: "weekly:sat", label: "Weekly · Sat" },
-  { value: "weekly:sun", label: "Weekly · Sun" },
-  { value: "day:1|day:3|day:5", label: "Day-order 1 / 3 / 5" },
-  { value: "day:2|day:4", label: "Day-order 2 / 4" },
-  { value: "__custom__", label: "Custom…" },
 ];
 
 const SORT_OPTIONS = [
@@ -79,12 +52,11 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
   },[selectedKind]);
   const [sortBy, setSortBy] = useState("priority");
   const [groupBy, setGroupBy] = useState("none");
-  const [editing, setEditing] = useState(null);
-  const [showNew, setShowNew] = useState(false);
   const [showBrainDump, setShowBrainDump] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [importToast, setImportToast] = useState(null);
   const [quickTitle, setQuickTitle] = useState("");
+  const lists = useTaskLists(), listRef = useListMotion();
 
 
   const {data:taskLog}=useSessionLog({withTasks:true});
@@ -138,10 +110,13 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
     window.addEventListener("apex:tasks-changed", onChanged);
     return () => window.removeEventListener("apex:tasks-changed", onChanged);
   });
-  async function remove(id) {
-    await api.tasks.delete(id);
+  async function change(label, id, title, patch) {
+    const r = await api.quick.edit({ label, changes: [{ id, title, patch }] });
+    if (r.ok) showUndo(label);
     reload();
   }
+  const remove = (t) => change(`Deleted “${t.title}”`, t.id, t.title, { delete: true });
+  const saveSteps = async (t, steps) => { await api.tasks.update(t.id, { steps }); reload(); };
 
   async function quickAdd(e) {
     e?.preventDefault?.();
@@ -265,7 +240,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
         />
         {quickTitle.trim()&&<button className="primary" type="submit">Add</button>}
       </form>
-        <button className="ghost" onClick={()=>setShowNew(true)}>New with details</button>
+        <button className="ghost" onClick={()=>editTask({defaults:{kind,title:quickTitle.trim(),category:category||undefined}})}>New with details</button>
       </div>
       <div className="desk-row planner-query">
         {stats.open>0&&<span className="subtle">{stats.open} open{stats.overdue?' · '+stats.overdue+' overdue':''}{stats.dueToday?' · '+stats.dueToday+' due today':''}</span>}
@@ -298,11 +273,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
               onChange={(e) => setCategory(e.target.value)}
             >
               <option value="">All categories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
+              {lists.map(({name}) => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
           <label>
@@ -332,6 +303,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
           <button className="ghost small" onClick={()=>{setCompleted(false);setCategory("");setGroupBy("none");setSortBy("priority");setQ("");}}>Reset filters</button>
         </Options>
         <Options label="Tools" width={225}>{close=><>
+          <button className="ghost small" onClick={()=>{close();editTask({lists:true});}}>Edit lists</button>
           <button className="ghost small" onClick={()=>{close();setShowBrainDump(true);}}>AI inbox</button>
           <button className="ghost small" onClick={()=>{close();setShowTransfer(true);}}>Import / export</button>
           <button className="ghost small" onClick={()=>{close();importRoadmap();}}>Import roadmap</button>
@@ -341,7 +313,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
       {tasks.length === 0 ? (
         <div className="planner-blank">{q||category||completed!==false?<><span>No matching {kind}s.</span><button className="ghost small" onClick={()=>{setQ('');setCategory('');setCompleted(false);}}>Show open {kind}s</button></>:<><span>No open {kind}s.</span><button className="ghost small" onClick={()=>setCompleted(true)}>View completed</button></>}</div>
       ) : groupBy === "none" ? (
-        <div className="card">
+        <div className="card list-motion" ref={listRef}>
           {sorted.map((t) => (
             <TaskRow
               key={t.id}
@@ -349,7 +321,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
               go={go}
               taskSeconds={taskLog?.taskSeconds}
               onToggle={toggle}
-              onEdit={setEditing}
+              onEdit={(x) => editTask({ id: x.id })} lists={lists} saveSteps={saveSteps}
               onDelete={remove}
               onSnooze={snooze}
               onBumpPriority={bumpPriority}
@@ -370,7 +342,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
                 go={go}
                 taskSeconds={taskLog?.taskSeconds}
                 onToggle={toggle}
-                onEdit={setEditing}
+                onEdit={(x) => editTask({ id: x.id })} lists={lists} saveSteps={saveSteps}
                 onDelete={remove}
                 onSnooze={snooze}
                 onBumpPriority={bumpPriority}
@@ -380,26 +352,6 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
         ))
       )}
 
-      {showNew && (
-        <TaskModal
-          defaults={{ kind }}
-          onClose={() => setShowNew(false)}
-          onSaved={() => {
-            setShowNew(false);
-            reload();
-          }}
-        />
-      )}
-      {editing && (
-        <TaskModal
-          task={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            reload();
-          }}
-        />
-      )}
       <BrainDumpModal
         open={showBrainDump}
         onClose={() => setShowBrainDump(false)}
@@ -426,7 +378,9 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
   );
 }
 
-function TaskRow({ t, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpPriority, go }) {
+function TaskRow({ t, lists, saveSteps, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpPriority, go }) {
+  const [showSteps, setShowSteps] = useState(false);
+  const steps = t.steps || [];
   const isInterest = t.kind === "interest";
   const deadlineInfo = t.deadline
     ? (() => {
@@ -447,7 +401,7 @@ function TaskRow({ t, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpP
   const startTimer=()=>{sessionStorage.setItem('apex.focusTask',String(t.id));go?.('focus');};
 
   return (
-    <div className={"task-row" + (t.completed ? " done" : "")}>
+    <div data-row={t.id} className={"task-row" + (t.completed ? " done" : "")}>
       <div className="task-row-check">
         {!isInterest ? (
           <input
@@ -461,7 +415,7 @@ function TaskRow({ t, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpP
         )}
       </div>
 
-      <Tile of={[t.title,t.kind==="habit"?"":t.category]} other={isInterest?"bulb":t.kind==="habit"?"flame":"task"}/>
+      <Tile of={[t.title,t.kind==="habit"?"":t.category]} other={isInterest?"bulb":t.kind==="habit"?"flame":"task"} look={lookOf(t,lists)}/>
       <button type="button" className="task-row-body" title="Edit" onClick={() => onEdit(t)}>
         <div className="task-row-title">{t.title}</div>
         {(t.category ||
@@ -489,13 +443,14 @@ function TaskRow({ t, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpP
             )}
             {t.recurrence_rule && (
               <span className="task-meta-text">
-                ↻ {labelForRecurrence(t.recurrence_rule)}
+                ↻ {ruleLabel(t.recurrence_rule)}
               </span>
             )}
           </div>
         )}
         {t.description && <div className="task-row-desc">{t.description}</div>}
       </button>
+      {steps.length>0&&<StepsButton steps={steps} open={showSteps} title={t.title} onClick={()=>setShowSteps(!showSteps)}/>}
 
       <Options dots label={'Options for '+t.title} width={190}>{close=><>
         {!isInterest && !t.completed && <button className="ghost small" onClick={startTimer}>Set timer</button>}
@@ -503,8 +458,9 @@ function TaskRow({ t, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpP
         {!isInterest && !t.completed && <button className="ghost small" onClick={()=>{close();onSnooze(t,1);}}>Push deadline a day</button>}
         <button className="ghost small" disabled={t.priority<=1} onClick={()=>onBumpPriority(t,-1)}>More urgent · P{t.priority}</button>
         <button className="ghost small" disabled={t.priority>=5} onClick={()=>onBumpPriority(t,+1)}>Less urgent</button>
-        <button className="ghost small danger" onClick={()=>{close();onDelete(t.id);}}>Delete</button>
+        <button className="ghost small danger" onClick={()=>{close();onDelete(t);}}>Delete</button>
       </>}</Options>
+      {showSteps&&steps.length>0&&<StepList steps={steps} save={next=>saveSteps(t,next)}/>}
     </div>
   );
 }
@@ -628,248 +584,4 @@ function deadlineBucket(t) {
   if (d < dayAfter) return "Tomorrow";
   if (d < weekEnd) return "This week";
   return "Later";
-}
-
-function labelForRecurrence(rule) {
-  const hit = RECURRENCE_PRESETS.find((p) => p.value === rule);
-  return hit ? hit.label : rule;
-}
-
-function TaskModal({ task, defaults, onClose, onSaved }) {
-  const initKind = task?.kind || defaults?.kind || "task";
-  const initRule = task?.recurrence_rule || "";
-  const initRuleIsPreset = RECURRENCE_PRESETS.some(
-    (p) => p.value === initRule && p.value !== "__custom__",
-  );
-  const [form, setForm] = useState({
-    title: task?.title || "",
-    description: task?.description || "",
-    priority: task?.priority || 3,
-    deadline: task?.deadline ? task.deadline.slice(0, 16) : "",
-    category:
-      task?.category || (initKind === "interest" ? "Project" : "Deep work"),
-    course_code: task?.course_code || "",
-    estimated_minutes: task?.estimated_minutes || "",
-    kind: initKind,
-    status: task?.status || "idea",
-    progress: task?.progress ?? 0,
-    recurrence_rule: initRule,
-    recurrence_choice:
-      initRule === "" ? "" : initRuleIsPreset ? initRule : "__custom__",
-  });
-
-  async function save() {
-    const payload = {
-      ...form,
-      priority: +form.priority,
-      progress: +form.progress,
-      estimated_minutes:
-        form.estimated_minutes === "" ? null : +form.estimated_minutes,
-      deadline:
-        form.deadline === "" ? null : new Date(form.deadline).toISOString(),
-      // Keep tags/links arrays intact on existing rows - we stopped exposing
-      // them in the form but we don't want saving to wipe what's there.
-      tags: task?.tags || [],
-      links: task?.links || [],
-      course_code:
-        form.category === "Academics" ? form.course_code || null : null,
-      recurrence_rule: form.recurrence_rule || null,
-    };
-    // Strip helper-only fields we added for the dropdown.
-    delete payload.recurrence_choice;
-    if (task?.id) await api.tasks.update(task.id, payload);
-    else await api.tasks.create({ ...payload, source: "task-modal" });
-    onSaved();
-  }
-
-  const isInterest = form.kind === "interest";
-  const isHabit = form.kind === "habit";
-  const isAcademics = form.category === "Academics";
-
-  return (
-    <div
-      className="modal-scrim"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={(task ? "Edit " : "New ") + (isInterest ? "interest" : isHabit ? "habit" : "task")}
-      >
-        <h3>
-          {task ? "Edit" : "New"}{" "}
-          {isInterest ? "interest" : isHabit ? "habit" : "task"}
-        </h3>
-
-        <div className="form-row">
-          <label>Kind</label>
-          <select
-            value={form.kind}
-            onChange={(e) => setForm({ ...form, kind: e.target.value })}
-          >
-            <option value="task">Task</option>
-            <option value="habit">Habit (recurring)</option>
-            <option value="interest">Interest / side project</option>
-          </select>
-        </div>
-        <div className="form-row">
-          <label>Title</label>
-          <input
-            autoFocus
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-          />
-        </div>
-        <div className="form-row">
-          <label>Description</label>
-          <textarea
-            rows={3}
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
-        </div>
-        <div className="grid-2">
-          <div className="form-row">
-            <label>Category</label>
-            <select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-row">
-            <label>Priority</label>
-            <select
-              value={form.priority}
-              onChange={(e) => setForm({ ...form, priority: +e.target.value })}
-            >
-              <option value={1}>P1 · Urgent</option>
-              <option value={2}>P2 · High</option>
-              <option value={3}>P3 · Medium</option>
-              <option value={4}>P4 · Low</option>
-              <option value={5}>P5 · Someday</option>
-            </select>
-          </div>
-        </div>
-        {!isInterest && (
-          <div className="grid-2">
-            <div className="form-row">
-              <label>Deadline</label>
-              <input
-                type="datetime-local"
-                value={form.deadline}
-                onChange={(e) => setForm({ ...form, deadline: e.target.value })}
-              />
-            </div>
-            <div className="form-row">
-              <label>Estimated minutes</label>
-              <input
-                type="number"
-                min={5}
-                step={5}
-                value={form.estimated_minutes}
-                onChange={(e) =>
-                  setForm({ ...form, estimated_minutes: e.target.value })
-                }
-              />
-            </div>
-          </div>
-        )}
-        <div className="grid-2">
-          {isAcademics ? (
-            <div className="form-row">
-              <label>Course code</label>
-              <input
-                value={form.course_code}
-                onChange={(e) =>
-                  setForm({ ...form, course_code: e.target.value })
-                }
-                placeholder="e.g. 21CSC204J"
-              />
-            </div>
-          ) : (
-            <div />
-          )}
-          <div className="form-row">
-            <label>Recurrence</label>
-            <select
-              value={form.recurrence_choice}
-              onChange={(e) => {
-                const v = e.target.value;
-                setForm({
-                  ...form,
-                  recurrence_choice: v,
-                  recurrence_rule:
-                    v === "__custom__" ? form.recurrence_rule : v,
-                });
-              }}
-            >
-              {RECURRENCE_PRESETS.map((p) => (
-                <option key={p.value || "none"} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            {form.recurrence_choice === "__custom__" && (
-              <input
-                style={{ marginTop: 6 }}
-                placeholder="day:1|day:3  or  weekly:mon  or  daily"
-                value={form.recurrence_rule}
-                onChange={(e) =>
-                  setForm({ ...form, recurrence_rule: e.target.value })
-                }
-              />
-            )}
-          </div>
-        </div>
-        {isInterest && (
-          <div className="grid-2">
-            <div className="form-row">
-              <label>Status</label>
-              <select
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}
-              >
-                <option value="idea">idea</option>
-                <option value="exploring">exploring</option>
-                <option value="building">building</option>
-                <option value="shipped">shipped</option>
-                <option value="paused">paused</option>
-              </select>
-            </div>
-            <div className="form-row">
-              <label>Progress (%)</label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step={5}
-                value={form.progress}
-                onChange={(e) => setForm({ ...form, progress: e.target.value })}
-              />
-            </div>
-          </div>
-        )}
-        <div
-          className="row"
-          style={{ marginTop: 16, justifyContent: "flex-end" }}
-        >
-          <button onClick={onClose}>Cancel</button>
-          <button
-            className="primary"
-            onClick={save}
-            disabled={!form.title.trim()}
-          >
-            Save
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }

@@ -41,6 +41,8 @@ data class ApexRoutine(
     val weekWorkLine: String? = null,
     val study: List<ApexSitting> = emptyList(),
     val contests: List<ApexContest> = emptyList(),
+    val tips: List<ApexTip> = emptyList(),
+    val lists: List<ApexList> = emptyList(),
 )
 
 data class ApexSitting(val title: String, val detail: String)
@@ -64,6 +66,26 @@ data class ApexTask(
     val priority: Int? = null,
     val courseCode: String? = null,
     val category: String? = null,
+    val minutes: Int? = null,
+    val steps: List<ApexStep> = emptyList(),
+    val icon: String? = null,
+    val hue: Float? = null,
+    /** Minutes before the due time; -1 for no reminder, null for the usual one. */
+    val remind: Int? = null,
+    /** When this phone last changed it. The desktop applies each edit once. */
+    val editedAt: String? = null,
+    /** False for rows from a desktop that does not know steps and looks yet. */
+    val rich: Boolean = true,
+)
+
+data class ApexStep(val text: String, val done: Boolean = false)
+
+data class ApexList(val name: String, val hue: Float?)
+
+/** A suggestion from the desktop. It carries what it would change, so it also works away from the PC. */
+data class ApexTip(
+    val id: String, val title: String, val detail: String, val tone: String, val tile: String, val action: String,
+    val label: String?, val changes: List<Pair<String, JSONObject>>, val startTitle: String?, val startMinutes: Int, val open: String?,
 )
 
 data class ApexNote(
@@ -354,6 +376,15 @@ class ApexApiClient(
             contests = rows(payload, "contests") { o ->
                 ApexContest(o.optString("id"), o.optString("title"), o.optString("start"), o.optString("url"))
             },
+            tips = rows(payload, "tips") { o ->
+                val changes = o.optJSONArray("changes")
+                val start = o.optJSONObject("start")
+                ApexTip(o.optString("id"), o.optString("title"), o.optString("detail"), o.optString("tone"), o.optString("tile"), o.optString("action"),
+                    o.str("label"),
+                    (0 until (changes?.length() ?: 0)).mapNotNull { i -> changes?.optJSONObject(i)?.let { it.optString("id") to (it.optJSONObject("patch") ?: JSONObject()) } },
+                    start?.str("title"), start?.optInt("minutes") ?: 0, o.str("open") ?: start?.str("id"))
+            },
+            lists = rows(payload, "lists") { o -> ApexList(o.optString("name"), o.num("hue")?.toFloat()) },
         )
     }
 
@@ -390,8 +421,19 @@ class ApexApiClient(
             priority = payload?.takeIf { it.has("priority") && !it.isNull("priority") }?.optInt("priority"),
             courseCode = payload?.str("course_code"),
             category = payload?.str("category"),
+            minutes = payload?.num("minutes")?.toInt(),
+            steps = payload?.optJSONArray("steps")?.let { arr ->
+                (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { ApexStep(it.optString("t"), it.optInt("d") == 1) }
+            }.orEmpty(),
+            icon = payload?.optJSONObject("look")?.str("icon"),
+            hue = payload?.optJSONObject("look")?.num("hue")?.toFloat(),
+            remind = payload?.num("remind_minutes")?.toInt(),
+            editedAt = payload?.str("edited_at"),
+            rich = payload?.has("steps") == true,
         )
     }
+
+    private fun JSONObject.num(key: String): Double? = if (isNull(key)) null else optDouble(key).takeIf { !it.isNaN() }
 
     private fun noteFromJson(item: JSONObject): ApexNote =
         ApexNote(
@@ -408,7 +450,9 @@ class ApexApiClient(
         tasksFrom(requestArray("GET", "$apiBase/tasks"))
     }
 
-    private fun tasksFrom(arr: JSONArray) = (0 until arr.length()).map { taskFromJson(arr.getJSONObject(it)) }
+    fun readTasks(arr: JSONArray): List<ApexTask> = tasksFrom(arr)
+
+    private fun tasksFrom(arr: JSONArray) = (0 until arr.length()).map { taskFromJson(arr.getJSONObject(it)) }.filter { it.status != "deleted" }
     private fun notesFrom(arr: JSONArray) = (0 until arr.length()).map { noteFromJson(arr.getJSONObject(it)) }
 
     // Create or update a task. Omitting id lets the server mint one; passing an
@@ -421,6 +465,17 @@ class ApexApiClient(
         task.category?.let { payload.put("category", it) }
         task.recurrence?.let { payload.put("recurrence", it) }
         task.courseCode?.let { payload.put("course_code", it) }
+        if (task.recurrence == null && task.editedAt != null) payload.put("recurrence", JSONObject.NULL)
+        if (task.rich) {
+            payload.put("minutes", task.minutes ?: JSONObject.NULL)
+            payload.put("steps", JSONArray().apply { task.steps.forEach { s -> put(JSONObject().put("t", s.text).apply { if (s.done) put("d", 1) }) } })
+            payload.put("look", if (task.icon == null && task.hue == null) JSONObject.NULL else JSONObject().apply {
+                task.icon?.let { put("icon", it) }
+                task.hue?.let { put("hue", it.toDouble()) }
+            })
+            payload.put("remind_minutes", task.remind ?: JSONObject.NULL)
+        }
+        task.editedAt?.let { payload.put("edited_at", it) }
         val body = JSONObject()
             .apply { task.id?.let { put("id", it) } }
             .put("title", task.title)
@@ -604,7 +659,7 @@ class ApexApiClient(
 
     // Yesterday's goal and sittings are not today's; the alarm times still are.
     fun keptRoutine(): ApexRoutine? = kept("/routine/today") { routineFrom(JSONObject(it)) }?.let { r ->
-        if (r.date == java.time.LocalDate.now().toString()) r else r.copy(objective = null, linkedTaskId = null, study = emptyList())
+        if (r.date == java.time.LocalDate.now().toString()) r else r.copy(objective = null, linkedTaskId = null, study = emptyList(), tips = emptyList())
     }
 
     private fun <T> kept(path: String, read: (String) -> T): T? =

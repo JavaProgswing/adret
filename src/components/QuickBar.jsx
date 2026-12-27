@@ -4,6 +4,7 @@ import useDialogFocus from '../hooks/useDialogFocus.js';
 import {chooseMode} from '../lib/theme.js';
 import {rows as rowsFor,intent,LABELS} from '../lib/quick-bar.mjs';
 import {Glyph,Tile,Face} from './ui/Art.jsx';
+import PlanSheet from './PlanSheet.jsx';
 import ReplyProgress from './workspace/ReplyProgress.jsx';
 import {MarkdownBlock} from '../lib/markdown.jsx';
 import {localDay} from './workspace/WorkspaceControls.jsx';
@@ -12,14 +13,15 @@ const plain=e=>String(e?.message||e).replace(/^.*?Error: /,'');
 const tileFor=r=>r.tile||({project:'cube',track:'',topic:'',note:'pen',class:'book'})[r.type];
 
 /** Search, ask and add in one line. Runs inside Apex and as a popup over other apps. */
-export default function QuickBar({open,onClose,onOpen,popup=false}){
+export default function QuickBar({open,request=null,onClose,onOpen,popup=false}){
   const [text,setText]=useState(''),[found,setFound]=useState({}),[at,setAt]=useState(0);
   const [timer,setTimer]=useState(null),[daily,setDaily]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState('');
-  const [answer,setAnswer]=useState(null);
+  const [answer,setAnswer]=useState(null),[sheet,setSheet]=useState(null),[canUndo,setCanUndo]=useState(false);
+  const closing=useRef(0);
   const input=useRef(null),root=useRef(null),list=useRef(null),asked=useRef(''),latest=useRef({text:null,job:null}),last=useRef(null);
   last.current=answer;
-  const escape=()=>{if(last.current)clearAnswer();else onClose();};
+  const escape=()=>{if(sheet)setSheet(null);else if(last.current)clearAnswer();else onClose();};
   useDialogFocus(open,root,escape);
 
   function look(value){
@@ -28,7 +30,8 @@ export default function QuickBar({open,onClose,onOpen,popup=false}){
     latest.current={text:value,job};
     return job;
   }
-  function begin(){
+  function begin(wanted){
+    clearTimeout(closing.current);setSheet(null);setCanUndo(false);
     // A reply that is still being written, or was just read, is there again when the popup comes back.
     if(!last.current||Date.now()-last.current.at>600000)clearAnswer();
     setText('');setAt(0);setError('');setDone('');setBusy(false);
@@ -36,8 +39,12 @@ export default function QuickBar({open,onClose,onOpen,popup=false}){
     api.timer.active().then(t=>setTimer(t||null)).catch(()=>{});
     api.obsidian.status().then(s=>setDaily(!!s?.ready)).catch(()=>{});
     setTimeout(()=>input.current?.focus(),30);
+    if(wanted?.stuck)setSheet({kind:'steps',stuck:true,...wanted.stuck});
+    else if(wanted?.guide)setSheet({kind:'steps',...wanted.guide});
+    else if(wanted?.edit)setSheet({kind:'edit',...wanted.edit});
+    else if(wanted?.text){setText(wanted.text);}
   }
-  useEffect(()=>{if(open)begin();},[open]);
+  useEffect(()=>{if(open)begin(request);},[open]);
   useEffect(()=>popup?api.capture.onOpen(begin):undefined,[]);
   useEffect(()=>api.assistant.onPartial?.(p=>{if(p.request===asked.current)setAnswer(a=>a&&{...a,text:p.text});}),[]);
   useEffect(()=>{
@@ -60,10 +67,27 @@ export default function QuickBar({open,onClose,onOpen,popup=false}){
     asked.current='';setAnswer(null);
     setTimeout(()=>input.current?.focus(),0);
   }
-  function finish(label){
-    setDone(label);setText('');
+  function finish(label,undo=false){
+    setDone(label);setText('');setSheet(null);setCanUndo(undo);
     api.quick.changed();
-    setTimeout(()=>{setDone('');onClose();},750);
+    // Long enough to reach Undo, otherwise out of the way at once.
+    closing.current=setTimeout(()=>{setDone('');onClose();},undo?3200:750);
+  }
+  async function change(plan){
+    const r=await api.quick.edit({label:plan.label,changes:plan.changes,add:plan.add||[]});
+    if(!r.ok)throw Error(r.error);
+    finish(plan.label,true);
+  }
+  async function undo(){
+    clearTimeout(closing.current);
+    const r=await api.quick.undo();
+    if(!r.ok){setDone('');setError(r.error);return;}
+    finish(r.label);
+  }
+  async function start({title,minutes,task_id=null}){
+    const r=await api.focus.start({title,outcome:title,task_id,planned_minutes:minutes,checkin_minutes:Number(localStorage.getItem('apex.block.check')??10)});
+    if(!r||r.ok===false)throw Error(r?.error||'The timer could not start.');
+    finish('Focus started');
   }
   const go=target=>{onOpen(target);onClose();};
   async function ask(question){
@@ -113,9 +137,17 @@ export default function QuickBar({open,onClose,onOpen,popup=false}){
     if(busy||done||!row)return;
     if(row.ask!==undefined)return ask(row.ask);
     if(row.open)return go(row.open);
+    if(row.plan&&!row.now)return setSheet({kind:'edit',...row.plan,text:text.trim()});
+    if(row.rearrange)return setSheet({kind:'arrange',text:row.rearrange});
+    if(row.guide)return setSheet({kind:'steps',...row.guide});
+    if(row.tip?.guide)return setSheet({kind:'steps',...row.tip.guide});
+    if(row.tip?.edit&&row.tip.edit.changes.length>1)return setSheet({kind:'edit',...row.tip.edit});
     setBusy(true);setError('');
     try{
       if(row.command)await command(row.command);
+      else if(row.plan)await change(row.plan);
+      else if(row.undo)await undo();
+      else if(row.tip)await(row.tip.start?start(row.tip.start):change(row.tip.edit));
       else if(row.draft){
         const r=await api.quick.apply({text:text.trim(),checkin:Number(localStorage.getItem('apex.block.check')??10)});
         if(!r.ok)throw Error(r.error);
@@ -126,6 +158,7 @@ export default function QuickBar({open,onClose,onOpen,popup=false}){
   }
   async function enter(){
     const value=text.trim();
+    if(sheet)return;
     if(answer){if(value&&!answer.busy)ask(value);return;}
     if(!value)return run(rows[at]);
     // Typed fast: wait for this text's results, so Enter runs the row that belongs to it.
@@ -154,10 +187,11 @@ export default function QuickBar({open,onClose,onOpen,popup=false}){
         <input ref={input} value={text} onChange={e=>setText(e.target.value)} onKeyDown={key} spellCheck={false} maxLength={300} autoFocus
           aria-label="Search, ask or add" placeholder={answer?'Ask a follow-up':'Search, ask or add anything'} role="combobox" aria-expanded={!answer} aria-controls="quick-rows"
           aria-activedescendant={!answer&&rows.length?'quick-row-'+at:undefined}/>
-        {answer&&<button type="button" className="ghost small" onClick={clearAnswer}>Back</button>}
+        {(answer||sheet)&&!done&&<button type="button" className="ghost small" onClick={()=>sheet?setSheet(null):clearAnswer()}>Back</button>}
       </div>
       {error&&<p className="quick-note" role="alert">{error}</p>}
-      {done?<p className="quick-note" role="status"><Glyph kind="task" size={18}/>{done}</p>
+      {done?<p className="quick-note" role="status"><Glyph kind="task" size={18}/><span>{done}</span>{canUndo&&<button type="button" className="ghost small" onClick={undo}>Undo</button>}</p>
+      :sheet?<PlanSheet key={JSON.stringify([sheet.kind,sheet.text,sheet.task_id,sheet.label])} request={sheet} change={change} start={start} finish={finish} ask={q=>{setSheet(null);ask(q);}}/>
       :answer?<div className="quick-answer">
         <h2>{answer.q}</h2>
         {answer.busy?<ReplyProgress text={answer.text}/>:answer.error?<p role="alert">{answer.error}</p>:answer.draft?<p>This needs a quick check before it is saved.</p>:<MarkdownBlock text={answer.text}/>}
@@ -170,9 +204,10 @@ export default function QuickBar({open,onClose,onOpen,popup=false}){
       </div>
       :<ul id="quick-rows" ref={list} role="listbox" aria-label="Results">{rows.map((r,i)=>{const tile=tileFor(r);return <li key={r.key} id={'quick-row-'+i} role="option" aria-selected={i===at} data-done={r.done||undefined}
           onMouseMove={()=>{if(i!==at)setAt(i);}} onClick={()=>run(r)}>
-          {r.type==='person'?<Face src={r.picture} name={r.title} size={32}/>:<Tile kind={tile} of={tile?[]:[r.title,r.open?.open?.track]} other={r.type==='track'||r.type==='topic'?'book':'task'} quiet={r.done}/>}
+          {r.type==='person'?<Face src={r.picture} name={r.title} size={32}/>:<Tile kind={tile} of={tile?[]:[r.title,r.open?.open?.track]} look={r.look} other={r.type==='track'||r.type==='topic'?'book':'task'} quiet={r.done}/>}
           <span><strong>{r.title}</strong>{r.detail&&<small>{r.detail}</small>}</span>
-          {!['add','ask','do','command'].includes(r.type)&&<em>{LABELS[r.type]}</em>}
+          {r.action&&<em className="quick-do">{r.action}</em>}
+          {!['add','ask','do','command','tip'].includes(r.type)&&<em>{LABELS[r.type]}</em>}
         </li>;})}</ul>}
     </div>
   </div>;

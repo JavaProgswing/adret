@@ -78,3 +78,15 @@ test('phone time is grouped by app name',()=>{
   const by=Object.fromEntries(limits.state(now).groups.map(g=>[g.key,g.phone]));
   assert.deepEqual(by.games,{today:30,average:40});assert.deepEqual(by.social,{today:20,average:10});assert.deepEqual(by.movies,{today:0,average:0});
 });
+test('extra minutes on the block screen are earned with a puzzle',()=>{
+  const {limits}=fixture(),puzzle=require('../electron/services/puzzle.cjs');
+  delete require.cache[require.resolve('../electron/services/limits-window.cjs')];
+  const screen=require('../electron/services/limits-window.cjs'),extra=()=>limits.state().groups.find(g=>g.key==='social').extra;
+  screen._show({group:'social',extensions:2});
+  screen.act('more');assert.equal(extra(),0);
+  let q=screen.solve();
+  while(!q.done)q=screen.solve({id:q.id,choice:puzzle._peek(q.id)});
+  assert.equal(extra(),10);assert.equal(screen.solve().expired,true);
+  limits.save({puzzle:false});assert.equal(limits.state().puzzle,false);
+  screen._show({group:'social',extensions:1});assert.equal(screen.solve().done,true);assert.equal(extra(),20);
+});

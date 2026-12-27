@@ -26,6 +26,7 @@ class BootReceiver : BroadcastReceiver() {
             ),
         )
         TaskReminderScheduler.rearmCached(context)
+        PhoneFocus(context).running?.let { if (it.remainingMs() > 0) FocusDesk.follow(context) else FocusDesk.timeUp(context) }
         if (!store.token.isNullOrBlank() && (store.autoSync || store.blockerEnabled || store.taskRemindersEnabled)) {
             WellbeingSyncWorker.enqueue(context)
         }

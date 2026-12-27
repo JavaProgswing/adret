@@ -73,7 +73,7 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .running-link time{font:500 14px var(--font-ui);font-variant-numeric:tabular-nums}
 
 /* ── Today and Projects ───────────────────────────────────────────────── */
-.app .queue-item{align-items:center;padding-top:10px}
+.app .queue-item{align-items:center;padding:10px 0}
 .app .projects-board .project-row .step-bar{background:none;border-radius:0;padding:0}
 .app .projects-board{margin-bottom:28px}
 .app .project-row>button.ghost{justify-self:start}

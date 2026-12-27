@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { app } = require("electron");
 const Database = require("better-sqlite3");
+const repeat = require("./repeat.cjs");
 
 let db = null;
 
@@ -162,6 +163,10 @@ function runMigrations() {
     tryExec(`ALTER TABLE tasks ADD COLUMN recurrence_rule TEXT`);
   if (!has("tasks", "course_code"))
     tryExec(`ALTER TABLE tasks ADD COLUMN course_code TEXT`);
+  // steps: [{t, d}] checklist. look: {icon, hue}. remind_minutes: lead for this
+  // task only (-1 = never). repeat_next: the row its last completion created.
+  for (const [name, type] of [["steps", "TEXT"], ["look", "TEXT"], ["remind_minutes", "INTEGER"], ["repeat_next", "INTEGER"]])
+    if (!has("tasks", name)) tryExec(`ALTER TABLE tasks ADD COLUMN ${name} ${type}`);
   tryExec(`CREATE TABLE IF NOT EXISTS task_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     date TEXT NOT NULL,
@@ -452,7 +457,58 @@ function allSettings() {
 // ───────────────────────────────────────────────────────────────────────────
 // tasks (kind: task | interest | habit | class-template)
 // ───────────────────────────────────────────────────────────────────────────
+// A ticked habit comes back on its next due day. Habits ticked before this
+// existed stay as they are.
+let _habitsDay = "";
+function refreshHabits(now = new Date()) {
+  const today = isoDate(now);
+  if (_habitsDay === today) return;
+  _habitsDay = today;
+  try {
+    const since = getSetting("habits.since");
+    if (!since) { setSetting("habits.since", now.toISOString()); return; }
+    for (const h of db.prepare("SELECT id, recurrence_rule, completed_at FROM tasks WHERE kind = 'habit' AND completed = 1 AND completed_at >= ?").all(since)) {
+      const ticked = isoDate(new Date(h.completed_at));
+      const due = repeat.next(h.recurrence_rule || "daily", ticked, dayOrder);
+      if (due && due <= today) db.prepare("UPDATE tasks SET completed = 0, completed_at = NULL WHERE id = ?").run(h.id);
+    }
+  } catch { /* a list must open even if this cannot run */ }
+}
+const dayOrder = (iso) => { try { return require("./timetable.cjs").dayOrderFor(iso); } catch { return null; } };
+// The next copy of a repeating task, made when this one is finished.
+function repeatTask(cur) {
+  const rule = repeat.clean(cur.recurrence_rule);
+  if (!rule || (cur.kind || "task") !== "task") return;
+  if (cur.repeat_next && db.prepare("SELECT 1 FROM tasks WHERE id = ?").get(cur.repeat_next)) return;
+  const today = isoDate(new Date());
+  const due = cur.deadline && Number.isFinite(+new Date(cur.deadline)) ? (cur.deadline.length === 10 ? cur.deadline : isoDate(new Date(cur.deadline))) : today;
+  const date = repeat.next(rule, due > today ? due : today, dayOrder);
+  if (!date) return;
+  const row = createTask({ ...rowToTask(cur), deadline: repeat.moveTo(cur.deadline, date), progress: 0,
+    steps: safeJson(cur.steps, []).map((s) => ({ t: s.t })), source: "repeat" });
+  db.prepare("UPDATE tasks SET repeat_next = ? WHERE id = ?").run(row.id, cur.id);
+}
+function dropRepeat(cur) {
+  const next = cur.repeat_next && db.prepare("SELECT * FROM tasks WHERE id = ?").get(cur.repeat_next);
+  if (next && !next.completed && next.title === cur.title) {
+    db.prepare("DELETE FROM tasks WHERE id = ?").run(next.id);
+    db.prepare("UPDATE tasks SET repeat_next = NULL WHERE id = ?").run(cur.id);
+  }
+}
+function cleanSteps(steps) {
+  if (!Array.isArray(steps)) return null;
+  const kept = steps.map((s) => ({ t: String(s?.t ?? s ?? "").trim().slice(0, 160), ...(s?.d ? { d: 1 } : {}) })).filter((s) => s.t).slice(0, 30);
+  return kept.length ? JSON.stringify(kept) : null;
+}
+function cleanLook(look) {
+  const icon = /^[a-z]{2,14}$/.test(look?.icon || "") ? look.icon : null;
+  const hue = Number.isFinite(look?.hue) ? Math.round(((look.hue % 360) + 360) % 360) : null;
+  return icon || hue != null ? JSON.stringify({ ...(icon ? { icon } : {}), ...(hue != null ? { hue } : {}) }) : null;
+}
+const cleanRemind = (n) => n == null || n === "" || !Number.isFinite(+n) ? null : Math.max(-1, Math.min(10080, Math.round(+n)));
+
 function listTasks(filter = {}) {
+  refreshHabits();
   const clauses = [];
   const args = {};
   const kind = filter.kind ?? "task";
@@ -493,6 +549,8 @@ function rowToTask(r) {
     completed: !!r.completed,
     tags: safeJson(r.tags, []),
     links: safeJson(r.links, []),
+    steps: safeJson(r.steps, []),
+    look: safeJson(r.look, null),
     kind: r.kind || "task",
   };
 }
@@ -528,6 +586,9 @@ function taskChangedFields(before, after) {
     "status",
     "progress",
     "recurrence_rule",
+    "steps",
+    "look",
+    "remind_minutes",
   ];
   const changed = [];
   for (const key of keys) {
@@ -541,9 +602,9 @@ function createTask(t) {
   const info = db
     .prepare(
       `INSERT INTO tasks (title, description, priority, deadline, category, course_code, tags,
-       estimated_minutes, kind, status, progress, links, recurrence_rule)
+       estimated_minutes, kind, status, progress, links, recurrence_rule, steps, look, remind_minutes)
      VALUES (@title, @description, @priority, @deadline, @category, @course_code, @tags,
-       @estimated_minutes, @kind, @status, @progress, @links, @rec)`,
+       @estimated_minutes, @kind, @status, @progress, @links, @rec, @steps, @look, @remind)`,
     )
     .run({
       title: t.title,
@@ -559,6 +620,9 @@ function createTask(t) {
       progress: t.progress ?? 0,
       links: JSON.stringify(t.links ?? []),
       rec: t.recurrence_rule ?? null,
+      steps: cleanSteps(t.steps),
+      look: cleanLook(t.look),
+      remind: cleanRemind(t.remind_minutes),
     });
   const row = listOne(info.lastInsertRowid);
   logTaskEvent("created", row, { source: t.source || null });
@@ -570,10 +634,10 @@ function updateTask(id, patch) {
   const merged = {
     id,
     title: patch.title ?? cur.title,
-    description: patch.description ?? cur.description,
+    description: patch.description === undefined ? cur.description : patch.description,
     priority: patch.priority ?? cur.priority,
     deadline: patch.deadline === undefined ? cur.deadline : patch.deadline,
-    category: patch.category ?? cur.category,
+    category: patch.category === undefined ? cur.category : patch.category,
     course_code:
       patch.course_code === undefined ? cur.course_code : patch.course_code,
     tags: JSON.stringify(patch.tags ?? safeJson(cur.tags, [])),
@@ -589,17 +653,22 @@ function updateTask(id, patch) {
       patch.recurrence_rule === undefined
         ? cur.recurrence_rule
         : patch.recurrence_rule,
+    steps: patch.steps === undefined ? cur.steps : cleanSteps(patch.steps),
+    look: patch.look === undefined ? cur.look : cleanLook(patch.look),
+    remind: patch.remind_minutes === undefined ? cur.remind_minutes : cleanRemind(patch.remind_minutes),
   };
   db.prepare(
     `UPDATE tasks SET title=@title, description=@description, priority=@priority,
        deadline=@deadline, category=@category, course_code=@course_code, tags=@tags,
        estimated_minutes=@estimated_minutes, kind=@kind, status=@status,
        progress=@progress, links=@links, recurrence_rule=@rec,
+       steps=@steps, look=@look, remind_minutes=@remind,
        updated_at=datetime('now') WHERE id=@id`,
   ).run(merged);
   const row = listOne(id);
   logTaskEvent("updated", row, {
     changed: taskChangedFields(rowToTask(cur), row),
+    ...(cur.deadline !== row.deadline ? { from: cur.deadline, to: row.deadline } : {}),
   });
   return row;
 }
@@ -610,15 +679,15 @@ function deleteTask(id) {
   return true;
 }
 function toggleTask(id) {
-  const cur = db
-    .prepare("SELECT completed, kind FROM tasks WHERE id = ?")
-    .get(id);
+  const cur = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
   if (!cur) return null;
   const becomingDone = !cur.completed;
   const now = becomingDone ? new Date().toISOString() : null;
   db.prepare(
     `UPDATE tasks SET completed = ?, completed_at = ?, updated_at = datetime('now') WHERE id = ?`,
   ).run(becomingDone ? 1 : 0, now, id);
+  if (becomingDone) repeatTask(cur);
+  else dropRepeat(cur);
   // For habit-kind tasks we also log the tick into habit_completions so we
   // can compute streaks across day rotations. Idempotent via UNIQUE(task_id,
   // date). Toggling OFF on the same day removes today's tick (so the user
@@ -645,6 +714,48 @@ function toggleTask(id) {
     completed_at: row?.completed_at || null,
   });
   return row;
+}
+
+// Put a deleted row back exactly as it was, under its old id.
+function restoreTask(row) {
+  const cols = db.prepare("PRAGMA table_info(tasks)").all().map((c) => c.name).filter((c) => Object.hasOwn(row, c));
+  if (!cols.includes("id") || db.prepare("SELECT 1 FROM tasks WHERE id = ?").get(row.id)) return null;
+  db.prepare(`INSERT INTO tasks (${cols.join(",")}) VALUES (${cols.map((c) => "@" + c).join(",")})`).run(row);
+  const back = listOne(row.id);
+  logTaskEvent("created", back, { source: "undo" });
+  return back;
+}
+const rawTask = (id) => db.prepare("SELECT * FROM tasks WHERE id = ?").get(id) || null;
+
+// Lists are plain names on each task. The saved setting keeps their order and
+// colour; a name still used by a task is always offered.
+const LISTS = ["Deep work", "DSA", "Academics", "Project", "Social", "Personal", "Health", "Leisure"];
+function taskLists() {
+  const saved = safeJson(getSetting("tasks.lists"), null);
+  const lists = (Array.isArray(saved) ? saved : LISTS.map((name) => ({ name }))).filter((l) => l?.name);
+  const known = new Set(lists.map((l) => l.name.toLowerCase()));
+  for (const { category } of db.prepare("SELECT DISTINCT category FROM tasks WHERE completed = 0 AND category IS NOT NULL AND category <> ''").all())
+    if (!known.has(category.toLowerCase())) { known.add(category.toLowerCase()); lists.push({ name: category }); }
+  return lists;
+}
+/** Lists in order: {name, hue?, was?}. `was` renames the tasks; a list left out hands its tasks to the first one. */
+function saveTaskLists(input) {
+  const seen = new Set(), next = [];
+  for (const l of Array.isArray(input) ? input : []) {
+    const name = String(l?.name || "").trim().slice(0, 40), key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    next.push({ name, was: l.was, ...(Number.isFinite(l.hue) ? { hue: Math.round(l.hue) % 360 } : {}) });
+  }
+  if (!next.length) throw Error("Keep at least one list.");
+  db.transaction(() => {
+    const move = db.prepare("UPDATE tasks SET category = ? WHERE category = ?");
+    const kept = new Set(next.flatMap((l) => [l.name, l.was].filter(Boolean)));
+    for (const { name } of taskLists()) if (!kept.has(name)) move.run(next[0].name, name);
+    for (const l of next) if (l.was && l.was !== l.name) move.run(l.name, l.was);
+    setSetting("tasks.lists", JSON.stringify(next.map(({ was, ...l }) => l)));
+  })();
+  return taskLists();
 }
 
 // Current streak for a habit — how many consecutive days (ending today
@@ -3336,6 +3447,7 @@ module.exports = {
   toggleTask,
   habitStreak,
   habitStreaksFor,
+  restoreTask, rawTask, taskLists, saveTaskLists, refreshHabits,
   tasksForToday,
   topAppsRange,
   hourProfile,

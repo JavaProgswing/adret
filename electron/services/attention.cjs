@@ -268,38 +268,58 @@ async function checkWindow(fg,timer,idle,now=Date.now()){
   }catch{lastCheck='Could not assess this window.';}
   finally{checking=false;if(token!==revision)lastCheck='';}
 }
+// Time in this block spent on something else, whichever apps it was spread over.
+const AWAY=['Social feeds','Games','Streaming','YouTube'];
+function strayed(row,timer){
+  if(row.mode!=='productive'||['relevant','on_track'].includes(row.assessment)||relevant(timer,row.app,row.topic))return false;
+  return row.assessment==='off_track'||row.category==='distraction'||row.category!=='productive'&&AWAY.includes(row.topic);
+}
+function onTask(from,to,timer){
+  const rows=spans(Math.max(from,Date.parse(timer.started_at)),to);
+  const active=rows.reduce((n,r)=>n+r.active,0),off=rows.filter(r=>strayed(r,timer)).reduce((n,r)=>n+r.active,0);
+  return {active,off,share:active?off/active:0};
+}
 function reminder(now,timer){
   const prefs=options();
   if(!prefs.tracking||['rest','leisure'].includes(timer?.category)||(!prefs.rest&&!prefs.drift))return;
   const ms=+now;
   if(timer&&Date.parse(timer.started_at)+(Number(timer.planned_minutes)+Number(timer.extended_minutes||0))*60000<=ms)return;
   const restAfter=Math.max(10,Math.min(240,Number(db.getSetting('activity.nudgeAfterMin'))||45))*60000;
-  const driftAfter=Math.max(2,Math.min(120,Number(db.getSetting('activity.distractionNudgeMin'))||10))*60000;
+  const driftAfter=Math.max(2,Math.min(120,Number(db.getSetting('activity.distractionNudgeMin'))||3))*60000;
   const rows=spans(ms-Math.max(restAfter,driftAfter)*1.5-120000,ms).reverse();
   if(!rows.length||rows[0].end_ms<ms-75000||rows[0].idle||['rest','leisure'].includes(rows[0].mode))return;
-  let continuous=0,drift=0,until=ms,streak=true;
+  let continuous=0,drift=0,until=ms;
   for(const r of rows){
     if(until-r.end_ms>75000||r.idle||['rest','leisure'].includes(r.mode))break;
     if(r.mode==='untimed'&&(['rest','leisure','distraction'].includes(r.category)||purpose(r)==='Media & leisure'))break;
     continuous+=r.active;until=r.start_ms;
-    if(r.category!=='distraction'||['relevant','on_track'].includes(r.assessment)||r.app!==rows[0].app||r.topic!==rows[0].topic||r.mode!=='productive'||r.start_ms<Date.parse(timer?.started_at))streak=false;
-    if(streak)drift+=r.active;
+  }
+  // Hopping between a few distracting apps counts the same as staying in one.
+  // Five quiet minutes on the task clear the count.
+  const away=new Set();
+  if(timer){
+    let steady=0;
+    for(const r of rows){
+      if(r.start_ms<Date.parse(timer.started_at)||steady>=5*60000||ms-r.end_ms>driftAfter*2+5*60000)break;
+      if(strayed(r,timer)){drift+=r.active;steady=0;away.add(r.app);}else steady+=r.active;
+    }
   }
   const last=connection().prepare("SELECT at FROM accountability_events WHERE type IN ('rest_prompt','drift_prompt') ORDER BY at DESC LIMIT 1").get();
-  if(last&&ms-Date.parse(last.at)<10*60000)return;
-  const item=(type,title,message)=>({type,title,message,id:type+':'+Math.floor(ms/600000),data:{started_at:timer?.started_at||null,title}});
+  const since=last?ms-Date.parse(last.at):Infinity;
+  if(since<5*60000)return;
+  const item=(type,title,message)=>({type,title,message,id:type+':'+Math.floor(ms/300000),data:{started_at:timer?.started_at||null,title}});
   if(prefs.drift&&timer&&rows[0].mode==='productive'&&rows[0].topic!=='Window title hidden'){
     const {app,topic}=rows[0];
     const vision=rows.find(r=>r.assessment&&r.start_ms>=Math.max(ms-120000,Date.parse(timer.started_at))&&r.app===app&&r.topic===topic);
-    if(!relevant(timer,app,topic)&&((drift>=driftAfter&&vision?.assessment!=='on_track')||vision?.assessment==='off_track')){
+    if(!relevant(timer,app,topic)&&((drift>=driftAfter&&strayed(rows[0],timer)&&vision?.assessment!=='on_track')||vision?.assessment==='off_track')){
       const ai=vision?.assessment==='off_track';
-      const reason=ai?'A local screen check flagged a possible detour':Math.floor(drift/60000)+' min';
+      const reason=ai?'A local screen check flagged a possible detour':(away.size>1?Math.floor(drift/60000)+' min off this block, now':Math.floor(drift/60000)+' min');
       const prompt=item('drift_prompt','Part of your task?',reason+' in '+app+(topic==='Other activity'?'':' · '+topic)+'. Is this for '+String(timer.title||'your current task').slice(0,100)+'?');
       Object.assign(prompt.data,{app,topic,ai});
       return prompt;
     }
   }
-  if(prefs.rest&&continuous>=restAfter&&(!last||ms-Date.parse(last.at)>=Math.min(restAfter,20*60000)))
+  if(prefs.rest&&continuous>=restAfter&&since>=Math.min(restAfter,20*60000))
     return item('rest_prompt','Time for a break?',Math.floor(continuous/60000)+' active minutes since your last pause.');
 }
-module.exports={between,purpose,mix,confirmRelevant,options,configure,sample,breakdown,spans,summarize,reviews,markArea,markPractice,reminder,checkWindow,reset,eligible,topic};
+module.exports={onTask,between,purpose,mix,confirmRelevant,options,configure,sample,breakdown,spans,summarize,reviews,markArea,markPractice,reminder,checkWindow,reset,eligible,topic};

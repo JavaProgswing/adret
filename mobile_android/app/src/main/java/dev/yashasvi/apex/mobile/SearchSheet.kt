@@ -1,0 +1,217 @@
+package dev.yashasvi.apex.mobile
+
+import android.graphics.Color
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val FULL = ViewGroup.LayoutParams.MATCH_PARENT
+private const val FIT = ViewGroup.LayoutParams.WRAP_CONTENT
+
+/** A change the PC worked out, still to be confirmed. */
+private class Change(val label: String, val note: String, val changes: JSONArray, val add: JSONArray)
+
+/** Find, add, change or ask from one line. The phone does the first three alone; the PC adds the rest. */
+internal fun MainActivity.openSearch() {
+    val sheet = openSheet("Search")
+    val field = input("Search, add or say a change")
+    val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; minimumHeight = dp(260); setPadding(0, dp(10), 0, 0) }
+    var asked: Job? = null
+    var thread: String? = null
+    var remote: Pair<String, List<Change>> = "" to emptyList()
+    var canPlan = false
+
+    fun row(id: String, kind: String, title: String, detail: String, action: String? = null, hue: Float? = null, run: () -> Unit) {
+        results.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(54)
+            background = rippleRounded(Color.TRANSPARENT, dp(12), Color.TRANSPARENT)
+            addView(tile(kind, false, hue))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, FIT, 1f)
+                addView(label(title, 14.5f, textColor, false).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+                if (detail.isNotBlank()) addView(label(detail, 12f, muted, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            })
+            if (action != null) addView(label(action, 13.5f, accent, true).apply { setPadding(dp(12), 0, dp(2), 0) })
+            Motion.key(this, id)
+            setOnClickListener { hapticTap(this); run() }
+        }, LinearLayout.LayoutParams(FULL, FIT))
+    }
+
+    fun pc(what: String, body: JSONObject, waiting: String, use: (JSONObject) -> Unit) {
+        asked?.cancel()
+        hideKeyboard()
+        results.removeAllViews()
+        val wait = label(waiting, 14f, muted, false).apply { setPadding(0, dp(16), 0, dp(16)) }
+        results.addView(wait)
+        if (Motion.on) wait.animate().alpha(.45f).setDuration(700).withEndAction(object : Runnable {
+            override fun run() { if (wait.isAttachedToWindow) wait.animate().alpha(if (wait.alpha < .7f) 1f else .45f).setDuration(700).withEndAction(this).start() }
+        }).start()
+        asked = scope.launch {
+            val got = withContext(Dispatchers.IO) { runCatching { lanLink.quick(what, body) } }
+            if (!sheet.isAttachedToWindow) return@launch
+            results.removeAllViews()
+            got.onSuccess(use).onFailure { e -> results.addView(label(e.message ?: "Your PC could not answer.", 14f, muted, false).apply { setPadding(0, dp(16), 0, dp(16)) }) }
+        }
+    }
+
+    fun apply(c: Change) = pc("apply", JSONObject().put("label", c.label).put("changes", c.changes).put("add", c.add), "Changing…") {
+        sheet.close()
+        takeTasks(it)
+        cheers.show(c.label, tone = accent, undo = { scope.launch { withContext(Dispatchers.IO) { runCatching { lanLink.quick("undo", JSONObject()) } }.onSuccess { r -> takeTasks(r) } } })
+    }
+
+    fun preview(c: Change) {
+        hideKeyboard()
+        asked?.cancel()
+        Motion.redraw(results) {
+            results.removeAllViews()
+            results.addView(label(c.label, 16f, textColor, true).apply { setPadding(0, dp(6), 0, dp(4)) })
+            if (c.note.isNotBlank()) results.addView(label(c.note, 13f, muted, false).apply { setPadding(0, 0, 0, dp(4)) })
+            fun line(id: String, title: String, detail: String) = results.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(8))
+                addView(label(title, 14.5f, textColor, false))
+                if (detail.isNotBlank()) addView(label(detail, 12.5f, accent, false))
+                Motion.key(this, id)
+            })
+            for (i in 0 until c.changes.length()) c.changes.optJSONObject(i)?.let { o ->
+                line("c${o.optInt("id")}", o.optString("title"), listOf(o.optString("from"), o.optString("to")).filter { it.isNotBlank() && it != "null" }.joinToString("  →  "))
+            }
+            for (i in 0 until c.add.length()) c.add.optJSONObject(i)?.let { o -> line("a$i", o.optString("title"), "New, " + (o.optString("deadline").takeIf { it.length >= 10 }?.let { dueLabel(it) } ?: "no date")) }
+            results.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                setPadding(0, dp(8), 0, dp(4))
+                addView(linkText("Not now", muted) { field.text = field.text; field.setSelection(field.text.length) }.apply { setPadding(0, dp(12), dp(18), dp(12)) })
+                addView(actionButton("Apply") { apply(c) })
+            }, LinearLayout.LayoutParams(FULL, FIT))
+        }
+    }
+
+    fun changes(json: JSONObject): List<Change> {
+        val arr = json.optJSONArray("edits") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map {
+            Change(it.optString("label"), it.optString("note"), it.optJSONArray("changes") ?: JSONArray(), it.optJSONArray("add") ?: JSONArray())
+        }
+    }
+
+    fun ask(text: String) = pc("ask", JSONObject().put("text", text).apply { thread?.let { put("thread", it) } }, "Asking your PC…") { json ->
+        thread = json.optString("thread").ifBlank { null }
+        results.addView(label("", 14.5f, textColor, false).apply {
+            this.text = styled(json.optString("text").trim())
+            setTextIsSelectable(true)
+            setPadding(0, dp(12), 0, dp(12))
+            setLineSpacing(dp(4).toFloat(), 1f)
+            if (Motion.on) { alpha = 0f; animate().alpha(1f).setDuration(260).start() }
+        })
+    }
+
+    fun draw(text: String) = Motion.redraw(results) {
+        results.removeAllViews()
+        val open = tasks.filter { it.status != "done" && it.status != "archived" }
+        if (text.isBlank()) {
+            open.sortedWith(compareBy({ it.dueAt ?: "9" }, { it.priority ?: 3 })).take(5).forEach { t ->
+                row("t${t.id}", t.icon ?: Kinds.of(t.title, t.courseCode) ?: "task", t.title, t.dueAt?.let { dueLabel(it) }.orEmpty(), hue = t.hue ?: listHue(t.category)) { sheet.close(); openTaskSheet(t) }
+            }
+            return@redraw
+        }
+        val edits = if (remote.first == text) remote.second else emptyList()
+        edits.forEachIndexed { i, c ->
+            row("e$i", "spark", c.label, c.note, if (c.changes.length() + c.add.length() > 1) "See" else "Apply") { if (c.changes.length() + c.add.length() > 1) preview(c) else apply(c) }
+        }
+        val order = if (edits.isEmpty()) TaskText.order(text, tasks) else null
+        order?.let { o ->
+            val what = if (o.tasks.size == 1) o.tasks[0].title else "${o.tasks.size} tasks"
+            row("order", "spark", if (o.verb == "done") "Mark $what done" else "Move $what to ${midLine(dueLabel(o.due!!))}", "", "Apply") {
+                sheet.close()
+                if (o.verb == "done" && o.tasks.size == 1) finishTask(o.tasks[0])
+                else changeTasks(o.tasks.map { t ->
+                    t to if (o.verb == "done") t.copy(status = "done") else t.copy(dueAt = if (o.due!!.length > 10) o.due else o.due + t.dueAt.orEmpty().drop(10))
+                }, if (o.verb == "done") "Marked done" else "Moved to ${midLine(dueLabel(o.due!!))}", what)
+            }
+        }
+        val words = text.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        fun hit(vararg on: String?) = on.joinToString(" ") { it.orEmpty() }.lowercase().let { all -> words.all { it in all } }
+        tasks.filter { it.status != "archived" && hit(it.title, it.category, it.courseCode, it.steps.joinToString(" ") { s -> s.text }) }
+            .sortedBy { it.status == "done" }.take(6).forEach { t ->
+                row("t${t.id}", t.icon ?: Kinds.of(t.title, t.courseCode) ?: "task", t.title, if (t.status == "done") "Done" else t.dueAt?.let { dueLabel(it) }.orEmpty(), hue = t.hue ?: listHue(t.category)) { sheet.close(); openTaskSheet(t) }
+            }
+        notes.filter { hit(it.title, it.body) }.take(4).forEach { n ->
+            row("n${n.id}", "pen", n.title ?: n.body.take(60), "Note, " + dayLabel(n.date)) { sheet.close(); selectTab("notes"); openNoteEditor(n) }
+        }
+        val question = text.endsWith("?") || Regex("^(?:what|when|where|why|how|which|who|am i|do i|did i|should i|is|are|explain|summari[sz]e)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val read = TaskText.read(text)
+        if (edits.isEmpty() && order == null && !canPlan && !(question && lanLink.linked)) row("add", "task", "Add “${read.title}”", meaning(read), "Add") { if (addTaskFromText(text)) sheet.close() }
+        if (lanLink.linked) {
+            if (canPlan && edits.isEmpty()) row("plan", "calendar", "Change my plan", "Shows the changes first") {
+                pc("read", JSONObject().put("text", text).put("think", true), "Working out a plan…") { json ->
+                    changes(json).firstOrNull()?.let { preview(it) } ?: results.addView(label("Nothing needs to move.", 14f, muted, false).apply { setPadding(0, dp(16), 0, dp(16)) })
+                }
+            }
+            row("ask", "chat", "Ask Apex", "“$text”") { ask(text) }
+        }
+    }
+
+    field.imeOptions = EditorInfo.IME_ACTION_SEARCH
+    field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+    field.onText { raw ->
+        val text = raw.trim()
+        asked?.cancel()
+        canPlan = false
+        draw(text)
+        if (lanLink.linked && text.length > 3) asked = scope.launch {
+            delay(260)
+            val got = withContext(Dispatchers.IO) { runCatching { lanLink.quick("read", JSONObject().put("text", text)) } }.getOrNull() ?: return@launch
+            if (field.text.toString().trim() != text) return@launch
+            remote = text to changes(got)
+            canPlan = got.optBoolean("plan")
+            if (remote.second.isNotEmpty() || canPlan) draw(text)
+        }
+    }
+    field.setOnEditorActionListener { _, _, _ -> (results.getChildAt(0))?.takeIf { field.text.isNotBlank() }?.performClick(); true }
+    sheet.head.addView(field, LinearLayout.LayoutParams(FULL, FIT))
+    sheet.body.addView(results, LinearLayout.LayoutParams(FULL, FIT))
+    draw("")
+    sheet.show()
+    focusAndType(field)
+}
+
+/** The few marks an answer uses: bold, headings and bullets. */
+private fun styled(markdown: String): CharSequence {
+    val out = android.text.SpannableStringBuilder()
+    markdown.lines().forEachIndexed { i, raw ->
+        if (i > 0) out.append("\n")
+        val heading = raw.trimStart().startsWith("#")
+        val line = raw.trimEnd().replace(Regex("^\\s*#+ *"), "").replace(Regex("^\\s*[-*] +"), "•  ")
+        line.split("**").forEachIndexed { n, part ->
+            val from = out.length
+            out.append(part.replace(Regex("\\\\([\\\\*_\\[\\]<>~`])"), "$1").replace("`", ""))
+            if ((n % 2 == 1 || heading) && out.length > from) out.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, out.length, 0)
+        }
+    }
+    return out
+}
+
+/** The PC answers a change with its fresh task list, so the phone does not wait for the next sync. */
+private fun MainActivity.takeTasks(json: JSONObject) {
+    val rows = json.optJSONArray("tasks") ?: run { refreshFromServer(); return }
+    val was = tasks.associate { it.id to it.dueAt }
+    tasks = client().readTasks(rows)
+    tasks.filter { was[it.id] != it.dueAt }.forEach { t -> t.id?.let { touched.add(it) } }
+    TaskReminderScheduler.reconcile(this, tasks)
+    renderTasks()
+}

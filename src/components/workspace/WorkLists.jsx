@@ -1,3 +1,4 @@
+import {editTask,lookOf,useTaskLists} from '../../hooks/useTaskLists.js';
 import {Tile} from '../ui/Art.jsx';
 import React,{useEffect,useState} from 'react';
 import api from '../../lib/api.js';
@@ -41,7 +42,7 @@ export function Tracks({lanes,refresh,openStudy,all}) {
 /** Open Planner tasks that belong to no project or track. */
 export function OtherTasks({tasks,running,act,busy,dueText,go}) {
   const [title,setTitle]=useState('');
-  const [rows,pager]=usePage(tasks,8,'other');
+  const [rows,pager]=usePage(tasks,8,'other'),lists=useTaskLists();
   async function add(event){
     event.preventDefault();
     if(await act(()=>api.tasks.create({title:title.trim(),category:'Deep work',estimated_minutes:25,source:'workspace'})))setTitle('');
@@ -50,14 +51,14 @@ export function OtherTasks({tasks,running,act,busy,dueText,go}) {
     <header><h2>Other tasks</h2><button type="button" className="ghost small" onClick={()=>go('plan')}>Open Planner</button></header>
     {rows.map(t=><article className="work-row" key={t.id}>
       <CheckButton label={'Complete '+t.title} disabled={busy} onClick={()=>act(()=>api.tasks.toggle(t.id),'Task completed.')}/>
-      <Tile of={[t.title,t.category]}/>
-      <button type="button" className="row-open" onClick={()=>{sessionStorage.setItem('apex.plannerSearch',t.title);go('plan');}}>
+      <Tile of={[t.title,t.category]} look={lookOf(t,lists)}/>
+      <button type="button" className="row-open" onClick={()=>editTask({id:t.id})}>
         <strong>{t.title}</strong>
         <small>{[t.id===running?'Running now':'',t.category||'Task',dueText(t.deadline?.slice(0,10))].filter(Boolean).join(' · ')}</small>
       </button>
       {t.id!==running&&<Options dots label={'Options for '+t.title} width={180}>{close=><>
         <button className="ghost small" onClick={()=>{close();sessionStorage.setItem('apex.focusTask',String(t.id));go('focus');}}>Set timer</button>
-        <button className="ghost small" onClick={()=>{close();sessionStorage.setItem('apex.plannerSearch',t.title);go('plan');}}>Edit in Planner</button>
+        <button className="ghost small" onClick={()=>{close();editTask({id:t.id});}}>Edit</button>
       </>}</Options>}
     </article>)}
     {pager}

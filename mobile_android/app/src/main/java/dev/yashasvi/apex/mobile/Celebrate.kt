@@ -135,7 +135,7 @@ class Cheers(private val host: FrameLayout, private val panel: Int, private val 
     private var current: View? = null
     var bottomOffsetPx = 0
 
-    fun show(title: String, emoji: String = "", sub: String = "", tone: Int = Color.parseColor("#8B7CF6")) {
+    fun show(title: String, emoji: String = "", sub: String = "", tone: Int = Color.parseColor("#8B7CF6"), undo: (() -> Unit)? = null) {
         current?.let { host.removeView(it) }
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -157,15 +157,28 @@ class Cheers(private val host: FrameLayout, private val panel: Int, private val 
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(ctx).apply {
                     setText(title)
+                    if (undo != null) maxWidth = (232 * density).toInt()
                     setTextColor(ink)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                     typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 })
                 if (sub.isNotBlank()) addView(TextView(ctx).apply {
                     setText(sub)
+                    if (undo != null) maxWidth = (232 * density).toInt()
                     setTextColor(inkMuted)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 })
+            })
+            if (undo != null) addView(TextView(ctx).apply {
+                setText("Undo")
+                minHeight = (48 * density).toInt()
+                gravity = Gravity.CENTER_VERTICAL
+                role()
+                setTextColor(tone)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding((18 * density).toInt(), (10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt())
+                setOnClickListener { dismiss(whole()); undo() }
             })
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -175,11 +188,14 @@ class Cheers(private val host: FrameLayout, private val panel: Int, private val 
             alpha = 0f
             setOnClickListener { dismiss(this) }
         }
+        card.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         host.addView(card)
         current = card
         card.animate().translationY(0f).alpha(1f).setDuration(380).setInterpolator(OvershootInterpolator(1.4f)).start()
-        card.postDelayed({ dismiss(card) }, 3800)
+        card.postDelayed({ dismiss(card) }, readingTime(ctx, if (undo != null) 5200 else 3800, undo != null))
     }
+
+    private fun View.whole(): View { var v = this; while (v.parent !== host && v.parent is View) v = v.parent as View; return v }
 
     private fun dismiss(card: View) {
         if (card.parent == null) return

@@ -37,19 +37,23 @@ function picture(kind,payload){
   return path.join(__dirname,'..','assets','alerts',name+'.png');
 }
 const pausedUntil=()=>{const t=+db.getSetting('notifications.pausedUntil')||0;return t>Date.now()?t:0;};
-function dispatch({title,body,kind,payload},result){
+function dispatch({title,body,kind,payload,actions,tag},result){
   const allowed=()=>kind==='test'||(_enabled&&!pausedUntil()&&_kindEnabled(switchOf(kind,payload)));
   if(!allowed()||!available())return false;
   const mode=method();
   const display=()=>kind!=='test'&&db.getSetting('notifications.private')==='1'?
     {title:'Apex',body:'Open Apex to view this notification.',icon:picture()}:{title,body,icon:picture(kind,payload)};
-  function click(){for(const fn of _onClickHandlers){try{fn({kind,payload});}catch{}}}
+  function click(action){for(const fn of _onClickHandlers){try{fn({kind,payload,action});}catch{}}}
+  // Windows toasts cannot carry buttons, so anything with answers uses the Apex card.
+  const colors=db.getSetting('ui.cardColors');
+  const asks=actions?.length&&_popup&&mode!=='windows';
   const show=async()=>{
+    if(asks)return _popup({...display(),actions,tag,colors},click);
     if(mode!=='popup'){
-      try{return await alerts.windows(_Notification,display(),click);}
+      try{return await alerts.windows(_Notification,display(),()=>click());}
       catch(error){if(mode==='windows'||!_popup||!allowed())throw error;}
     }
-    return _popup(display(),click);
+    return _popup({...display(),colors},()=>click());
   };
   function finish(channel){
     last={ok:!!channel,channel,at:Date.now(),kind};

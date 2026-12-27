@@ -701,7 +701,7 @@ async function maybePushRecall(id) {
   } catch { /* best-effort */ }
 }
 
-// P5 live status — publish "recording now" so phone/web can show a live laptop
+// P5 live status — publish "recording now" so the phone can show a live laptop
 // session. Singleton on the server (like focus_state). Best-effort, sync-gated.
 let _lastLivePush = 0;
 async function pushLive(state, throttleMs = 0) {
@@ -732,7 +732,7 @@ function liveState(extra = {}) {
     ends_at: new Date(session.endsAt).toISOString(),
     frames_kept: session.frames.length,
     audio: !!session.audio,
-    task: session.focusTask || null, // shown in the phone/web "recording" banner
+    task: session.focusTask || null, // shown in the phone's "recording" banner
     verdict: session.lastVerdict || null,
     source: "desktop",
     ...extra,

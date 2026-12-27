@@ -2,16 +2,11 @@
 
 Optional. On the same Wi-Fi the phone and PC connect directly. Run this server to sync from anywhere.
 
-It is a FastAPI service for pairing the Apex desktop app with the Android app and the web app, syncing daily routines, wake/sleep timers, objectives, tasks, notes, focus state, close reasons, distraction events, and mobile wellbeing usage.
-
-## Web app
-
-`GET /web` serves `web_app.html` — a single-page browser version of Apex with tasks, notes, activity and focus. It pairs as its own device (`device_type: "web"`); the desktop's **Settings > Phone > Open web app** button mints a one-shot code and opens `/web#pair=CODE` so the browser signs itself in. The token lives in `localStorage`. The page is served with `Cache-Control: no-store`, so redeploys are instant.
+It is a FastAPI service for pairing the Apex desktop app with the Android app, syncing daily routines, wake/sleep timers, objectives, tasks, notes, focus state, close reasons, distraction events, and mobile wellbeing usage.
 
 ## Endpoints
 
 - `GET /health`
-- `GET /web` — the browser app (no auth; the page itself pairs)
 - `GET /me` — device info for the calling token
 - `GET /devices` / `DELETE /devices/{id}` — list / revoke pairings (admin or any device token)
 - `GET /focus` / `PUT /focus` — live focus-block state; desktop publishes (Zen + productive timers), the phone polls it to run its distraction blocker; auto-expires past `ends_at`

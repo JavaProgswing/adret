@@ -48,6 +48,10 @@ class ZenWatchService : Service() {
     private var intensity: String = "strict"
     private var lastNudgeAt = 0L
     private var lastNudgePkg = ""
+    // Apps the user answered about during this block, and until when they are left alone.
+    private val excused = HashMap<String, Long>()
+    private var strayPkg = ""
+    private var straySince = 0L
     private val accentColor = Color.parseColor("#8FB8EF")
 
     private data class Enforcement(
@@ -59,10 +63,10 @@ class ZenWatchService : Service() {
     )
     private fun enforcementFor(i: String): Enforcement = when (i) {
         "notify" -> Enforcement(false, false, 5 * 60_000L, false, "Focus timer")
-        "relaxed" -> Enforcement(false, false, 90_000L, true, "Zen - relaxed")
-        "strict" -> Enforcement(true, false, 30_000L, true, "Zen - strict")
-        "locked" -> Enforcement(true, true, 15_000L, true, "Zen - locked")
-        else -> Enforcement(true, false, 30_000L, true, "Zen")
+        "relaxed" -> Enforcement(false, false, 90_000L, true, "Focus")
+        "strict" -> Enforcement(true, false, 30_000L, true, "Focus")
+        "locked" -> Enforcement(true, true, 15_000L, true, "Locked block")
+        else -> Enforcement(true, false, 30_000L, true, "Focus")
     }
 
     private val watcher = object : Runnable {
@@ -75,7 +79,7 @@ class ZenWatchService : Service() {
     }
     private val poller = object : Runnable {
         override fun run() {
-            if (mirrorsDesktop(store)) refreshFocus()
+            refreshFocus()
             // Adaptive: poll fast while a block is live (catch extends / early
             // stop within seconds), relaxed while idle (just waiting for the
             // next desktop block to start). Saves battery vs a flat fast poll.
@@ -101,6 +105,13 @@ class ZenWatchService : Service() {
             return START_NOT_STICKY
         }
         startInForeground()
+        if (intent?.action == ACTION_EXCUSE) {
+            val pkg = intent.getStringExtra("pkg").orEmpty()
+            val minutes = intent.getIntExtra("minutes", 0)
+            excused[pkg] = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else Long.MAX_VALUE
+            clearNudge()
+            return START_STICKY
+        }
         handler.removeCallbacks(watcher); handler.post(watcher)
         handler.removeCallbacks(poller); handler.post(poller) // poll immediately
         // STICKY: a focus guard the user opted into should come back if the OS
@@ -128,7 +139,7 @@ class ZenWatchService : Service() {
             },
         )
         manager.createNotificationChannel(
-            NotificationChannel(NUDGE_CHANNEL_ID, "Blocked apps", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(NUDGE_CHANNEL_ID, "Focus check-ins and blocked apps", NotificationManager.IMPORTANCE_HIGH),
         )
         manager.createNotificationChannel(
             NotificationChannel(REMIND_CHANNEL_ID, "Focus reminders", NotificationManager.IMPORTANCE_DEFAULT),
@@ -149,15 +160,10 @@ class ZenWatchService : Service() {
     // The ongoing notification reflects whether a block is live right now.
     private fun guardNotification(): Notification {
         return if (focusActive) {
-            val enf = enforcementFor(intensity)
-            val until = if (endsAt > 0) " until ${hhmm(endsAt)}" else ""
-            val what = if (enf.bounce) "Distracting apps are blocked." else "Distracting apps send a reminder."
-            // No Stop action — a focus block is ended from the Apex app or
-            // desktop, not dismissed straight from the notification shade.
+            // The block itself has its own notification, with the clock and the buttons.
             baseBuilder(CHANNEL_ID)
-                .setContentTitle(title)
-                .setContentText("Focus$until. $what")
-                .apply { if (endsAt > System.currentTimeMillis()) setWhen(endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true) }
+                .setContentTitle("Focus guard on")
+                .setContentText(if (enforcementFor(intensity).bounce) "Distracting apps are blocked." else "Apex asks if you drift off.")
                 .setOngoing(true)
                 .build()
         } else {
@@ -192,6 +198,8 @@ class ZenWatchService : Service() {
         val group = pkg?.let { limits.groupOf(it) }
         if (pkg == null || pkg == packageName || (group == null && WellbeingReader.categoryFor(pkg) != "distraction")) {
             hideBlockOverlay()
+            strayPkg = ""
+            clearNudge()
             return
         }
 
@@ -206,12 +214,15 @@ class ZenWatchService : Service() {
         val enf = enforcementFor(intensity)
 
         if (enf.bounce) {
+            if (!enf.bounceEveryCheck && (excused[pkg] ?: 0L) > now) { hideBlockOverlay(); return }
             // The reliable enforcement: a full-screen overlay covering the
             // distraction app. startActivity(HOME) is silently denied from a
             // background service on aggressive OEMs (ColorOS/MIUI etc.) — the
             // overlay always renders because SYSTEM_ALERT_WINDOW is granted.
             if (Settings.canDrawOverlays(this)) {
-                showBlockOverlay(appLabel, enf.label, locked = enf.bounceEveryCheck)
+                showBlockOverlay(appLabel, enf.label, locked = enf.bounceEveryCheck, way = if (enf.bounceEveryCheck) null else WayOut(
+                    "Open it for 5 minutes", Puzzle.needed(0),
+                ) { excused[pkg] = System.currentTimeMillis() + 5 * 60_000L; hideBlockOverlay() })
                 return // overlay IS the nudge; no need for a notification too
             }
             // Best-effort legacy bounce when overlay isn't granted (works on
@@ -224,18 +235,51 @@ class ZenWatchService : Service() {
             } catch (_: Throwable) { /* fall through to nudge */ }
         }
 
+        if (!enf.bounce) {
+            if ((excused[pkg] ?: 0L) > now) return
+            // A quick look at something is fine. Ask once it has gone on for a bit.
+            if (strayPkg != pkg) { strayPkg = pkg; straySince = now }
+            if (now - straySince < if (enf.loud) 10_000L else 40_000L) return
+        }
         val onCooldown = pkg == lastNudgePkg && now - lastNudgeAt < enf.cooldownMs
         if (onCooldown) return
         lastNudgePkg = pkg; lastNudgeAt = now
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = if (enf.loud) NUDGE_CHANNEL_ID else REMIND_CHANNEL_ID
-        val heading = "$appLabel can wait"
-        manager.notify(NUDGE_ID, Alerts.dress(this, baseBuilder(channel), R.drawable.ic_kind_timer, 214f)
-            .setContentTitle(heading)
-            .setContentText("You are focusing on $title.")
+        // It has to alert again, even when the last one is still in the shade.
+        manager.cancel(NUDGE_ID)
+        manager.notify(NUDGE_ID, Alerts.dress(this, baseBuilder(NUDGE_CHANNEL_ID), R.drawable.ic_kind_timer, 214f)
+            .setContentTitle("Still on $title?")
+            .setContentText("You are in $appLabel. " + if (endsAt > now) "${((endsAt - now) / 60_000L).coerceAtLeast(1)} min left in this block." else "This block is still running.")
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .apply {
+                // Home is opened by the notification itself: a service may not start screens.
+                addAction(answer("Back to it", PendingIntent.getActivity(this@ZenWatchService, 7406,
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)))
+                if (!enf.bounce) {
+                    addAction(answer("5 more min", excuse(pkg, 5, 7407)))
+                    addAction(answer("It’s for this", excuse(pkg, 0, 7408)))
+                }
+            }
             .setAutoCancel(true)
             .build())
+        nudgeShown = true
     }
+
+    private var nudgeShown = false
+    private fun clearNudge() {
+        if (!nudgeShown) return
+        nudgeShown = false
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NUDGE_ID)
+    }
+
+    private fun answer(label: String, tap: PendingIntent) =
+        Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat_apex), label, tap).build()
+
+    private fun excuse(pkg: String, minutes: Int, code: Int): PendingIntent = PendingIntent.getService(this, code,
+        Intent(this, ZenWatchService::class.java).setAction(ACTION_EXCUSE).putExtra("pkg", pkg).putExtra("minutes", minutes),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     // ── daily limits ─────────────────────────────────────────────────────────
     private var usageAt = 0L
@@ -267,10 +311,11 @@ class ZenWatchService : Service() {
         }
         if (Settings.canDrawOverlays(this)) {
             val left = limits.extrasLeft(group)
-            showBlockOverlay(appLabel, name, locked = false, limit = LimitCard(
-                if (allowance == 0) "Blocked on this phone" else "${PhoneLimits.time(used.toInt())} used, limit ${PhoneLimits.time(allowance)}",
-                left,
-            ) { if (limits.extend(group)) hideBlockOverlay() })
+            showBlockOverlay(appLabel, name, locked = false,
+                spent = if (allowance == 0) "Blocked on this phone" else "${PhoneLimits.time(used.toInt())} used, limit ${PhoneLimits.time(allowance)}",
+                way = if (left == 0) null else WayOut("${PhoneLimits.EXTRA_MINUTES} more minutes ($left left)", Puzzle.needed(PhoneLimits.EXTRA_MAX - left)) {
+                    if (limits.extend(group)) hideBlockOverlay()
+                })
         } else if (warnedFor.add("${java.time.LocalDate.now()}|$group|over|$allowance|${now / 300_000L}")) {
             manager.notify(NUDGE_ID + 2, Alerts.dress(this, baseBuilder(NUDGE_CHANNEL_ID), R.drawable.ic_kind_shield, 152f)
                 .setContentTitle("$name: limit reached")
@@ -284,7 +329,8 @@ class ZenWatchService : Service() {
         return true
     }
 
-    private class LimitCard(val detail: String, val extrasLeft: Int, val onExtend: () -> Unit)
+    /** How to get past the screen: what it gives, how many puzzles it costs, and what happens then. */
+    private class WayOut(val label: String, val puzzles: Int, val open: () -> Unit)
 
     private fun isScreenOn() = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
 
@@ -298,8 +344,8 @@ class ZenWatchService : Service() {
     private var blockOverlay: View? = null
     private var overlayForApp: String = ""
 
-    private fun showBlockOverlay(appLabel: String, modeLabel: String, locked: Boolean, limit: LimitCard? = null) {
-        val key = appLabel + if (limit != null) "|limit" else ""
+    private fun showBlockOverlay(appLabel: String, modeLabel: String, locked: Boolean, spent: String? = null, way: WayOut? = null) {
+        val key = appLabel + if (spent != null) "|limit" else ""
         if (blockOverlay != null && overlayForApp == key) return // already up for this app
         hideBlockOverlay()
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -313,7 +359,7 @@ class ZenWatchService : Service() {
                 setLineSpacing(dp(2).toFloat(), 1f)
             }
 
-        // Tap anywhere (scrim or card) sends you Home. No "end" action here.
+        // The button and the scrim around the card both leave the app.
         val goHome = View.OnClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             goHomeFromOverlay()
@@ -325,7 +371,7 @@ class ZenWatchService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             // A spent limit hides the app fully, or a video could be watched through it.
-            setBackgroundColor(Color.argb(if (limit != null) 250 else 120, 7, 8, 11))
+            setBackgroundColor(Color.argb(if (spent != null) 250 else 120, 7, 8, 11))
             setPadding(dp(30), dp(30), dp(30), dp(30))
             isClickable = true
             setOnClickListener(goHome)
@@ -349,11 +395,10 @@ class ZenWatchService : Service() {
                 setStroke(dp(1), Color.parseColor("#2A3038"))
             }
             isClickable = true
-            setOnClickListener(goHome)
         }
         panel.addView(accentBar)
-        panel.addView(text(modeLabel.uppercase(), 11f, accentColor, true).apply {
-            gravity = Gravity.START; letterSpacing = 0.16f
+        panel.addView(text(modeLabel, 13f, accentColor, true).apply {
+            gravity = Gravity.START
             setPadding(0, dp(14), 0, 0)
         })
         panel.addView(text(appLabel, 22f, Color.parseColor("#F2F5F8"), true).apply {
@@ -362,22 +407,19 @@ class ZenWatchService : Service() {
         })
         val until = if (endsAt > 0) " · ends ${hhmm(endsAt)}" else ""
         panel.addView(text(
-            if (limit != null) limit.detail else if (locked) "Locked focus$until" else "Back to \"$title\"$until",
-            13f, Color.parseColor("#9AA6B4"),
+            if (spent != null) spent else if (locked) "Locked focus$until" else "Back to \"$title\"$until",
+            14f, Color.parseColor("#B4BECA"),
         ).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, 0) })
-        panel.addView(text("Tap anywhere to go back", 11.5f, Color.parseColor("#5C6675")).apply {
-            gravity = Gravity.START
-            setPadding(0, dp(18), 0, 0)
-        })
-        if (limit != null && limit.extrasLeft > 0) {
-            panel.addView(text("${PhoneLimits.EXTRA_MINUTES} more minutes (${limit.extrasLeft} left)", 14f, Color.parseColor("#D5DBE3"), true).apply {
-                setPadding(dp(16), dp(13), dp(16), dp(13))
-                background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), Color.parseColor("#3A424D")) }
-                isClickable = true
-                setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); limit.onExtend() }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
-        }
-
+        panel.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            way?.let { drawWayOut(this, it, ::text) }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        panel.addView(text("Leave $appLabel", 15f, Color.parseColor("#0C0E12"), true).apply {
+            minHeight = dp(48)
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(accentColor) }
+            setOnClickListener(goHome)
+            role()
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
         root.addView(panel, LinearLayout.LayoutParams(
             (resources.displayMetrics.widthPixels * 0.84f).toInt().coerceAtMost(dp(380)),
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -392,6 +434,7 @@ class ZenWatchService : Service() {
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         )
+        params.title = "$appLabel is blocked"
         applyBlurBehind(params)
 
         runCatching {
@@ -407,6 +450,47 @@ class ZenWatchService : Service() {
             root.animate().alpha(1f).setDuration(160).start()
             panel.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
         }
+    }
+
+    // The way past: one button, then a few short puzzles in its place.
+    private fun drawWayOut(box: LinearLayout, way: WayOut, text: (String, Float, Int, Boolean) -> TextView) {
+        val ink = Color.parseColor("#EEF1F5")
+        val wide = LinearLayout.LayoutParams.MATCH_PARENT
+        val tall = LinearLayout.LayoutParams.WRAP_CONTENT
+        fun choice(label: String, size: Float, run: (View) -> Unit) = text(label, size, ink, true).apply {
+            minHeight = dp(48)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), Color.parseColor("#4A5563")) }
+            setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); run(it) }
+            role()
+        }
+        var right = 0
+        fun ask(note: String?) {
+            val puzzle = Puzzle.next()
+            box.removeAllViews()
+            box.addView(text(note ?: "Puzzle ${right + 1} of ${way.puzzles}", 13f, Color.parseColor(if (note == null) "#B4BECA" else "#EDB4AE"), false).apply {
+                gravity = Gravity.START; setPadding(0, dp(18), 0, 0)
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+            box.addView(text(puzzle.ask, 21f, ink, true).apply { gravity = Gravity.START; setPadding(0, dp(4), 0, dp(4)) })
+            val answers = ArrayList<View>()
+            puzzle.choices.chunked(2).forEach { pair ->
+                box.addView(LinearLayout(this).apply {
+                    pair.forEachIndexed { i, c ->
+                        addView(choice(c, 17f) {
+                            if (c == puzzle.answer) { right++; if (right >= way.puzzles) way.open() else ask(null) }
+                            else { right = 0; ask("Not quite. Here is a new one.") }
+                        }.also { answers += it }, LinearLayout.LayoutParams(0, tall, 1f).apply { if (i > 0) marginStart = dp(8) })
+                    }
+                }, LinearLayout.LayoutParams(wide, tall).apply { topMargin = dp(8) })
+            }
+            // Guessing should be slower than solving.
+            if (note != null) {
+                answers.forEach { it.isEnabled = false; it.alpha = .4f }
+                handler.postDelayed({ answers.forEach { it.isEnabled = true; it.alpha = 1f } }, 4_000)
+            }
+        }
+        box.addView(choice(way.label, 15f) { if (limits.puzzle) ask(null) else way.open() }, LinearLayout.LayoutParams(wide, tall).apply { topMargin = dp(18) })
     }
 
     // Frost the distraction app behind the card (Android 12+). dimAmount is the
@@ -442,10 +526,27 @@ class ZenWatchService : Service() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun refreshFocus() {
+        // A block timed here needs no connection to be guarded.
+        val own = FocusDesk.live(this)
+        if (own != null) {
+            val wasActive = focusActive
+            focusActive = !own.isBreak
+            title = own.title; intensity = "relaxed"; endsAt = own.endsAt
+            if (focusActive && !wasActive) { excused.clear(); strayPkg = "" }
+            if (!focusActive && wasActive) { hideBlockOverlay(); clearNudge() }
+            updateNotification()
+            return
+        }
+        if (!mirrorsDesktop(this, store)) {
+            if (focusActive) { focusActive = false; hideBlockOverlay(); clearNudge(); updateNotification() }
+            return
+        }
         scope.launch {
             val state = try {
                 ApexApiClient.forStore(applicationContext, store).focus()
             } catch (_: Throwable) { return@launch } // offline: keep last known state
+            showPc(state)
+            if (FocusDesk.live(this@ZenWatchService) != null) return@launch
 
             val wasActive = focusActive
             if (state.active) {
@@ -462,11 +563,12 @@ class ZenWatchService : Service() {
                 } ?: run { endsAt = 0L }
                 // A fresh block just started — enforce immediately rather than
                 // waiting up to CHECK_MS.
-                if (!wasActive) { updateNotification(); warnIfToothless(); checkForeground() }
+                if (!wasActive) { excused.clear(); strayPkg = ""; updateNotification(); warnIfToothless(); checkForeground() }
                 else updateNotification()
             } else if (wasActive) {
                 focusActive = false
                 hideBlockOverlay()
+                clearNudge()
                 updateNotification()
             }
         }
@@ -501,6 +603,22 @@ class ZenWatchService : Service() {
             .build())
     }
 
+    // The PC's block, with buttons when the PC can hear them.
+    private var pcShown = false
+    private suspend fun showPc(state: FocusState) {
+        val running = state.active && state.mode != "phone"
+        if (!running && !pcShown) return
+        val linked = LanLink(this).linked
+        val pc = if (linked) runCatching { FocusDesk.pc(this, FocusDesk.STATE) }.getOrNull() else null
+        val block = if (pc != null) pc.block else state.endsAt?.takeIf { running }?.let { iso ->
+            runCatching { java.time.Instant.parse(iso).toEpochMilli() }.getOrNull()?.let {
+                LiveBlock(true, false, state.title ?: "Focus", 0, it, 0, state.effectiveIntensity, state.effectiveIntensity == "locked", false, inReach = false)
+            }
+        }
+        if (FocusDesk.live(this) != null) return
+        if (block != null) { FocusDesk.show(this, block); pcShown = true } else { FocusDesk.hide(this); pcShown = false }
+    }
+
     private fun baseBuilder(channel: String): Notification.Builder {
         val open = PendingIntent.getActivity(
             this, 7401, Intent(this, MainActivity::class.java),
@@ -526,6 +644,7 @@ class ZenWatchService : Service() {
     companion object {
         // v2: recreated at IMPORTANCE_MIN. A channel's importance can't be
         // lowered after creation, so the quieter guard needs a fresh id.
+        private const val ACTION_EXCUSE = "dev.yashasvi.apex.EXCUSE"
         private const val CHANNEL_ID = "apex_zen_watch_v2"
         private const val NUDGE_CHANNEL_ID = "apex_zen_nudge"
         private const val REMIND_CHANNEL_ID = "apex_focus_remind"
@@ -554,10 +673,10 @@ class ZenWatchService : Service() {
             }
         }
 
-        private fun mirrorsDesktop(store: ApexStore) = store.blockerEnabled && !store.token.isNullOrBlank()
+        private fun mirrorsDesktop(context: Context, store: ApexStore) = store.blockerEnabled && (!store.token.isNullOrBlank() || LanLink(context).linked)
 
         private fun needed(context: Context): Boolean =
-            mirrorsDesktop(ApexStore(context)) || (PhoneLimits(context).enabled && WellbeingReader.hasUsageAccess(context))
+            mirrorsDesktop(context, ApexStore(context)) || (WellbeingReader.hasUsageAccess(context) && (PhoneLimits(context).enabled || PhoneFocus(context).running != null))
 
         // Start or stop the guard to match the current settings.
         fun ensure(context: Context) {

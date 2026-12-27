@@ -40,3 +40,29 @@ html.capture-mode,body.capture-mode,body.capture-mode #root{background:transpare
 .app .sidebar.collapsed .nav-search{justify-content:center;padding:0}
 .app .sidebar-version{font:450 12px var(--font-ui)}
 @media(max-width:760px){.app .sidebar .nav-search{display:none}}
+
+/* Changes and steps shown before they are saved. */
+.app .quick-do{padding:4px 11px;border-radius:8px;background:var(--accent-soft);color:var(--accent)!important;font-weight:500}
+.app .quick-note>span{flex:1;min-width:0}
+.app .plan-sheet{display:grid;gap:12px;padding:16px 20px 18px;overflow-y:auto;border-top:1px solid var(--border)}
+.app .plan-sheet h2{display:grid;gap:2px;margin:0;font:600 15px/1.4 var(--font-ui);color:var(--text)}
+.app .plan-sheet h2 small{font-size:13px;font-weight:400;color:var(--text-dim)}
+.app .plan-sheet p{margin:0;font-size:13.5px;line-height:1.5}.app .plan-sheet p[role=alert]{color:var(--bad)}
+.app .plan-note{color:var(--text-dim)}
+.app .change-list{display:grid;gap:2px}
+.app .change-list>div{display:flex;align-items:center;gap:12px;min-height:38px;padding:2px 0}
+.app .change-list>div+div{border-top:1px solid var(--border)}
+.app .change-list strong{flex:1;min-width:0;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .change-list small{display:flex;gap:7px;flex:none;max-width:55%;font-size:13px;color:var(--text)}
+.app .change-list s{color:var(--text-dim)}.app .change-list b{font-weight:400;color:var(--text-dim)}
+.app .quick-bar .step-draft{display:grid;gap:6px;margin:0;padding:0;list-style:none;counter-reset:step}
+.app .quick-bar .step-draft li{display:flex;align-items:center;gap:10px;min-height:0;padding:0;cursor:auto;counter-increment:step}
+.app .step-draft li::before{content:counter(step);flex:none;width:22px;text-align:center;font-size:13px;color:var(--text-dim)}
+.app .step-draft input{flex:1;min-width:0}
+.app .quick-bar .step-draft small{flex:none;width:46px;text-align:right}
+.app .plan-ask{display:flex;gap:8px}.app .plan-ask input{flex:1;min-width:0}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes line-in{from{opacity:0;transform:translateY(6px)}}
+  .app .change-list>div,.app .step-draft li{animation:line-in .2s ease-out backwards;animation-delay:calc(var(--i,0)*28ms)}
+  .app .quick-note[role=status] svg{animation:pop .3s cubic-bezier(.3,1.6,.5,1)}
+}

@@ -36,7 +36,8 @@ if command -v netfilter-persistent >/dev/null; then sudo netfilter-persistent sa
 sudo mkdir -p "$DEST"
 sudo chown "$USER:$USER" "$DEST"
 mkdir -p "$DEST/sync_api" "$DEST/apex-data" "$DEST/caddy-data"
-cp "$SRC"/sync_api/{apex_sync_api.py,web_app.html,Dockerfile,requirements.txt} "$DEST/sync_api/"
+cp "$SRC"/sync_api/{apex_sync_api.py,Dockerfile,requirements.txt} "$DEST/sync_api/"
+rm -f "$DEST/sync_api/web_app.html"
 cp "$SRC"/docker-compose.yml "$SRC"/Caddyfile "$DEST/"
 
 if ! grep -qs '^APEX_DOMAIN=' "$DEST/.env" && [ -z "$DOMAIN" ]; then

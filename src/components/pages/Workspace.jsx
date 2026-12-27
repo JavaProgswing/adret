@@ -10,6 +10,10 @@ import {TimeSummary} from '../workspace/TimeSummary.jsx';
 import {useSessionLog,duration} from '../../hooks/useSessionLog.js';
 import React, { useEffect, useRef, useState } from 'react';
 import api from '../../lib/api.js';
+import Suggestion from '../workspace/Suggestion.jsx';
+import {StepsButton,StepList} from '../workspace/StepList.jsx';
+import useListMotion from '../../hooks/useListMotion.js';
+import {editTask,lookOf,useTaskLists} from '../../hooks/useTaskLists.js';
 import QuickFocus from '../workspace/QuickFocus.jsx';
 import {WEEKDAYS} from '../workspace/PlanProgress.jsx';
 import ProjectTask from '../workspace/ProjectTask.jsx';
@@ -71,7 +75,8 @@ export default function Workspace({
   const [editor, setEditor] = useState(null);
   const [form, setForm] = useState({});
   const [taskTitle, setTaskTitle] = useState('');
-  const [adding,setAdding]=useState(false);
+  const [adding,setAdding]=useState(false),[openSteps,setOpenSteps]=useState(null);
+  const lists=useTaskLists(),queueRef=useListMotion();
   const [search, setSearch] = useState('');
   const [timer, setTimer] = useState(null);
   const [focusRequest,setFocusRequest]=useState(null);
@@ -226,13 +231,17 @@ export default function Workspace({
   const projectRows=(data.projects||[]).filter(r=>(r.title+' '+r.project).toLowerCase().includes(search.toLowerCase())).map(row=>({row,id:row.task_id,key:'project-'+row.lane_id}));
   const steps=new Set((data.projects||[]).map(r=>r.task_id));
   const rows=[...projectRows,...openTasks.filter(t=>!steps.has(t.id)).map(task=>({task,id:task.id,key:task.id}))];
-  // The running task leads, then pins. Anything due more than two weeks out waits below undated work.
+  // The running task leads, then pins, then the three most pressing things. Anything due more than two weeks out waits below undated work.
   const later=new Date(today+'T12:00:00');later.setDate(later.getDate()+14);
   const farOff=later.toLocaleDateString('en-CA');
+  const dueOn=item=>item.row?item.row.due:item.task.deadline?.slice(0,10);
+  const pressing=rows.filter(i=>dueOn(i)&&dueOn(i)<=today&&!data.picks.includes(i.id)).sort((a,b)=>(a.task?.priority||3)-(b.task?.priority||3)||dueOn(a).localeCompare(dueOn(b))).slice(0,3);
   const place=item=>{
     if(timer?.task_id&&timer.task_id===item.id)return -1;
     const at=data.picks.indexOf(item.id);
-    return at>=0?at:item.task?.deadline?.slice(0,10)>farOff?4:3;
+    if(at>=0)return at;
+    const urgent=pressing.indexOf(item);
+    return urgent>=0?10+urgent:item.task?.deadline?.slice(0,10)>farOff?21:20;
   };
   const queue=rows.sort((a,b)=>place(a)-place(b));
   const [queueRows,queuePager]=usePage(queue,8,search+'-'+expanded);
@@ -260,6 +269,7 @@ export default function Workspace({
       <FirstSteps go={go} lanes={data.lanes} act={act}/>
       <TimeSummary compact log={log} timer={timer} goal={goal}/>
       {daily?.paused&&<div className="ws-notice">Time off · {daily.breaks[0].title}<button className="ghost small" onClick={()=>{sessionStorage.setItem('apex.schedule.timeOff','1');go('plan-schedule');}}>Manage</button></div>}
+      <Suggestion refresh={data} busy={busy||!!timer} start={start}/>
       <div className="day-layout">
         <div className="day-queue">
           <Fold name="today.queue" title="Up next" initial summary={queue.length+' open'}>
@@ -272,26 +282,30 @@ export default function Workspace({
             <button className="ghost" type="submit" disabled={busy||!taskTitle.trim()}>Add</button></form>}
           {expanded&&<input aria-label="Search tasks" value={search} placeholder="Find a task…" onChange={e=>setSearch(e.target.value)}/>}
           {!queue.length&&(search?<p>No matches.</p>:<Spot name="summit">Nothing open. Add a task or a project.</Spot>)}
-          {(expanded?queueRows:queue.slice(0,6)).map(({row,task:t,id,key})=>{
+          <div className="list-motion" ref={queueRef}>{(expanded?queueRows:queue.slice(0,6)).map(({row,task:t,id,key})=>{
             const pinned=data.picks.includes(id),seconds=log?.taskSeconds?.[id]||0;
             const due=dueText(row?row.due:t.deadline?.slice(0,10));
-            if(row)return <ProjectTask key={key} row={row} lane={data.lanes.find(l=>l.id===row.lane_id)} busy={busy} timer={timer} pinned={pinned} canPin={picks.length<3} act={act} start={start}
+            if(row)return <div data-row={key} key={key}><ProjectTask row={row} lane={data.lanes.find(l=>l.id===row.lane_id)} busy={busy} timer={timer} pinned={pinned} canPin={picks.length<3} act={act} start={start}
               detail={[due,row.track?row.minutes+' min':'',row.track?row.left:'',seconds?duration(seconds)+' spent':''].filter(Boolean).join(' · ')}
-              open={()=>{if(row.daily||row.track){openStudy(row.track?row.project:'');return;}sessionStorage.setItem('apex.projectSearch',row.project);setTab('Projects');}}/>;
+              open={()=>{if(row.daily||row.track){openStudy(row.track?row.project:'');return;}sessionStorage.setItem('apex.projectSearch',row.project);setTab('Projects');}}/></div>;
             const running=timer?.task_id===t.id;
-            return <article className="queue-item" key={t.id}>
+            const steps=t.steps||[],next=steps.find(s=>!s.d);
+            return <article className="queue-item" key={t.id} data-row={t.id}>
               <CheckButton label={'Complete '+t.title} disabled={busy} onClick={()=>act(()=>api.tasks.toggle(t.id),'Task completed.')}/>
-              <Tile of={[t.title,t.category]}/>
-              <button type="button" className="row-open" disabled={!!timer} title={timer?undefined:'Set the timer to this task'} onClick={()=>start(t)}>
-                <strong>{t.title}</strong><small>{[running?'Running now':'',t.category||'Task',due,seconds?duration(seconds)+' spent':'',t.estimated_minutes?duration(t.estimated_minutes*60)+' planned':''].filter(Boolean).join(' · ')}</small>
+              <Tile of={[t.title,t.category]} look={lookOf(t,lists)}/>
+              <button type="button" className="row-open" onClick={()=>editTask({id:t.id})}>
+                <strong>{t.title}</strong><small>{[running?'Running now':'',next?'Next: '+next.t:t.category||'Task',due,seconds?duration(seconds)+' spent':'',t.estimated_minutes?duration(t.estimated_minutes*60)+' planned':''].filter(Boolean).join(' · ')}</small>
                 {seconds>0&&t.estimated_minutes>0&&<progress aria-label={'Time against estimate for '+t.title} max={t.estimated_minutes*60} value={seconds}/>}</button>
+              {steps.length>0?<StepsButton steps={steps} title={t.title} open={openSteps===t.id} onClick={()=>setOpenSteps(openSteps===t.id?null:t.id)}/>
+                :!timer&&<button type="button" className="ghost small row-start" disabled={busy} aria-label={'Start '+t.title} onClick={()=>start(t)}>Start</button>}
               <Options dots label={'Options for '+t.title} width={190}>{close=><>
                 <button className="ghost small" disabled={busy||!!timer} onClick={()=>{close();start(t);}}>Set timer</button>
                 <button className="ghost small" disabled={busy||!pinned&&picks.length>=3} onClick={()=>{close();act(()=>api.workspace.pick(t.id,!pinned));}}>{pinned?'Unpin':'Pin to top'}</button>
-                <button className="ghost small" onClick={()=>{close();sessionStorage.setItem('apex.plannerSearch',t.title);go('plan');}}>Open in Planner</button>
+                <button className="ghost small" onClick={()=>{close();editTask({id:t.id});}}>Edit</button>
               </>}</Options>
+              {openSteps===t.id&&steps.length>0&&<StepList steps={steps} save={next=>act(()=>api.tasks.update(t.id,{steps:next}))}/>}
             </article>;
-          })}
+          })}</div>
           {expanded&&queuePager}
           </Fold>
         </div>

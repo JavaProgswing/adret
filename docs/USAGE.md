@@ -9,13 +9,15 @@ How each part works, and how to set up the optional ones. For an overview see th
 ## Today
 
 - **Up next** is one list: tasks, the next step of each project, and today's sitting of each learning track. Tick a sitting and that track is done for the day.
+- Overdue and due-today tasks lead the list. A task with steps shows its next step, and the small ring opens them.
+- One **suggestion** may appear above the list, such as moving overdue tasks to days with room or starting something due today. **Not now** hides it for a while. **Settings > Focus > Planning reminders** turns suggestions off.
 - The timer has Focus, Break and Leisure. Pick what to work on and a length, then start.
 - A contest appears at the top the day before it starts.
 - **Projects** holds each project with its next step and due date. **Learning** holds tracks: a checklist, notes, a timer and a quiz for each topic. **Order and days** sets which weekdays a track runs on.
 
 ## Planner
 
-- **Tasks**: type in the box to add one. **New with details** sets priority, deadline and estimate.
+- **Tasks**: type in the box to add one. Click a task to change its date, time, list, repeat, length, reminder, steps, notes, icon and colour. **Suggest steps** drafts steps with the local model. **Lists** renames, recolours, reorders and adds lists.
 - **Habits** repeat daily or on chosen days and keep a streak. **Interests** collects ideas for later.
 - **Schedule** shows seven days as a **Week** grid or an **Agenda**. **Add** makes a time block or a deadline. The menu beside it has time off, study hours and **Import from a picture**, which reads a timetable photo with a local vision model.
 
@@ -25,9 +27,10 @@ LeetCode and Codeforces contests are added for you with a **Register** link. Rou
 
 - **Timer** and **Session history**: what you timed today and before.
 - **App activity**: active time by hour, app and topic. After a few minutes without input, time counts as idle. **Settings > Activity > App categories** sets which apps count as work.
-- **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Apex covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day.
+- **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Apex covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day, each after a short puzzle. **Puzzle for extra time** turns the puzzle off.
 - **Protection > Distraction protection**: *Monitor* only records, *Shield* brings Apex forward when a distraction stays open, *Locked* cannot be stopped before the timer ends.
 - **Reminders**: your own reminders, contests, and when Apex may speak up.
+- **Check-ins**: if you stay in another app during a focus block, Apex asks whether you are still on it, on top of that app. On task, nothing appears. The phone asks the same with a notification.
 
 A small timer pill can stay on screen while you focus. It hides behind fullscreen apps and lets clicks through. Rest the mouse on it to add five minutes, take a break or finish. **Hide** puts it away until the next timer. **Settings > Focus > Focus overlay** sets its place, screen, layout, size, colours and what opens it.
 
@@ -98,7 +101,11 @@ Explanations need Ollama. Reading, notes and progress work without it. AI text c
 |---|---|
 | `Email the lab report p1 30m due fri` | A task with priority, estimate and deadline |
 | `remind me to call the bank at 6pm` | A reminder |
-| `what is due this week` | An answer from your own tasks |
+| `move gym to friday`, `finish lab report`, `make lab report p1` | A change to a task, shown first, with undo |
+| `move everything overdue to tomorrow` | A change to several tasks |
+| `i only have 1 hour today` | A new plan for your open tasks to look over and apply |
+| `break down the lab report` | Steps for that task |
+| `what is due this week`, `what should i do next`, `what am i behind on` | An answer from your own tasks |
 | `note: …` | A note |
 | `j: …` | A line in today's journal, even while it is locked |
 | `d: …` | A line in today's Obsidian daily note |
@@ -139,6 +146,10 @@ Install the app from [`mobile_android/`](../mobile_android/README.md), then choo
 - **Anywhere**: run the [sync server](../sync_api/README.md), enter its address in **Settings > Phone**, press **Add a phone** and scan the QR code.
 
 The plan reaches the phone within 15 minutes, or at once with **Sync now** in the phone's settings. Phone screen time, tasks, notes, alarms and focus blocks come back the same way.
+
+On the phone, swipe a task right to finish it or left to move it to tomorrow, and tap it for dates, steps, list, repeat, length, reminder and look. Every change can be undone. Long-press the app icon to start focus, add a task, search or write in the journal. The search button finds, adds and moves tasks. On the same Wi-Fi as the computer it also answers questions and replans the day.
+
+**Activity > Focus** starts a block on the phone or, on the same Wi-Fi, on your PC. Add five minutes, take a break, go back to work or finish from there, from Today or from the notification. A **Focus** tile can be added to Android's quick settings. During a strict block, a short puzzle opens a blocked app for five minutes. Locked blocks stay shut.
 
 ## Answer Lens
 
@@ -181,7 +192,7 @@ src/components/pages/    one file for each page
 src/styles/              design tokens and page styles
 db/schema.sql            tables; later changes are in services/db.cjs
 mobile_android/          Android app
-sync_api/                sync server and web app
+sync_api/                sync server
 tests/                   node:test
 tools/                   build, install and check scripts
 ```

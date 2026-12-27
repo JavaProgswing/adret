@@ -2,9 +2,11 @@ import Reminders from './components/Reminders.jsx';
 import React, {lazy,Suspense,useEffect,useRef,useState} from "react";
 import FocusReturnBar from './components/FocusReturnBar.jsx';
 import AccountabilityPrompt from './components/AccountabilityPrompt.jsx';
+import ZenGuard from './components/ZenGuard.jsx';
 import {MODULES,normalizeRoute,activeModule,navigationModules} from './lib/modules.mjs';
 import Sidebar from "./components/Sidebar.jsx";
 import QuickBar from "./components/QuickBar.jsx";
+import TaskEditor, { ListEditor } from "./components/TaskEditor.jsx";
 import { applyTheme, followThemeChanges } from "./lib/theme.js";
 import PageErrorBoundary from "./components/PageErrorBoundary.jsx";
 import api from "./lib/api.js";
@@ -57,7 +59,19 @@ export default function App() {
     window.addEventListener('apex:open-reminders',show);
     return()=>window.removeEventListener('apex:open-reminders',show);
   },[]);
+  const [editing, setEditing] = useState(null);
+  useEffect(() => {
+    const show = (e) => setEditing({ ...e.detail, key: Date.now() });
+    window.addEventListener("apex:task", show);
+    return () => window.removeEventListener("apex:task", show);
+  }, []);
+  // true, or what to open it on: { edit }, { guide }, { stuck } or { text }.
   const [quickOpen, setQuickOpen] = useState(false);
+  useEffect(() => {
+    const show = (e) => setQuickOpen(e.detail || true);
+    window.addEventListener("apex:quick", show);
+    return () => window.removeEventListener("apex:quick", show);
+  }, []);
   const [plannerProposal, setPlannerProposal] = useState(null);
 
   /** Open one thing from the quick bar, a notification or the overlay. */
@@ -69,7 +83,8 @@ export default function App() {
     const {kind,id,title}=item;
     // The page may already be on screen, so tell it as well as leaving word for its next start.
     const tell=(name,detail)=>setTimeout(()=>window.dispatchEvent(new CustomEvent(name,{detail})),60);
-    if(kind==='task'||kind==='project')openReminder({kind,title});
+    if(kind==='task')setEditing({id,key:Date.now()});
+    else if(kind==='project')openReminder({kind,title});
     else if(kind==='track'||kind==='topic'){
       sessionStorage.setItem('study.group',item.track||title);
       if(page==='today')tell('apex:learning',item.track||title);
@@ -200,6 +215,7 @@ export default function App() {
       />
       <main className="main" id="main-content" tabIndex="-1">
         <AccountabilityPrompt go={navigate}/>
+        <ZenGuard/>
         <FocusReturnBar go={navigate} current={activeModule(page)}/>
         <div className="sr-only" role="status" aria-live="polite">
           {PAGES[page].label} page
@@ -213,7 +229,8 @@ export default function App() {
         </PageErrorBoundary>
       </main>
       <SentinelIndicator go={navigate} />
-      <QuickBar open={quickOpen} onClose={()=>setQuickOpen(false)} onOpen={openItem}/>
+      {editing && (editing.lists ? <ListEditor onClose={() => setEditing(null)} /> : <TaskEditor key={editing.key} request={editing} onClose={() => setEditing(null)} />)}
+      <QuickBar open={!!quickOpen} request={quickOpen===true?null:quickOpen||null} onClose={()=>setQuickOpen(false)} onOpen={openItem}/>
       {plannerProposal && (
         <PlannerProposalToast
           proposal={plannerProposal}

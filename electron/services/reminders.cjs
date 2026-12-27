@@ -81,7 +81,7 @@ function personal(d,now){
   });
 }
 function tasks(d){
-  return d.prepare(`SELECT id,title,deadline FROM tasks WHERE completed=0 AND
+  return d.prepare(`SELECT * FROM tasks WHERE completed=0 AND
     COALESCE(kind,'task')='task' AND deadline IS NOT NULL AND deadline<>''`).all().map(t=>{
     const allDay=dateOnly(t.deadline);
     const when=+new Date(t.deadline+(allDay?'T00:00:00':''));
@@ -155,11 +155,12 @@ function check(now,{kinds,lead,fire,classes=[],idle=false}){
   }
   const deadlines=kinds.deadline?tasks(d):[];
   // Compare timestamps, never mixed SQLite text dates and UTC ISO strings.
-  const next=deadlines.filter(t=>!t.allDay&&t.when<=+now+lead*MIN&&t.when>=+now-5*MIN&&!seen.get(t.token))
+  const early=t=>t.remind_minutes==null?lead:t.remind_minutes;
+  const next=deadlines.filter(t=>!t.allDay&&early(t)>=0&&t.when<=+now+early(t)*MIN&&t.when>=+now-5*MIN&&!seen.get(t.token))
     .sort((a,b)=>a.when-b.when);
   if(next.length){
     const mins=Math.ceil((next[0].when-now)/MIN);
-    return send(d,now,fire,next,next.length>1?next.length+' tasks due soon':mins<=0?'Task due now':'Task due in '+mins+' min','deadline',next[0].title);
+    return send(d,now,fire,next,next.length>1?next.length+' tasks due soon':mins<=0?'Task due now':'Task due in '+(mins<100?mins+' min':mins<36*60?Math.round(mins/60)+' hours':Math.round(mins/1440)+' days'),'deadline',next[0].title);
   }
   if(kinds.followup&&now.getHours()>=9&&now.getHours()<21){
     const due=followups(d,now).filter(r=>r.due&&!seen.get(r.token)).sort((a,b)=>a.when-b.when);

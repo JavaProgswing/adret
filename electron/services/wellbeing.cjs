@@ -577,9 +577,18 @@ async function pullFromCloud({ since } = {}) {
     const here = d.prepare("SELECT 1 FROM tasks WHERE id = ?");
     for (const id of deletedHere(body.tasks, (n) => !!here.get(n), newest))
       await fetch(`${base}/tasks/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    // A task that began on the phone keeps the phone's id: drop its older twin, and the row itself once it is deleted here.
+    const cloudIds = new Set((body.tasks || []).map((t) => t?.id));
+    for (const t of body.tasks || []) {
+      const mapped = t?.id && !/^desktop-task-/.test(t.id) && Number(db.getSetting("cloudtask.map." + t.id));
+      if (!mapped || mapped > newest) continue;
+      const gone = here.get(mapped) ? (cloudIds.has("desktop-task-" + mapped) ? "desktop-task-" + mapped : null) : t.id;
+      if (gone) await fetch(`${base}/tasks/${encodeURIComponent(gone)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    }
   } catch { /* tried again at the next sync */ }
 
   const taskStats = { completed: 0, imported: 0 };
+  try { taskStats.edited = require("./phone-tasks.cjs").adopt(body.tasks); } catch { /* tried again at the next sync */ }
   try {
     for (const t of Array.isArray(body.tasks) ? body.tasks : []) {
       if (!t || !t.id || !t.title) continue;
@@ -600,7 +609,10 @@ async function pullFromCloud({ since } = {}) {
       const mapKey = "cloudtask.map." + t.id;
       const mappedId = db.getSetting(mapKey);
       if (!mappedId) {
+        if (t.status === "deleted" || t.status === "archived") continue;
+        const { patchFrom, stamp } = require("./phone-tasks.cjs");
         const row = db.createTask({
+          ...patchFrom(t),
           title: t.title,
           deadline: t.due_at || null,
           category: t.payload?.category || "Personal",
@@ -610,6 +622,7 @@ async function pullFromCloud({ since } = {}) {
           source: t.source,
         });
         db.setSetting(mapKey, String(row.id));
+        if (t.payload?.edited_at) stamp(t.id, t.payload.edited_at);
         taskStats.imported += 1;
         if (t.status === "done") db.toggleTask(row.id);
       } else if (t.status === "done") {

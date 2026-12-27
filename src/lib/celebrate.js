@@ -165,6 +165,11 @@ export function cheer(text, { emoji = "", sub = "", action = null, ms = 4800, to
   return close;
 }
 
+// A change to tasks that can be taken back for a few seconds.
+export function showUndo(label) {
+  cheer(label, { ms: 6000, action: { label: "Undo", onClick: async () => { await api.quick.undo(); announceTasksChanged(); } } });
+}
+
 // Pick without repeating the last line used for the same pool.
 const lastPick = new Map();
 function pick(key, list) {

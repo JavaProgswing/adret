@@ -12,7 +12,7 @@ import java.util.UUID
 class PhoneFocus(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("apex_focus", Context.MODE_PRIVATE)
 
-    data class Running(val id: String, val title: String, val startedAt: Long, val minutes: Int) {
+    data class Running(val id: String, val title: String, val startedAt: Long, val minutes: Int, val isBreak: Boolean = false) {
         val endsAt get() = startedAt + minutes * 60_000L
         fun remainingMs(now: Long = System.currentTimeMillis()) = (endsAt - now).coerceAtLeast(0)
     }
@@ -20,28 +20,78 @@ class PhoneFocus(context: Context) {
     var running: Running?
         get() {
             val id = prefs.getString("id", null) ?: return null
-            return Running(id, prefs.getString("title", "Focus") ?: "Focus", prefs.getLong("started", 0), prefs.getInt("minutes", 25))
+            return Running(id, prefs.getString("title", "Focus") ?: "Focus", prefs.getLong("started", 0), prefs.getInt("minutes", 25), prefs.getBoolean("break", false))
         }
         private set(value) {
             prefs.edit().apply {
-                if (value == null) { remove("id"); remove("title"); remove("started"); remove("minutes") }
-                else { putString("id", value.id); putString("title", value.title); putLong("started", value.startedAt); putInt("minutes", value.minutes) }
+                if (value == null) { remove("id"); remove("title"); remove("started"); remove("minutes"); remove("break") }
+                else {
+                    putString("id", value.id); putString("title", value.title); putLong("started", value.startedAt)
+                    putInt("minutes", value.minutes); putBoolean("break", value.isBreak)
+                }
             }.apply()
         }
+
+    /** The block a break interrupted. It stays on offer for a while after the break. */
+    val paused: PausedBlock?
+        get() {
+            val title = prefs.getString("paused_title", null) ?: return null
+            val r = running
+            if (r != null && !r.isBreak) return null
+            if (r == null && System.currentTimeMillis() > prefs.getLong("paused_until", 0)) return null
+            return PausedBlock(title, prefs.getInt("paused_minutes", 25))
+        }
+
+    private fun pause(title: String?, minutes: Int = 0) {
+        prefs.edit().apply {
+            if (title == null) { remove("paused_title"); remove("paused_minutes"); remove("paused_until") }
+            else { putString("paused_title", title); putInt("paused_minutes", minutes) }
+        }.apply()
+    }
+    private fun keepPausedUntil(breakEnds: Long) = prefs.edit().putLong("paused_until", breakEnds + KEEP_MS).apply()
 
     var lastMinutes: Int
         get() = prefs.getInt("last_minutes", 25)
         set(value) = prefs.edit().putInt("last_minutes", value).apply()
 
+    /** Where a new block runs: here, or on the PC. */
+    var onPc: Boolean
+        get() = prefs.getBoolean("on_pc", false)
+        set(value) = prefs.edit().putBoolean("on_pc", value).apply()
+
     fun start(title: String, minutes: Int): Running {
         lastMinutes = minutes
-        return Running(UUID.randomUUID().toString(), title.ifBlank { "Focus" }, System.currentTimeMillis(), minutes).also { running = it }
+        pause(null)
+        return begin(title, minutes)
+    }
+
+    private fun begin(title: String, minutes: Int, isBreak: Boolean = false) =
+        Running(UUID.randomUUID().toString(), title.ifBlank { "Focus" }, System.currentTimeMillis(), minutes, isBreak).also { running = it }
+
+    fun extend(minutes: Int): Running? = running?.let { r ->
+        r.copy(minutes = r.minutes + minutes).also { running = it; if (it.isBreak) keepPausedUntil(it.endsAt) }
+    }
+
+    fun takeBreak(minutes: Int): Running? {
+        val r = running?.takeIf { !it.isBreak } ?: return null
+        val left = kotlin.math.ceil(r.remainingMs() / 60_000.0).toInt().coerceAtLeast(5)
+        finish(false)
+        pause(r.title, left)
+        return begin("Break", minutes, true).also { keepPausedUntil(it.endsAt) }
+    }
+
+    fun resume(): Running? {
+        val p = paused ?: return null
+        pause(null)
+        return begin(p.title, p.minutes)
     }
 
     // Ends the running block. Under a minute is dropped; otherwise it is queued.
+    // A break is not focus time, so it is only cleared.
     fun finish(completed: Boolean): Int {
         val r = running ?: return 0
         running = null
+        if (r.isBreak) return 0
         val end = if (completed) r.endsAt else System.currentTimeMillis()
         val minutes = ((end - r.startedAt) / 60_000L).toInt()
         if (minutes < 1) return 0
@@ -55,6 +105,8 @@ class PhoneFocus(context: Context) {
             .putInt("today_minutes_" + java.time.LocalDate.now(), todayMinutes() + minutes).apply()
         return minutes
     }
+
+    fun forgetPaused() = pause(null)
 
     fun todayMinutes(): Int = prefs.getInt("today_minutes_" + java.time.LocalDate.now(), 0)
 
@@ -72,4 +124,6 @@ class PhoneFocus(context: Context) {
         prefs.edit().putString("pending", left.toString()).apply()
         return sent
     }
+
+    companion object { private const val KEEP_MS = 45 * 60_000L }
 }
