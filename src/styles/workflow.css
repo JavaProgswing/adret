@@ -23,6 +23,7 @@
 .running-link small {font-size:12px;white-space:nowrap;}
 .running-link strong+small {margin-left:auto;}
 .app .day-heading {margin-bottom:16px;}
+.app .main .day-heading :is(h1,.block-actions) {margin:0;}
 .app .day-heading .product-tabs button {font-size:13px;}
 .app .home-workspace .day-queue .queue-step {order:0;grid-template-columns:minmax(0,1fr) auto auto;padding-top:12px;border-top:1px solid var(--border);}
 .app .queue-item .queue-project {display:inline;padding:0;min-height:0;height:auto;border:0;background:none;color:inherit;font:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;}
@@ -108,7 +109,10 @@
 .app .practice-page .last-attempt {max-width:none;overflow-wrap:anywhere;margin:12px 0 0;}
 .last-attempt span {display:block;color:var(--text);white-space:pre-wrap;}
 .attempt-form {display:grid;gap:14px;min-width:0;border-top:1px solid var(--border);padding-top:18px;}
-.attempt-form h3 {font-size:15px;margin:0;}
+.app .attempt-form .block-between {align-items:center;}
+.app .main .practice-recommendation .attempt-form h3 {font-size:15px;margin:0 6px 0 0;padding:0;}
+.app .main .attempt-form .block-actions {margin:0;}
+.app .main .attempt-form .block-actions button {margin:0;}
 .attempt-form textarea {width:100%;resize:vertical;min-height:65px;}
 .app .attempt-form button[aria-pressed=true] {background:var(--accent-soft)!important;border-color:var(--accent)!important;color:var(--text);}
 .practice-page small,.contact-work small {font-size:12px;color:var(--text-dim);line-height:1.6;}

@@ -68,10 +68,10 @@ class JournalStore(context: Context) {
     }
 
     @Synchronized
-    fun add(text: String, mood: Int?, audio: File?, audioSeconds: Int): JournalEntry {
+    fun add(text: String, mood: Int?, audio: File?, audioSeconds: Int, date: String = LocalDate.now().toString()): JournalEntry {
         val entry = JournalEntry(
             id = UUID.randomUUID().toString(),
-            date = LocalDate.now().toString(),
+            date = date,
             createdAt = OffsetDateTime.now().withNano(0).toString(),
             text = text.trim(),
             mood = mood,

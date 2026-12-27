@@ -1,6 +1,6 @@
 # Apex for Android
 
-The phone companion to [Apex](../README.md). Needs Android 8 or newer.
+The phone app of [Apex](../README.md). It works on its own or linked to your PC. Needs Android 8 or newer.
 
 <p>
   <img src="../docs/screenshots/phone-today.webp" width="240" alt="Today">
@@ -9,9 +9,12 @@ The phone companion to [Apex](../README.md). Needs Android 8 or newer.
 </p>
 
 - **Today**: the plan from your PC, upcoming contests and alarms that ring through battery saving.
-- **Tasks and Notes**: add, edit and tick off. They open with the last synced data when you are offline.
-- **Journal**: write or record an entry. Past entries need your PIN.
-- **Activity**: focus blocks, screen time by app with daily limits, points and streaks.
+- **Tasks**: lists, steps, repeats, reminders and finished tasks. Hold one to change several at once.
+- **Notes**: write on the phone, and read, edit and ask the notes on your PC.
+- **Journal**: write or record an entry. Past entries need your PIN, and those on your PC its passcode.
+- **Activity**: focus blocks, past days, time you forgot to track, screen time with daily limits, points and streaks.
+
+Changes made offline are kept and sent when the connection returns.
 
 ## Build and install
 
@@ -32,7 +35,7 @@ The script finds `adb` in `PATH`, `ANDROID_HOME` or the default SDK folder. You 
 
 ## Connect it to your PC
 
-**Same Wi-Fi, no server.** On the PC open **Settings > Phone** and press **Show code**. On the phone open **Settings > Same Wi-Fi link** and enter the code.
+**Same Wi-Fi, no server.** On the PC open **Settings > Phone** and show the code. On the phone scan it on the first screen or in **Settings > Desktop**, or type the six digits. Tasks, notes and sessions already on the phone move to the PC.
 
 **Anywhere.** Run the [sync server](../sync_api/README.md). On the PC press **Add a phone** in **Settings > Phone**. On the phone tap **Scan the QR code**.
 
@@ -45,7 +48,7 @@ The app asks for each one when a feature needs it. All are optional.
 | Usage access | Screen time and daily limits |
 | Notifications, exact alarms, full screen | Alarms and reminders |
 | Display over other apps | Covering a distracting app during focus |
-| Camera | Scanning the pairing code |
+| Camera | Scanning the code on your PC |
 | Microphone | Voice notes in the journal |
 | Call history | Only if you share it with the private chat on your PC |
 

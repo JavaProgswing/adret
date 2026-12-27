@@ -39,3 +39,10 @@ test('mergeAppended leaves ordinary saves alone', () => {
   assert.equal(mergeAppended('other', 'A', 'AB'), null);      // diverged: last write wins
   assert.equal(mergeAppended('x', undefined, 'y'), null);     // old clients send no base
 });
+test('lines written on the phone while the desktop had an unsaved edit are kept', () => {
+  const { keepBoth } = require('../electron/services/journal-stamps.cjs');
+  const base = 'Morning\n\n- lab report\n';
+  assert.equal(keepBoth('Good morning\n\n- lab report\n- call home\n', base, 'Morning\n\n- lab report\n- gym\n'), 'Morning\n\n- lab report\n- gym\n\nGood morning\n- call home\n');
+  assert.equal(keepBoth(base, base, 'New'), null);
+  assert.equal(keepBoth('Morning\n', base, 'New'), null);
+});

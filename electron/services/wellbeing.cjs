@@ -624,7 +624,7 @@ async function pullFromCloud({ since } = {}) {
         db.setSetting(mapKey, String(row.id));
         if (t.payload?.edited_at) stamp(t.id, t.payload.edited_at);
         taskStats.imported += 1;
-        if (t.status === "done") db.toggleTask(row.id);
+        if (t.status === "done") { db.toggleTask(row.id); require("./phone-tasks.cjs").finishedAt(row.id, t); }
       } else if (t.status === "done") {
         const local = db._db()
           .prepare("SELECT id, completed FROM tasks WHERE id = ?")

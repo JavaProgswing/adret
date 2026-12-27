@@ -16,8 +16,8 @@ const wellbeing = require("./wellbeing.cjs");
 const journalInbox = require("./journal-inbox.cjs");
 const phoneTasks = require("./phone-tasks.cjs");
 
-const PORT = 8788;
-const DISCOVERY_PORT = 8789;
+const PORT = Number(process.env.APEX_LAN_PORT) || 8788;
+const DISCOVERY_PORT = PORT + 1;
 const DISCOVER_MSG = "APEX_HUB_DISCOVER";
 const KEY_ENABLED = "lan.hub.enabled";
 const KEY_DEVICES = "lan.hub.devices";
@@ -50,6 +50,13 @@ function addresses() {
     }
   }
   return out;
+}
+
+// What the phone scans: the code, and where this PC listens. Real networks come before virtual ones.
+function link(code) {
+  const rank = (a) => (a.startsWith("192.168.") ? 0 : a.startsWith("10.") ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(a) ? 2 : 9);
+  const hosts = addresses().filter((a) => rank(a) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
+  return hosts.length ? `apex:${code}@${hosts.map((a) => `${a}:${PORT}`).join(",")}` : null;
 }
 
 function issueToken(name, cloudDeviceId) {
@@ -125,7 +132,8 @@ function saveTask(body) {
     const patch = phoneTasks.patchFrom(body);
     const edited = body.payload?.edited_at || (patch.title && patch.title !== existing.title) || (patch.deadline !== undefined && patch.deadline !== existing.deadline);
     if (edited) db.updateTask(existing.id, patch);
-    if (!!existing.completed !== (body.status === "done")) db.toggleTask(existing.id);
+    // Only "open" and "done" say anything about being finished.
+    if (existing.completed ? body.status === "open" : body.status === "done") db.toggleTask(existing.id);
     return taskJson(db._db().prepare("SELECT * FROM tasks WHERE id = ?").get(existing.id));
   }
   if (!String(body.title || "").trim()) throw httpError(422, "Task title required");
@@ -140,13 +148,14 @@ function saveTask(body) {
     steps: pl.steps || null,
     look: pl.look || null,
     remind_minutes: pl.remind_minutes ?? null,
+    description: pl.details || null,
     tags: [body.source || "mobile"],
     kind: "task",
     source: body.source || "mobile",
   });
   // Same mapping the cloud import uses, so this todo is never imported twice.
   if (body.id) db.setSetting("cloudtask.map." + body.id, String(row.id));
-  if (body.status === "done") db.toggleTask(row.id);
+  if (body.status === "done") { db.toggleTask(row.id); phoneTasks.finishedAt(row.id, body); }
   return taskJson(db._db().prepare("SELECT * FROM tasks WHERE id = ?").get(row.id));
 }
 
@@ -255,14 +264,14 @@ const routes = [
   ["GET", /^\/health$/, false, () => ({ ok: true, name: "Apex desktop hub", hub: true, host: os.hostname(), time: nowIso() })],
   ["POST", /^\/pair$/, false, ({ body, base }) => {
     const code = String(body.code || "").trim();
-    if (!pairCode || Date.now() > pairCode.expires) throw httpError(410, "No active link code - make one on the desktop");
+    if (!pairCode || Date.now() > pairCode.expires) throw httpError(410, "This code has ended. Show a new one on your PC.");
     if (code !== pairCode.code) {
       if (++pairCode.tries >= 8) pairCode = null;
-      throw httpError(401, "Wrong code");
+      throw httpError(401, "Wrong code.");
     }
     pairCode = null;
     const { token, device } = issueToken(body.device_name, null);
-    return { api_base: base, token, device: publicDevice(device) };
+    return { api_base: base, name: os.hostname(), token, device: publicDevice(device) };
   }],
   ["POST", /^\/pair\/cloud$/, false, async ({ body, base }) => {
     const me = await verifyCloudToken(String(body.cloud_token || ""));
@@ -389,6 +398,8 @@ const routes = [
     if (!res.ok) throw httpError(409, res.error || "The PC could not answer");
     return { text: res.content, thread: res.threadId };
   }],
+  // Notes, past days, saved time, protection and the journal: this PC only, never the cloud.
+  ["POST", /^\/desk\/([a-z]+(?:\/[a-z]+)?)$/, true, ({ m, body, device }) => require("./phone-desk.cjs").run(m[1], body, { device, hooks, task: localTask })],
   ["POST", /^\/harbor\/calls$/, true, ({ body }) => {
     require("./harbor/store.cjs").setCalls(Array.isArray(body.calls) ? body.calls : []);
     return { ok: true };
@@ -469,7 +480,7 @@ function setEnabled(on) {
 
 function newCode() {
   pairCode = { code: String(crypto.randomInt(0, 1_000_000)).padStart(6, "0"), expires: Date.now() + CODE_TTL_MS, tries: 0 };
-  return { ...status(), code: pairCode.code, expiresAt: new Date(pairCode.expires).toISOString() };
+  return status();
 }
 
 function unlink(id) {
@@ -486,7 +497,7 @@ function status() {
     addresses: addresses(),
     error: lastError,
     devices: devices().map(publicDevice),
-    code: pairCode && Date.now() < pairCode.expires ? { code: pairCode.code, expiresAt: new Date(pairCode.expires).toISOString() } : null,
+    code: pairCode && Date.now() < pairCode.expires ? { code: pairCode.code, link: link(pairCode.code), expiresAt: new Date(pairCode.expires).toISOString() } : null,
   };
 }
 

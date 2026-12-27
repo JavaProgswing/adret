@@ -1,354 +1,107 @@
 import {SegmentedTabs} from './ui/ProductUI.jsx';
-import {Options,usePage,Chevron} from './ui/Options.jsx';
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import api from "../lib/api.js";
+import {Options,usePage} from './ui/Options.jsx';
+import React,{useEffect,useMemo,useState} from 'react';
+import api from '../lib/api.js';
 
-const RANGES = [
-  { key: 1, label: "24h" },
-  { key: 7, label: "7d" },
-  { key: 30, label: "30d" },
-  { key: 90, label: "90d" },
-];
-
-export default function ActivityFeed({ onOpenPerson, onOpenRepo, onFollowUp, onProject }) {
-  const [days, setDays] = useState(30);
-  const [tag, setTag] = useState("");
-  const [personId, setPersonId] = useState("");
-  const [grouped, setGrouped] = useState(true);
-  const [pushes, setPushes] = useState([]);
-  const [people, setPeople] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [q,setQ]=useState("");
-  const [expanded, setExpanded] = useState(new Set()); // repo ids
-  const [commitsByPerson, setCommitsByPerson] = useState({}); // { personId: rows } (cached gh events)
-  const [loadingCommits, setLoadingCommits] = useState(new Set());
-  const generation=useRef(0);
-  const [liveCommitsByRepo, setLiveCommitsByRepo] = useState({});
-  const [loadingLiveByRepo, setLoadingLiveByRepo] = useState(new Set());
-  const [summaryByRepo, setSummaryByRepo] = useState({});
-  const [summaryLoadingByRepo, setSummaryLoadingByRepo] = useState(new Set());
-
-  useEffect(() => {
-    (async () => {
-      try {
-        setPeople((await api.people.list({})) || []);
-      } catch {
-        setPeople([]);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    generation.current++;
-    setExpanded(new Set());setSummaryByRepo({});setLiveCommitsByRepo({});setCommitsByPerson({});
-    setLoadingCommits(new Set());setLoadingLiveByRepo(new Set());setSummaryLoadingByRepo(new Set());
-    (async () => {
-      setLoading(true);
-      try {
-        const raw =
-          (await api.activity.recentPushes({
-            days,
-            tag: tag || null,
-          })) || [];
-        if (!cancelled) {
-          setPushes(raw);
-
-
-        }
-      } catch {
-        if (!cancelled) setPushes([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [days, tag]);
-
-  const tagOptions = useMemo(() => {
-    const s = new Set();
-    people.forEach((p) => (p.tags || []).forEach((t) => s.add(t)));
-    return [...s].sort();
-  }, [people]);
-
-  const filtered = useMemo(() => {
-    let rows = pushes;
-    if (personId) rows = rows.filter((r) => r.person_id === +personId);
-    return rows.filter(r=>[r.full_name,r.name,r.person_name,r.description,r.language,...(r.topics||[])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
-  }, [pushes, personId,q]);
-
-  const [visible,pager]=usePage(filtered,8,JSON.stringify([q,days,tag,personId,grouped]));
-  const groups = useMemo(() => {
-    if (!grouped) return null;
-    const buckets = new Map();
-    for (const r of visible) {
-      const k = dayKey(r.pushed_at);
-      if (!buckets.has(k)) buckets.set(k, []);
-      buckets.get(k).push(r);
-    }
-    return [...buckets.entries()];
-  }, [visible, grouped]);
-
-  async function toggleExpand(repo) {
-    const id = repo.id;
-    const nextExpanded = new Set(expanded);
-    if (nextExpanded.has(id)) {
-      nextExpanded.delete(id);
-      setExpanded(nextExpanded);
-      return;
-    }
-    nextExpanded.add(id);
-    setExpanded(nextExpanded);
-
-    // Fetch in parallel:
-    //   • cached gh events (per-person feed, used as fallback)
-    //   • live commits from the GitHub REST API for this repo
-    const tasks = [];
-    if (!commitsByPerson[repo.person_id] && api.activity.feed) {
-      tasks.push(loadCachedFeed(repo));
-    }
-    if (!liveCommitsByRepo[id] && api.repo?.recentCommits && repo.full_name) {
-      tasks.push(loadLiveCommits(repo));
-    }
-    await Promise.allSettled(tasks);
-  }
-
-  async function loadCachedFeed(repo) {
-    const version=generation.current;
-    setLoadingCommits(prev=>new Set(prev).add(repo.person_id));
-    try {
-      const rows =
-        (await api.activity.feed({
-          personId: repo.person_id,
-          days: Math.max(days, 30),
-          limit: 80,
-        })) || [];
-      if(version===generation.current)setCommitsByPerson((prev) => ({ ...prev, [repo.person_id]: rows }));
-    } catch {
-      if(version===generation.current)setCommitsByPerson((prev) => ({ ...prev, [repo.person_id]: [] }));
-    } finally {
-      if(version===generation.current)setLoadingCommits((prev) => {
-        const s = new Set(prev);
-        s.delete(repo.person_id);
-        return s;
-      });
-    }
-  }
-
-  async function loadLiveCommits(repo) {
-    const version=generation.current;
-    setLoadingLiveByRepo((prev) => new Set(prev).add(repo.id));
-    try {
-      const sinceDays=days;
-      const res = await api.repo.recentCommits({
-        fullName: repo.full_name,
-        days: sinceDays,
-        limit: 20,
-      });
-      const commits = res?.ok ? res.commits : [];
-      if(version===generation.current)setLiveCommitsByRepo((prev) => ({ ...prev, [repo.id]: commits }));
-    } catch {
-      if(version===generation.current)setLiveCommitsByRepo((prev) => ({ ...prev, [repo.id]: [] }));
-    } finally {
-      if(version===generation.current)setLoadingLiveByRepo((prev) => {
-        const s = new Set(prev);
-        s.delete(repo.id);
-        return s;
-      });
-    }
-  }
-
-  async function summariseRepo(repo,commits) {
-    const version=generation.current;
-    setSummaryLoadingByRepo((prev) => new Set(prev).add(repo.id));
-    try {
-      const res = await api.repo.summarizeRecentChanges({
-        repoId: repo.id,
-        fullName: repo.full_name,
-        days,commits:commits.slice(0,30).map(c=>({message:c.message?.slice(0,500)})),
-      });
-      if(version===generation.current)setSummaryByRepo((prev) => ({ ...prev, [repo.id]: res || { ok: false } }));
-    } catch (err) {
-      if(version===generation.current)setSummaryByRepo((prev) => ({
-        ...prev,
-        [repo.id]: { ok: false, error: err?.message || "Failed" },
-      }));
-    } finally {
-      if(version===generation.current)setSummaryLoadingByRepo((prev) => {
-        const s = new Set(prev);
-        s.delete(repo.id);
-        return s;
-      });
-    }
-  }
-
-  function openPush(r) {
-    onOpenPerson?.({
-      id: r.person_id,
-      name: r.person_name,
-      github_username: r.github_username,
-      avatar_url: r.avatar_url,
-      tags: r.person_tags,
-    });
-  }
-
-  return (
-    <div className="feed-card">
-      <div className="desk-row feed-query">
-          <input type="search" className="fill" aria-label="Search activity" placeholder="Find a repo or person…" value={q} onChange={e=>setQ(e.target.value)}/>
-          <SegmentedTabs label="Time range" items={RANGES.map(r=>({...r,key:String(r.key)}))} value={String(days)} onChange={v=>setDays(RANGES.find(r=>String(r.key)===v).key)}/>
-          <Options label="Filters" active={!!tag||!!personId||!grouped}>
-          <label>Tag<select
-            value={tag}
-            onChange={(e) => setTag(e.target.value)}
-          >
-            <option value="">All tags</option>
-            {tagOptions.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select></label>
-          <label>Person<select
-            value={personId}
-            onChange={(e) => setPersonId(e.target.value)}
-          >
-            <option value="">All people</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select></label>
-          <label className="choice-row"><span>Group by day</span><input type="checkbox" checked={grouped} onChange={e=>setGrouped(e.target.checked)}/></label>
-          <button type="button" className="ghost small" onClick={()=>{setTag('');setPersonId('');setGrouped(true);setQ('');}}>Reset filters</button>
-          </Options>
-          
-      </div>
-
-      {loading && (
-        <div className="muted" style={{ marginTop: 10 }}>
-          Loading…
-        </div>
-      )}
-
-      {!loading && filtered.length === 0 && (
-        <div className="muted" style={{ marginTop: 10 }}>
-          Nothing pushed in this time. Try a longer range.
-        </div>
-      )}
-
-      {!loading && grouped && groups && (
-        <div className="feed-groups">
-          {groups.map(([label, rows]) => (
-            <div key={label} className="feed-group">
-              <div className="feed-day-label">{label}</div>
-              {rows.map((r) => (
-                <PushRow
-                  key={r.id}
-                  r={r}
-                  expanded={expanded.has(r.id)}
-                  liveCommits={liveCommitsByRepo[r.id] ?? null}
-                  liveLoading={loadingLiveByRepo.has(r.id)}
-                  cachedCommits={
-                    commitsByPerson[r.person_id]
-                      ? commitsByPerson[r.person_id].filter(
-                          (c) =>
-                            c.repo === r.full_name ||
-                            c.repo === r.name ||
-                            (c.url || "").includes("/" + r.full_name + "/"),
-                        )
-                      : null
-                  }
-                  cachedLoading={loadingCommits.has(r.person_id)}
-                  summary={summaryByRepo[r.id] ?? null}
-                  summaryLoading={summaryLoadingByRepo.has(r.id)}
-                  days={days} onProject={()=>onProject(r)} onFollowUp={()=>onFollowUp({id:r.person_id,name:r.person_name,github_username:r.github_username,topic:r.full_name})}
-                  onSummarise={commits=>summariseRepo(r,commits)}
-                  onToggle={() => toggleExpand(r)}
-                  onOpenPerson={() => openPush(r)}
-                  onOpenRepo={() => onOpenRepo?.(r)}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {!loading && !grouped && (
-        <div className="feed-flat">
-          {visible.map((r) => (
-            <PushRow
-              key={r.id}
-              r={r}
-              expanded={expanded.has(r.id)}
-              liveCommits={liveCommitsByRepo[r.id] ?? null}
-              liveLoading={loadingLiveByRepo.has(r.id)}
-              cachedCommits={
-                commitsByPerson[r.person_id]
-                  ? commitsByPerson[r.person_id].filter(
-                      (c) =>
-                        c.repo === r.full_name ||
-                        c.repo === r.name ||
-                        (c.url || "").includes("/" + r.full_name + "/"),
-                    )
-                  : null
-              }
-              cachedLoading={loadingCommits.has(r.person_id)}
-              summary={summaryByRepo[r.id] ?? null}
-              summaryLoading={summaryLoadingByRepo.has(r.id)}
-              days={days} onProject={()=>onProject(r)} onFollowUp={()=>onFollowUp({id:r.person_id,name:r.person_name,github_username:r.github_username,topic:r.full_name})}
-                  onSummarise={commits=>summariseRepo(r,commits)}
-              onToggle={() => toggleExpand(r)}
-              onOpenPerson={() => openPush(r)}
-              onOpenRepo={() => onOpenRepo?.(r)}
-            />
-          ))}
-        </div>
-      )}
-
-      {pager}
-    </div>
-  );
+const RANGES=[[1,'24h'],[7,'7d'],[30,'30d'],[90,'90d']];
+const SIZE=9;
+// "name/name" holds a profile page, not work.
+const isProfile=r=>{const [owner,name]=String(r.full_name||'').toLowerCase().split('/');return !!name&&owner===name;};
+const nameOf=r=>String(r.full_name||r.name||'').split('/').at(-1);
+const inRange=(at,days)=>!at||Date.parse(at)>=Date.now()-days*86400000;
+/** "feat(ui): new bar" reads better as the change itself with a small label. */
+function parts(message){
+  const line=String(message||'View commit').split('\n')[0],m=/^(feat|fix|docs|refactor|perf|test|chore|build|ci|style)(?:\([^)]*\))?!?:\s*(.+)$/i.exec(line);
+  const text=m?m[2]:line;
+  return {kind:m?{feat:'New',fix:'Fix',docs:'Docs',perf:'Faster'}[m[1].toLowerCase()]||'':'',text:text[0].toUpperCase()+text.slice(1)};
 }
 
-function PushRow({r,days,expanded,liveCommits,liveLoading,cachedCommits,cachedLoading,summary,summaryLoading,onSummarise,onToggle,onOpenPerson,onOpenRepo,onProject,onFollowUp}){
-  const [all,showAll]=useState(false);
-  const when=r.pushed_at?relativeTime(new Date(r.pushed_at)):'';
-  const cached=(cachedCommits||[]).filter(c=>c.message&&(!c.at||Date.parse(c.at)>=Date.now()-days*86400000));
-  const commits=liveCommits?.length?liveCommits:cached.slice(0,30);
-  const loading=liveLoading||(!liveCommits?.length&&cachedLoading);
-  const url='https://github.com/'+r.full_name;
-  return <article className="repo-feed-row">
-    <div className="repo-feed-head">
-      {r.avatar_url?<img src={r.avatar_url} alt=""/>:<i>{r.person_name?.[0]}</i>}
-      <div>
-        <button type="button" className="repo-name" onClick={onOpenRepo}>{r.full_name}</button>
-        <div className="repo-by"><button type="button" onClick={onOpenPerson}>{r.person_name}</button>
-          {[r.language,when,r.stars>0?r.stars+' stars':''].filter(Boolean).map((part,i)=><span key={i}>{part}</span>)}</div>
-        {r.description&&<p>{r.description}</p>}
-      </div>
-      <button type="button" aria-label={expanded?'Hide commits':'Show commits'} aria-expanded={expanded} className="ghost small opt-trigger" onClick={onToggle}>Changes<Chevron open={expanded}/></button>
+/** What people you follow pushed: repositories on the left, the chosen one's changes on the right. */
+export default function ActivityFeed({onOpenPerson,onOpenRepo,onFollowUp,onProject}){
+  const [days,setDays]=useState(30),[tag,setTag]=useState(''),[personId,setPersonId]=useState(''),[profiles,setProfiles]=useState(false),[q,setQ]=useState('');
+  const [pushes,setPushes]=useState(null),[people,setPeople]=useState([]),[chosen,choose]=useState(null);
+  useEffect(()=>{api.people.list({}).then(r=>setPeople(r||[])).catch(()=>{});},[]);
+  useEffect(()=>{
+    let live=true;
+    setPushes(null);
+    api.activity.recentPushes({days,tag:tag||null}).then(r=>{if(live)setPushes(r||[]);}).catch(()=>{if(live)setPushes([]);});
+    return()=>{live=false;};
+  },[days,tag]);
+  const tags=useMemo(()=>[...new Set(people.flatMap(p=>p.tags||[]))].sort(),[people]);
+  const rows=useMemo(()=>{
+    const find=q.trim().toLowerCase();
+    return (pushes||[]).filter(r=>(profiles||!isProfile(r))&&(!personId||r.person_id===+personId)&&[r.full_name,r.name,r.person_name,r.description,r.language,...(r.topics||[])].join(' ').toLowerCase().includes(find));
+  },[pushes,personId,q,profiles]);
+  const [visible,pager]=usePage(rows,SIZE,JSON.stringify([q,days,tag,personId,profiles]));
+  const repo=rows.find(r=>r.id===chosen)||visible[0];
+  let day='';
+  return <div className="repo-feed">
+    <div className="desk-row feed-query">
+      <input type="search" aria-label="Search activity" placeholder="Find a repo or person" value={q} onChange={e=>setQ(e.target.value)}/>
+      <SegmentedTabs label="Time range" items={RANGES.map(([n,label])=>({key:n,label}))} value={days} onChange={setDays}/>
+      <Options label="Filters" active={!!tag||!!personId||profiles}>
+        <label>Person<select value={personId} onChange={e=>setPersonId(e.target.value)}><option value="">All people</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        {tags.length>0&&<label>Tag<select value={tag} onChange={e=>setTag(e.target.value)}><option value="">All tags</option>{tags.map(t=><option key={t}>{t}</option>)}</select></label>}
+        <label className="choice-row"><span>Profile pages</span><input type="checkbox" checked={profiles} onChange={e=>setProfiles(e.target.checked)}/></label>
+      </Options>
     </div>
-    {expanded&&<div className="repo-changes">
-      <div className="desk-row">
-        <strong className="fill">{loading?'Loading changes…':commits.length+' recent commit'+(commits.length===1?'':'s')}</strong>
-        <button className="ghost small" disabled={loading||!commits.length||summaryLoading} onClick={()=>onSummarise(commits)}>{summaryLoading?'Summarizing…':summary?'Refresh summary':'Summarize'}</button>
-        <button className="ghost small" onClick={onProject}>Start a project</button>
-        <Options label="More" width={210}>{close=><>
-          <button className="ghost" onClick={()=>{close();onFollowUp();}}>Schedule follow-up</button>
-          <button className="ghost" onClick={()=>{close();api.ext.open(url);}}>Open GitHub</button>
-        </>}</Options>
-      </div>
-      {summary&&<div className="repo-digest" role="status">
-        {summary.ok?<><small>{summary.source==='local'?'Local summary':'Grouped commit messages'}</small><p>{summary.summary}</p></>:'Summary unavailable. Refresh the commit list and try again.'}
-      </div>}
-      {!loading&&!commits.length&&<p>No commits available in this range. <button className="ghost small" onClick={onOpenRepo}>View repository</button></p>}
-      {commits.slice(0,all?commits.length:4).map((c,i)=><div className="commit-link" key={c.sha||c.id||i}>
-        <button type="button" title={c.message} onClick={()=>api.ext.open(/^https:\/\/github\.com\//.test(c.url)?c.url:url)}>{(c.message||'View commit').split('\n')[0]}</button>
-        <small>{(c.date||c.at)?relativeTime(new Date(c.date||c.at)):''}</small></div>)}
-      {commits.length>4&&<button type="button" className="ghost small" onClick={()=>showAll(!all)}>{all?'Show fewer':'View all '+commits.length}</button>}
+    {pushes===null?<p className="muted" role="status">Loading…</p>:!repo?<p className="muted">{q||tag||personId?'No matches.':'Nothing pushed in this time.'}</p>:<div className="repo-split">
+      <aside aria-label="Repositories">
+        {visible.map(r=>{
+          const label=dayKey(r.pushed_at),head=label!==day;day=label;
+          return <React.Fragment key={r.id}>{head&&<h3>{label}</h3>}
+            <button type="button" aria-current={r===repo?'true':undefined} onClick={()=>choose(r.id)}>
+              {r.avatar_url?<img src={r.avatar_url} alt=""/>:<i>{r.person_name?.[0]}</i>}
+              <span><strong>{nameOf(r)}</strong><small>{r.person_name}</small></span><time>{clock(r.pushed_at)}</time></button></React.Fragment>;
+        })}{pager}
+      </aside>
+      <Repo key={repo.id+':'+days} r={repo} days={days} person={()=>onOpenPerson?.({id:repo.person_id,name:repo.person_name,github_username:repo.github_username,avatar_url:repo.avatar_url,tags:repo.person_tags})}
+        open={()=>onOpenRepo?.(repo)} project={()=>onProject(repo)} follow={()=>onFollowUp({id:repo.person_id,name:repo.person_name,github_username:repo.github_username,topic:repo.full_name})}/>
     </div>}
+  </div>;
+}
+
+function Repo({r,days,person,open,project,follow}){
+  const [commits,setCommits]=useState(null),[all,showAll]=useState(false),[summary,setSummary]=useState(null),[busy,setBusy]=useState(false);
+  const url='https://github.com/'+r.full_name;
+  useEffect(()=>{
+    let live=true;
+    (async()=>{
+      const res=await api.repo.recentCommits({fullName:r.full_name,days,limit:20}).catch(()=>null);
+      let rows=res?.ok?res.commits:[];
+      // GitHub can refuse or be out of reach; the saved feed still has the latest pushes.
+      if(!rows?.length)rows=((await api.activity.feed({personId:r.person_id,days:Math.max(days,30),limit:80}).catch(()=>[]))||[])
+        .filter(c=>c.message&&inRange(c.at,days)&&(c.repo===r.full_name||c.repo===r.name||(c.url||'').includes('/'+r.full_name+'/'))).slice(0,30);
+      if(live)setCommits(rows);
+    })();
+    return()=>{live=false;};
+  },[]);
+  async function sum(){
+    setBusy(true);
+    const res=await api.repo.summarizeRecentChanges({repoId:r.id,fullName:r.full_name,days,commits:commits.slice(0,30).map(c=>({message:c.message?.slice(0,500)}))}).catch(()=>null);
+    setSummary(res?.ok?res.summary:'Could not summarise this. Try again.');setBusy(false);
+  }
+  return <article>
+    <header><div><h2>{nameOf(r)}</h2>
+      <p className="repo-facts"><button type="button" onClick={person}>{r.person_name}</button>{[r.language,r.stars>0&&r.stars+(r.stars===1?' star':' stars')].filter(Boolean).map(x=><span key={x}>{x}</span>)}</p></div></header>
+    {r.description&&<p className="repo-about">{r.description}</p>}
+    <div className="repo-actions">
+      <button type="button" className="primary small" onClick={open}>Explore</button>
+      <button type="button" className="ghost small" onClick={project}>Start a project</button>
+      {commits?.length>1&&!summary&&<button type="button" className="ghost small" disabled={busy} onClick={sum}>{busy?'Summarising…':'Summarise'}</button>}
+      <Options dots label="More for this repository" width={190} align="start">{close=><>
+        <button type="button" className="ghost small" onClick={()=>{close();api.ext.open(url);}}>Open on GitHub ↗</button>
+        <button type="button" className="ghost small" onClick={()=>{close();follow();}}>Schedule follow-up</button></>}</Options>
+    </div>
+    {summary&&<p className="repo-summary" role="status">{summary}</p>}
+    {commits===null?<p className="muted" role="status">Loading commits…</p>:commits.length>0?<ol className="repo-commits">
+      {commits.slice(0,all?commits.length:7).map((c,i)=>{const {kind,text}=parts(c.message),at=c.date||c.at;return <li key={c.sha||c.id||i} data-kind={kind||undefined}>
+        <button type="button" title={c.message} onClick={()=>api.ext.open(/^https:\/\/github\.com\//.test(c.url)?c.url:url)}>{text}</button><time>{at?relativeTime(new Date(at)):''}</time></li>;})}
+      {commits.length>7&&<li><button type="button" onClick={()=>showAll(!all)}>{all?'Show fewer':(commits.length-7)+' more'}</button></li>}
+    </ol>:<p className="muted">No public commits in this time.</p>}
   </article>;
 }
+const clock=iso=>{const d=new Date(iso);if(Number.isNaN(+d))return '';return ['Today','Yesterday'].includes(dayKey(iso))?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';};
 function dayKey(iso) {
   if (!iso) return "-";
   const d = new Date(iso);
@@ -383,9 +136,4 @@ function relativeTime(d) {
   const days = Math.round(hrs / 24);
   if (days < 7) return days + "d ago";
   return d.toLocaleDateString();
-}
-
-function truncate(s, n) {
-  if (!s) return "";
-  return s.length > n ? s.slice(0, n - 1) + "…" : s;
 }

@@ -1,5 +1,7 @@
 import {Tile} from '../ui/Art.jsx';
 import React,{useEffect,useState,useRef} from 'react';
+import TrackPlan from './TrackPlan.jsx';
+import {Options,Chevron} from '../ui/Options.jsx';
 import api from '../../lib/api.js';
 
 const dateLabel=date=>new Date(date+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'});
@@ -8,12 +10,13 @@ const labels={'ML':'ML papers & course','System design':'System design','DSA':'D
 const groupOf=row=>row.lane?(row.date?'Internship':row.project):row.group;
 const size=7;
 
-export default function StudyDesk({order=[],today,go,act,busy,focus,timer,openLink,refresh}){
+export default function StudyDesk({order=[],today,go,act,busy,focus,timer,openLink,refresh,lanes=[],edit}){
   const [rows,setRows]=useState([]);
   const [group,setGroup]=useState(()=>sessionStorage.getItem('study.group')||'');
   const [level,setLevel]=useState(''),[query,search]=useState(''),[page,turn]=useState(null);
   const [choice,choose]=useState(()=>localStorage.getItem('study.'+group)||'');
   const drafts=useRef(new Map());
+  const [planning,setPlanning]=useState(false);
   const [error,fail]=useState(''),[loading,wait]=useState(true);
   useEffect(()=>{
     let live=true;
@@ -67,7 +70,7 @@ export default function StudyDesk({order=[],today,go,act,busy,focus,timer,openLi
   const types=own?[]:current==='System design'?['Fresher','Experienced']:current==='Internship'?['Build','Rework']:[];
   return <section className="study-desk" aria-label="Study library">
     <header>
-      <select aria-label="Study track" value={current} onChange={e=>switchGroup(e.target.value)}>
+      {planning?<h2>Tracks</h2>:<><select aria-label="Study track" value={current} onChange={e=>switchGroup(e.target.value)}>
         {mine.length>0&&<optgroup label="My tracks">{mine.map(g=><option value={g} key={g}>{g}</option>)}</optgroup>}
         <optgroup label="Library">{library.map(g=><option value={g} key={g}>{labels[g]}</option>)}</optgroup>
         {paused.length>0&&<optgroup label="Parked">{paused.map(g=><option value={g} key={g}>{g}</option>)}</optgroup>}
@@ -77,9 +80,10 @@ export default function StudyDesk({order=[],today,go,act,busy,focus,timer,openLi
         {types.map(t=><option key={t}>{t}</option>)}
       </select>}
       <input type="search" aria-label="Search track" placeholder="Search this track" value={query} onChange={e=>{search(e.target.value);turn(null);}}/>
-      <span><progress value={complete} max={all.length||1}/> {complete} of {all.length} done</span>
+      <span><progress value={complete} max={all.length||1}/> {complete} of {all.length} done</span></>}
+      <button type="button" className={(planning?'primary':'ghost')+' small'} aria-expanded={planning} onClick={()=>setPlanning(!planning)}>{planning?'Done':'Order and days'}</button>
     </header>
-    {item?<div className="study-layout">
+    {planning?<TrackPlan lanes={lanes} act={act} busy={busy} edit={edit} open={l=>{setPlanning(false);if(groups.includes(l.title))switchGroup(l.title);else edit(l);}}/>:item?<div className="study-layout">
       <aside>
         {visible.map(r=><button key={r.key} type="button" aria-current={r===item?'true':undefined}
           onClick={()=>pick(r.key)}>
@@ -95,17 +99,22 @@ export default function StudyDesk({order=[],today,go,act,busy,focus,timer,openLi
       </aside>
       <article>
         <div className="study-meta"><span>{item.project||item.type} · {item.date?dateLabel(item.date)+' · '+item.minutes/60+' hours':item.minutes+' min'}</span>
-          {todayRow&&item!==todayRow&&<button className="ghost small" onClick={()=>pick(todayRow.key)}>Today</button>}
+          <span className="study-step">{todayRow&&item!==todayRow&&<button className="ghost small" onClick={()=>pick(todayRow.key)}>Today</button>}
+          {filtered.length>1&&<><small>{position+1} of {filtered.length}</small>
+            <button type="button" className="ghost small" aria-label="Previous item" disabled={!position} onClick={()=>pick(filtered[position-1].key)}><Turn back/></button>
+            <button type="button" className="ghost small" aria-label="Next item" disabled={position===filtered.length-1} onClick={()=>pick(filtered[position+1].key)}><Turn/></button></>}</span>
         </div>
         <h2>{item.title}</h2>
         <p>{item.goal}</p>
         <div className="study-actions">
           {item.url&&<button className="primary small" onClick={()=>openLink(item.url)}>{item.type==='Paper'?'Read paper':'Open resource'} ↗</button>}
           {!item.done&&!timer&&<button className={item.url?'ghost small':'primary small'} disabled={busy} onClick={()=>plan(true)}>Set timer</button>}
-          {item.taskId?<button className="ghost small" onClick={()=>{sessionStorage.setItem('apex.plannerSearch',item.taskTitle);go('plan');}}>Planner ↗</button>
-            :!item.done&&<button className="ghost small" disabled={busy} onClick={()=>plan(false)}>Add to Planner</button>}
-          {(!item.lane||own)&&<button className="ghost small" onClick={ask}>{current==='System design'?'Mock interview':'Quiz me'}</button>}
-          {current==='DSA'&&<button className="ghost small" onClick={()=>go('practice')}>Practice ↗</button>}
+          <button type="button" className="ghost small study-done" aria-pressed={!!item.done} disabled={busy} onClick={()=>{pick(item.key);act(()=>api.study.change({key:item.key,action:'done',checked:!item.done}));}}>{item.done?'Done':'Mark done'}</button>
+          <Options dots label="More for this item" width={190} align="start">{close=><>
+            {item.taskId?<button type="button" className="ghost small" onClick={()=>{sessionStorage.setItem('apex.plannerSearch',item.taskTitle);go('plan');}}>Open in Planner</button>
+              :!item.done&&<button type="button" className="ghost small" disabled={busy} onClick={()=>{close();plan(false);}}>Add to Planner</button>}
+            {(!item.lane||own)&&<button type="button" className="ghost small" onClick={ask}>{current==='System design'?'Mock interview':'Quiz me'}</button>}
+            {current==='DSA'&&<button type="button" className="ghost small" onClick={()=>go('practice')}>Open Practice</button>}</>}</Options>
         </div>
         {item.steps&&<section className="study-checks">
           <strong>{item.checks.length} / {item.steps.length} steps · {item.steps.reduce((n,[m],i)=>n+(item.checks.includes(i)?0:m),0)} min remaining</strong>
@@ -118,19 +127,12 @@ export default function StudyDesk({order=[],today,go,act,busy,focus,timer,openLi
         {item.question&&<div className="study-question"><strong>{item.date?'Daily report':current==='System design'?'Follow-up':'Check your understanding'}</strong>
           <p>{item.question}</p></div>}
         <StudyNotes key={item.key} item={item} drafts={drafts.current}/>
-        <footer>
-          <button className="ghost small" disabled={busy} onClick={()=>{pick(item.key);act(()=>api.study.change({key:item.key,action:'done',checked:!item.done}));}}>
-            {item.done?'Reopen':'Mark done'}
-          </button>
-          {filtered.length>1&&<button className="ghost small" onClick={()=>pick(filtered[(position+1)%filtered.length].key)}>
-            {position===filtered.length-1?'First item':'Next item'} →
-          </button>}
-        </footer>
       </article>
     </div>:<p>No matches. <button className="ghost small" onClick={()=>switchGroup(current)}>Clear filters</button></p>}
   </section>;
 }
 
+const Turn=({back})=><span className="study-turn" data-back={back||undefined}><Chevron side/></span>;
 function StudyNotes({item,drafts}){
   const [note,setNote]=useState(()=>drafts.get(item.key)??item.note),[message,show]=useState('');
   const saved=useRef(item.note);

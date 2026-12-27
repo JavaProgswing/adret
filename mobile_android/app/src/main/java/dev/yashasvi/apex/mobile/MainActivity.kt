@@ -102,33 +102,20 @@ class MainActivity : ComponentActivity() {
     internal var notes: List<ApexNote> = emptyList()
 
     // ── Tasks tab ────────────────────────────────────────────────────────────
-    private lateinit var taskAddInput: EditText
-    private var taskFilterBar: LinearLayout? = null
-    private var taskFilter = "open"
-    private lateinit var taskListBox: LinearLayout
     private var pendingVoiceTodo = false
     internal var tasks: List<ApexTask> = emptyList()
 
     // ── Notes tab ────────────────────────────────────────────────────────────
-    private lateinit var noteTitleInput: EditText
-    private lateinit var noteBodyInput: EditText
-    private lateinit var noteSearchInput: EditText
-    private lateinit var noteComposerRow: View
-    private lateinit var noteEditorCard: LinearLayout
-    private lateinit var notesListBox: LinearLayout
-    private var editingNoteId: String? = null
-
     // ── Journal tab ──────────────────────────────────────────────────────────
-    private lateinit var journal: JournalStore
+    internal lateinit var journal: JournalStore
     private val recorder by lazy { VoiceRecorder(this) }
-    private lateinit var journalColumn: LinearLayout
-    private var journalUnlocked = false
+    internal var journalUnlocked = false
     private var journalDraft = ""
     private var journalAudio: java.io.File? = null
     private var journalAudioSeconds = 0
     private var pendingVoiceJournal = false
     private var player: android.media.MediaPlayer? = null
-    private var playingFile: String? = null
+    internal var playingFile: String? = null
     private lateinit var journalNudge: TextView
     private lateinit var alarmSummary: TextView
     private var comingFold: Fold? = null
@@ -146,7 +133,7 @@ class MainActivity : ComponentActivity() {
 
     // Pull-to-refresh wrappers (one per tab) so any async completion can stop
     // all the spinners at once.
-    private val swipeLayouts = ArrayList<SwipeRefreshLayout>()
+    internal val swipeLayouts = ArrayList<SwipeRefreshLayout>()
 
     private val hideStatusRunnable = Runnable {
         if (::statusText.isInitialized) {
@@ -237,6 +224,7 @@ class MainActivity : ComponentActivity() {
                 else "Notifications are off. Enable them in Settings for visible alarm controls."
             renderReadiness()
             renderNotifPrompt()
+            firstRun?.draw()
         }
 
     // Ask for audio-read (once), then open the system ringtone picker. `existing`
@@ -280,7 +268,7 @@ class MainActivity : ComponentActivity() {
         }
         if (pendingVoiceTodo) {
             pendingVoiceTodo = false
-            addTaskFromText(spoken, "Task added", newTaskDue)
+            addTaskFromText(spoken, "Task added", tasksTab.newDue)
         } else if (pendingVoiceJournal) {
             pendingVoiceJournal = false
             journalDraft = listOf(journalDraft.trimEnd(), spoken).filter { it.isNotBlank() }.joinToString(" ")
@@ -311,7 +299,7 @@ class MainActivity : ComponentActivity() {
             setTurnScreenOn(true)
         }
         buildUi()
-        if (!unlinked) client().let { kept ->
+        client().let { kept ->
             tasksLoaded = kept.keptTasks()?.also { tasks = it } != null
             kept.keptNotes()?.let { notes = it }
             currentRoutine = kept.keptRoutine()
@@ -320,13 +308,16 @@ class MainActivity : ComponentActivity() {
         val startTab = intent?.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { navMeta.containsKey(it) }
             ?: savedInstanceState?.getString("current_tab")
             ?.takeIf { navMeta.containsKey(it) }
-            ?: if (unlinked) "settings" else "today"
+            ?: "today"
         selectTab(startTab)
+        if (FirstRun.needed(this, tasks.isEmpty() && notes.isEmpty() && journal.all().isEmpty())) firstRun = FirstRun(this).also { it.show() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (ringOverlay != null) return
                 sheet?.let { it.close(); return }
-                if (currentTab != "today" && !unlinked) {
+                if (firstRun?.back() == true) return
+                if (tasksTab.picking) { tasksTab.clearPicks(); return }
+                if (currentTab != "today" && firstRun == null) {
                     selectTab("today")
                 } else {
                     isEnabled = false
@@ -341,7 +332,7 @@ class MainActivity : ComponentActivity() {
         // focus guard if the OS killed it — so it must run whenever EITHER
         // background sync OR the blocker is on (previously tied to autoSync
         // only, which left a blocker-on/sync-off user with no background poll).
-        if (!store.token.isNullOrBlank() && (store.autoSync || store.blockerEnabled || store.taskRemindersEnabled)) {
+        if (!unlinked && (store.autoSync || store.blockerEnabled || store.taskRemindersEnabled)) {
             WellbeingSyncWorker.enqueue(this)
         }
         // Opened from a gap-log notification → straight into the log dialog.
@@ -360,7 +351,6 @@ class MainActivity : ComponentActivity() {
     }
 
     // Long-press the app icon: straight to the thing.
-    private var openTaskForm: (() -> Unit)? = null
     private fun shortcut(from: Intent?) {
         val what = from?.getStringExtra(EXTRA_DO) ?: return
         from.removeExtra(EXTRA_DO)
@@ -369,7 +359,7 @@ class MainActivity : ComponentActivity() {
                 "focus" -> selectTab("activity")
                 "journal" -> selectTab("journal")
                 "search" -> openSearch()
-                "add" -> { selectTab("tasks"); contentFrame.postDelayed({ openTaskForm?.invoke() }, 320) }
+                "add" -> { selectTab("tasks"); contentFrame.postDelayed({ tasksTab.openForm() }, 320) }
             }
         }
     }
@@ -503,7 +493,6 @@ class MainActivity : ComponentActivity() {
             .setView(inputBox)
             .setPositiveButton("Log it") { _, _ ->
                 val what = inputBox.text.toString().trim().ifBlank { "Away from screens" }
-                if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return@setPositiveButton }
                 runTask("Logging $range...") {
                     client().pushWellbeing(listOf(WellbeingSession(
                         date = java.time.LocalDate.now().toString(),
@@ -534,6 +523,8 @@ class MainActivity : ComponentActivity() {
         ZenWatchService.ensure(this)
         startFocusPolling()
         focus.resume()
+        // Back after a while, or with edits still waiting: what is on screen may be old.
+        if (!unlinked && refreshedAt > 0 && (System.currentTimeMillis() - refreshedAt > 60_000 || LocalDesk(this).waiting > 0)) refreshFromServer()
     }
 
     override fun onPause() {
@@ -550,6 +541,9 @@ class MainActivity : ComponentActivity() {
         removal?.let { (job, send) -> if (job.isActive) { job.cancel(); scope.launch { runCatching { send() } } } }
         removal = null
         journalUnlocked = false
+        // An open page of the PC's journal is saved and put away.
+        if (journalTab.pc.open) sheet?.close()
+        journalTab.lock()
         // Harbor shares the journal's lock: leaving the app closes it and
         // forgets the conversation.
         harborDialog?.dismiss()
@@ -782,30 +776,30 @@ class MainActivity : ComponentActivity() {
         // An untouched form folds away when you leave its page.
         hideKeyboard()
         if (journalDraft.isBlank() && journalAudio == null && !recorder.isRecording) journalWriting = false
-        if (::noteBodyInput.isInitialized && editingNoteId == null && noteBodyInput.text.isBlank() && noteTitleInput.text.isBlank()) clearNoteEditor()
         val from = currentTab
         currentTab = key
+        tasksTab.clearPicks()
         if (::screenTitle.isInitialized) screenTitle.text = key.replaceFirstChar { it.uppercase() }
         renderNav()
         placePill(true)
         val view = tabViews.getOrPut(key) {
             scrollWrap(when (key) {
                 "today" -> buildTodayTab()
-                "tasks" -> buildTasksTab()
-                "journal" -> buildJournalTab()
-                "notes" -> buildNotesTab()
+                "tasks" -> tasksTab.build()
+                "journal" -> journalTab.build()
+                "notes" -> notesTab.build()
                 "activity" -> buildActivityTab()
                 else -> buildSettingsTab()
             })
         }
         slideTo(view, from, key)
-        if (key == "activity") loadRecall()
+        if (key == "activity") { loadRecall(); if (!seenTabs.contains(key)) Unit else days.load() }
         // The first visit assembles the page; after that it is simply there.
         if (seenTabs.add(key)) tabColumnOf(view)?.let { column -> column.post { staggerChildren(column) } }
         when (key) {
             "tasks" -> renderTasks()
             "journal" -> { renderJournal(); syncJournal(quiet = true) }
-            "notes" -> renderNotesList()
+            "notes" -> notesTab.shown()
             "activity" -> { renderReadiness(); renderLocalUsage() }
             "settings" -> { renderStoredState(); loadDevices() }
         }
@@ -848,12 +842,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun fullRefresh() {
-        if (unlinked) {
-            statusText.text = "Pair your phone in Settings first."
-            stopSpinners()
-            renderLocalUsage()
-            return
-        }
         refreshFromServer(asked = true)
         renderLocalUsage()
         if (currentTab == "settings") loadDevices()
@@ -863,7 +851,7 @@ class MainActivity : ComponentActivity() {
         swipeLayouts.forEach { it.isRefreshing = false }
     }
 
-    private fun tabColumn(builder: LinearLayout.() -> Unit): LinearLayout {
+    internal fun tabColumn(builder: LinearLayout.() -> Unit): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(20))
@@ -921,7 +909,7 @@ class MainActivity : ComponentActivity() {
             quickCaptureInput = input("What needs doing today?").apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                setOnEditorActionListener { _, id, _ -> if (id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { addTodayTask(); true } else false }
+                setOnEditorActionListener { _, id, key -> if (id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || key?.action == android.view.KeyEvent.ACTION_DOWN) { addTodayTask(); true } else false }
             }
             addView(quickCaptureInput)
             addView(meaningOf(quickCaptureInput))
@@ -982,10 +970,6 @@ class MainActivity : ComponentActivity() {
             })
         })
         renderScene()
-        if (unlinked) addView(label("Pair with your desktop", 13f, accent, true).apply {
-            setPadding(0, dp(8), dp(12), dp(8))
-            setOnClickListener { selectTab("settings") }
-        })
     }
 
     // Without this permission no deadline, contest or alarm can show, so it is
@@ -1013,27 +997,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun buildJournalTab(): LinearLayout = tabColumn { journalColumn = this }
+    internal val journalTab by lazy { JournalTab(this) }
 
-    private fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
+    internal fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
     private fun renderJournal() {
-        if (!::journalColumn.isInitialized) return
-        val col = journalColumn
-        // A redraw while typing (sync, recording) must not lose the cursor.
-        val typing = (currentFocus as? EditText)?.takeIf { it.tag == "journal" }
-        val cursor = typing?.selectionStart ?: -1
-        col.removeAllViews()
-        val entries = journal.all()
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!journalUnlocked && !journalTab.pc.open)
+        journalTab.draw()
+    }
+
+    internal fun composeJournal(day: java.time.LocalDate): View {
         if (journalAudio != null || recorder.isRecording) journalWriting = true
 
         if (!journalWriting) {
-            col.addView(composerRow(if (journalDraft.isBlank()) "Write an entry" else "Continue your draft") {
+            return composerRow(if (journalDraft.isNotBlank()) "Continue your draft" else if (day == java.time.LocalDate.now()) "Write an entry" else "Write about ${midLine(prettyDay("$day"))}") {
                 journalWriting = true
                 renderJournal()
-                focusAndType(journalColumn.findViewWithTag("journal"))
-            })
-        } else col.addView(card {
+                focusAndType(contentFrame.findViewWithTag("journal"))
+            }
+        } else return card {
             addView(input("Write anything").apply {
                 tag = "journal"
                 setText(journalDraft)
@@ -1079,61 +1061,10 @@ class MainActivity : ComponentActivity() {
             }.apply { setPadding(0, dp(12), dp(16), dp(12)) })
             row.addView(actionButton("Save") { saveJournalEntry() })
             addView(row)
-        })
-
-        // Writing needs no PIN; reading does.
-        val past = fold("journal.past", "Past entries", open = journalUnlocked) { opened -> if (!opened && journalUnlocked) { journalUnlocked = false; renderJournal() } }
-        past.summary.text = when {
-            entries.isEmpty() -> "None yet"
-            journalUnlocked -> "${entries.size}"
-            else -> "${entries.size}, locked"
-        }
-        if (entries.isEmpty()) past.body.addView(label("Your entries show here by day.", 14f, muted, false).apply { setPadding(0, 0, 0, dp(12)) })
-        else if (journal.pinHash == null) past.body.addView(linkText("Set a PIN to read them") { showJournalPinDialog() })
-        else if (!journalUnlocked) past.body.addView(journalUnlockRow())
-        else {
-            var lastDate = ""
-            entries.take(60).forEach { e ->
-                if (e.date != lastDate) {
-                    past.body.addView(label(prettyDay(e.date), 12.5f, muted, true).apply { setPadding(0, dp(if (lastDate.isEmpty()) 0 else 14), 0, dp(2)) })
-                    lastDate = e.date
-                }
-                past.body.addView(journalEntryRow(e))
-            }
-        }
-        col.addView(past.view)
-        col.addView(linkRow("Private chat", label(if (journal.pinHash == null) "Needs a PIN" else "", 13f, muted, false), "chat") { openHarborLocked() })
-
-        if (typing != null) col.findViewWithTag<EditText>("journal")?.let {
-            it.requestFocus()
-            it.setSelection(cursor.coerceIn(0, it.text.length))
         }
     }
 
-    private fun journalEntryRow(e: JournalEntry): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(8), 0, dp(8))
-        val body = label(e.text, 14.5f, textColor, false).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        if (e.text.isNotBlank()) addView(body)
-        addView(label(shortTime(e.createdAt) + if (e.onDesktop || e.sentAt != null) "" else ", only on this phone", 12f, faint, false))
-        e.audioFile?.let { name ->
-            val f = journal.audioFile(name)
-            if (f.exists()) addView(linkText(if (playingFile == f.absolutePath) "Stop" else "Play voice note, ${clock(e.audioSeconds)}") { togglePlayback(f) })
-        }
-        setOnClickListener { body.maxLines = if (body.maxLines == 2) Int.MAX_VALUE else 2 }
-        setOnLongClickListener {
-            hapticPress(this)
-            android.app.AlertDialog.Builder(this@MainActivity)
-                .setTitle("Delete entry?")
-                .setMessage(if (e.sentAt != null) "Removes it from this phone. The desktop copy stays." else "This entry hasn't reached the desktop yet, so it will be gone.")
-                .setPositiveButton("Delete") { _, _ -> journal.delete(e.id); renderJournal(); renderJournalNudge() }
-                .setNegativeButton("Cancel", null)
-                .show()
-            true
-        }
-    }
-
-    private fun journalUnlockRow(): LinearLayout = LinearLayout(this).apply {
+    internal fun journalUnlockRow(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, 0, 0, dp(12))
         val pin = input("Journal PIN").apply {
@@ -1163,7 +1094,7 @@ class MainActivity : ComponentActivity() {
         })
     }
 
-    private fun showJournalPinDialog() {
+    internal fun showJournalPinDialog() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
@@ -1233,7 +1164,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Harbor reads private things, so it opens only behind the journal PIN.
-    private fun openHarborLocked() {
+    internal fun openHarborLocked() {
         when {
             journal.pinHash == null -> showJournalPinDialog()
             journalUnlocked -> openHarbor()
@@ -1435,8 +1366,7 @@ class MainActivity : ComponentActivity() {
         "active-14" to "🔥", "peers-5" to "🔭", "followups-10" to "🤝", "big-day" to "⚡",
     )
 
-    private fun loadProgress() {
-        if (unlinked) return
+    internal fun loadProgress() {
         scope.launch {
             val json = runCatching { client().progress() }.getOrNull() ?: return@launch
             progressPrefs.edit().putString("json", json.toString()).apply()
@@ -1554,7 +1484,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun renderJournalNudge() {
+    internal fun renderJournalNudge() {
         if (!::journalNudge.isInitialized) return
         val entries = journal.all()
         val today = java.time.LocalDate.now().toString()
@@ -1606,7 +1536,7 @@ class MainActivity : ComponentActivity() {
         renderJournal()
     }
 
-    private fun togglePlayback(file: java.io.File) {
+    internal fun togglePlayback(file: java.io.File) {
         if (playingFile == file.absolutePath) { stopPlayback(); renderJournal(); return }
         stopPlayback()
         player = runCatching {
@@ -1631,7 +1561,7 @@ class MainActivity : ComponentActivity() {
         if (recorder.isRecording) stopRecording()
         val text = journalDraft.trim()
         if (text.isEmpty() && journalAudio == null) { statusText.text = "Write something or record a voice note first."; return }
-        journal.add(text, null, journalAudio, journalAudioSeconds)
+        journal.add(text, null, journalAudio, journalAudioSeconds, journalTab.date)
         hapticConfirm()
         journalDraft = ""; journalAudio = null; journalAudioSeconds = 0; journalWriting = false
         currentFocus?.let { v ->
@@ -1666,173 +1596,15 @@ class MainActivity : ComponentActivity() {
     // ═══════════════════════════════════════════════════════════════════════
     // Notes - full mobile day-note access synced through the API
     // ═══════════════════════════════════════════════════════════════════════
-    private fun buildNotesTab(): LinearLayout = tabColumn {
-        noteComposerRow = composerRow("New note") { openNoteEditor(null) }
-        addView(noteComposerRow)
-        noteEditorCard = card {
-            visibility = View.GONE
-            noteTitleInput = input("Title").apply {
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                background = null
-                onFocusChangeListener = null
-                setPadding(0, 0, 0, dp(4))
-            }
-            addView(noteTitleInput)
-            noteBodyInput = input("Write").apply {
-                setSingleLine(false)
-                minLines = 4
-                gravity = Gravity.TOP
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                background = null
-                onFocusChangeListener = null
-                setPadding(0, 0, 0, dp(12))
-                setLineSpacing(dp(3).toFloat(), 1f)
-            }
-            addView(noteBodyInput)
-            addView(composerActions({ clearNoteEditor() }, "Save") { saveNoteFromEditor() })
-        }
-        addView(noteEditorCard)
-        noteSearchInput = input("Search").apply {
-            visibility = View.GONE
-            (LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).also { it.setMargins(0, 0, 0, dp(6)); layoutParams = it }
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) { renderNotesList() }
-            })
-        }
-        addView(noteSearchInput)
-        notesListBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-        addView(notesListBox)
-        renderNotesList()
-    }
+    internal val notesTab by lazy { NotesTab(this) }
 
-    internal fun openNoteEditor(note: ApexNote?) {
-        editingNoteId = note?.id
-        noteTitleInput.setText(note?.title.orEmpty())
-        noteBodyInput.setText(note?.body.orEmpty())
-        noteComposerRow.visibility = View.GONE
-        noteEditorCard.visibility = View.VISIBLE
-        focusAndType(if (note == null) noteTitleInput else noteBodyInput)
-        tabColumnOf(tabViews["notes"] ?: return)?.parent?.let { (it as? ScrollView)?.smoothScrollTo(0, 0) }
-    }
-
-    private fun clearNoteEditor() {
-        editingNoteId = null
-        if (::noteTitleInput.isInitialized) noteTitleInput.setText("")
-        if (::noteBodyInput.isInitialized) noteBodyInput.setText("")
-        hideKeyboard()
-        if (::noteEditorCard.isInitialized) { noteEditorCard.visibility = View.GONE; noteComposerRow.visibility = View.VISIBLE }
-    }
-
-    private fun renderNotesList() {
-        if (!::notesListBox.isInitialized) return
-        notesListBox.removeAllViews()
-        val all = notes.filter { it.body.isNotBlank() }
-        val q = noteSearchInput.text.toString().trim().lowercase()
-        noteSearchInput.visibility = if (all.size > 5 || q.isNotBlank()) View.VISIBLE else View.GONE
-        val visible = all.filter { q.isBlank() || it.body.lowercase().contains(q) || (it.title ?: "").lowercase().contains(q) }
-        if (visible.isEmpty()) { notesListBox.addView(emptyState(if (q.isBlank()) "No notes yet" else "No notes match", if (q.isBlank()) R.drawable.spot_book else 0)); return }
-        val monthAgo = java.time.LocalDate.now().minusDays(30).toString()
-        val (recent, older) = visible.sortedByDescending { it.date }.partition { it.date >= monthAgo || q.isNotBlank() }
-        recent.forEach { notesListBox.addView(noteCard(it)); notesListBox.addView(hairline()) }
-        if (older.isNotEmpty()) {
-            val f = fold("notes.Older", "Older", recent.isEmpty())
-            f.summary.text = "${older.size}"
-            older.forEach { f.body.addView(noteCard(it)) }
-            notesListBox.addView(f.view)
-        }
-    }
-
-    private fun noteCard(note: ApexNote): LinearLayout {
-        val lines = note.body.trim().lines()
-        val title = note.title?.takeIf { it.isNotBlank() } ?: lines.firstOrNull().orEmpty().take(60).ifBlank { "Untitled" }
-        val preview = lines.joinToString(" ").trim().removePrefix(title).trim()
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(label(title, 14.5f, textColor, false).apply {
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                })
-                addView(label(prettyDay(note.date), 12f, faint, false).apply { setPadding(dp(12), 0, 0, 0) })
-            })
-            if (preview.isNotBlank()) addView(label(preview, 12.5f, muted, false).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-            setOnClickListener { hapticTap(this); openNoteEditor(note) }
-            setOnLongClickListener { anchor ->
-                hapticPress(anchor)
-                PopupMenu(this@MainActivity, anchor).apply {
-                    menu.add(0, 2, 1, "Turn into a task")
-                    menu.add(0, 3, 2, "Delete")
-                    setOnMenuItemClickListener { item ->
-                        when (item.itemId) {
-                            2 -> addTaskFromText(title, "Task added")
-                            3 -> note.id?.let { deleteNote(it) }
-                        }
-                        true
-                    }
-                    show()
-                }
-                true
-            }
-        }
-    }
-
-    private fun prettyDay(iso: String): String {
+    internal fun prettyDay(iso: String): String {
         val today = java.time.LocalDate.now().toString()
         val yesterday = java.time.LocalDate.now().minusDays(1).toString()
         return when (iso) {
             today -> "Today"
             yesterday -> "Yesterday"
             else -> dayLabel(iso)
-        }
-    }
-
-    private fun saveNoteFromEditor() {
-        val body = noteBodyInput.text.toString().trim()
-        if (body.isBlank()) return
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
-        val title = noteTitleInput.text.toString().trim()
-            .ifBlank { body.lineSequence().firstOrNull().orEmpty().take(80) }
-            .ifBlank { "Phone note" }
-        val noteId = editingNoteId
-        runTask(if (noteId == null) "Saving note..." else "Updating note...") {
-            val saved = client().saveNote(ApexNote(
-                id = noteId,
-                date = java.time.LocalDate.now().toString(),
-                title = title,
-                body = body,
-                kind = "day_note",
-                source = "mobile",
-            ))
-            clearNoteEditor()
-            notes = listOf(saved) + notes.filter { it.id != saved.id }
-            renderNotesList()
-            statusText.text = "Note saved."
-        }
-    }
-
-    private fun deleteNote(id: String) {
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
-        runTask("Deleting note...") {
-            client().deleteNote(id)
-            if (editingNoteId == id) {
-                editingNoteId = null
-                if (::noteTitleInput.isInitialized) noteTitleInput.setText("")
-                if (::noteBodyInput.isInitialized) noteBodyInput.setText("")
-            }
-            notes = notes.filter { it.id != id }
-            renderNotesList()
-            statusText.text = "Note deleted."
         }
     }
 
@@ -1867,6 +1639,44 @@ class MainActivity : ComponentActivity() {
             addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
             addView(linkText("Options") { showAlarmMore(it) })
         })
+    }
+
+    /** Wake and sleep on their own, for the first run. */
+    internal fun routineRows(redraw: () -> Unit): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val wake = currentRoutine?.wakeTime ?: store.lastWakeTime ?: "07:00"
+        val sleep = currentRoutine?.sleepTime ?: store.lastSleepTime ?: "23:30"
+        fun arm(change: () -> Unit) {
+            change()
+            RoutineAlarmScheduler.scheduleConfigured(this@MainActivity, ApexRoutine(id = null, date = java.time.LocalDate.now().toString(), wakeTime = wake, sleepTime = sleep, objective = null, linkedTaskId = null))
+            renderScheduleControls()
+        }
+        addView(alarmRow("Wake", wake, store.wakeAlarmEnabled, { showTimePicker("wake", redraw) }, { v -> arm { store.wakeAlarmEnabled = v }; redraw() }, { }))
+        addView(alarmRow("Sleep", sleep, store.sleepReminderEnabled, { showTimePicker("sleep", redraw) }, { v -> arm { store.sleepReminderEnabled = v }; redraw() }, { }))
+        addView(space(12))
+    }
+
+    /** The times on screen count, also when nobody changed them. */
+    internal fun keepTimes() {
+        if (currentRoutine?.wakeTime != null && currentRoutine?.sleepTime != null) return
+        val times = (currentRoutine ?: ApexRoutine(id = null, date = java.time.LocalDate.now().toString(), wakeTime = null, sleepTime = null, objective = null, linkedTaskId = null))
+            .let { it.copy(wakeTime = it.wakeTime ?: "07:00", sleepTime = it.sleepTime ?: "23:30") }
+        scope.launch {
+            runCatching { client().saveRoutineTimes(times) }.onSuccess {
+                currentRoutine = it
+                RoutineAlarmScheduler.scheduleConfigured(this@MainActivity, it)
+                renderScheduleControls()
+            }
+        }
+    }
+
+    internal fun notificationsOn() = (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).areNotificationsEnabled()
+
+    internal fun askNotifications() {
+        val may = Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        val before = getSharedPreferences("welcome", Context.MODE_PRIVATE)
+        // Android asks once or twice; after that only its settings can turn them on.
+        if (may && before.getInt("asked", 0) < 2) { before.edit().putInt("asked", before.getInt("asked", 0) + 1).apply(); requestNotificationPermission() } else openNotificationSettings()
     }
 
     private fun alarmRow(
@@ -2161,7 +1971,7 @@ class MainActivity : ComponentActivity() {
 
     // Clock picker → PUT the new time to the sync API, marked as a mobile edit
     // so the desktop adopts it instead of overwriting on its next push.
-    private fun showTimePicker(kind: String) {
+    private fun showTimePicker(kind: String, then: () -> Unit = {}) {
         val routine = currentRoutine ?: ApexRoutine(
             id = null, date = java.time.LocalDate.now().toString(),
             wakeTime = "07:00", sleepTime = "23:30", objective = null, linkedTaskId = null,
@@ -2173,23 +1983,14 @@ class MainActivity : ComponentActivity() {
         android.app.TimePickerDialog(this, { _, hour, minute ->
             val hhmm = String.format("%02d:%02d", hour, minute)
             val next = if (kind == "wake") routine.copy(wakeTime = hhmm) else routine.copy(sleepTime = hhmm)
-            if (unlinked) {
-                // Unpaired: keep it local so alarms still work. Mark the edit
-                // so a later server refresh pushes it up instead of stomping it.
-                store.routineLocalEditAt = java.time.Instant.now().toString()
-                currentRoutine = next
-                RoutineAlarmScheduler.scheduleConfigured(this, next)
-                renderScheduleControls()
-                statusText.text = "${if (kind == "wake") "Wake" else "Sleep"} time set to $hhmm on this phone."
-                return@TimePickerDialog
-            }
             runTask("Saving ${if (kind == "wake") "wake" else "sleep"} time...") {
                 val saved = client().saveRoutineTimes(next)
                 store.routineLocalEditAt = null
                 currentRoutine = saved
                 RoutineAlarmScheduler.scheduleConfigured(this, saved)
                 renderScheduleControls()
-            statusText.text = "${if (kind == "wake") "Wake" else "Sleep"} time set to $hhmm."
+                statusText.text = "${if (kind == "wake") "Wake" else "Sleep"} time set to $hhmm."
+                then()
             }
         }, h, m, true).show()
     }
@@ -2297,8 +2098,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun launchVoiceTodo() {
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
+    internal fun launchVoiceTodo() {
         pendingVoiceTodo = true
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -2381,7 +2181,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun planRow(title: String, detail: String, action: String?, kind: String? = Kinds.of(title, detail) ?: "book", run: (() -> Unit)? = null): LinearLayout =
+    internal fun planRow(title: String, detail: String, action: String?, kind: String? = Kinds.of(title, detail) ?: "book", run: (() -> Unit)? = null): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2439,118 +2239,23 @@ class MainActivity : ComponentActivity() {
     // ═══════════════════════════════════════════════════════════════════════
     // Tasks - interactive list synced both ways with the desktop
     // ═══════════════════════════════════════════════════════════════════════
-    private fun buildTasksTab(): LinearLayout = tabColumn {
-        addView(composer("Add a task") { close ->
-            taskAddInput = input("What needs doing?").apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                setOnEditorActionListener { _, actionId, _ ->
-                    if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { addTask(newTaskDue); true } else false
-                }
-            }
-            addView(taskAddInput)
-            addView(meaningOf(taskAddInput))
-            addView(space(10))
-            val days = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            fun drawDays() {
-                val today = java.time.LocalDate.now()
-                val fixed = listOf("No date" to null, "Today" to "$today", "Tomorrow" to "${today.plusDays(1)}")
-                val picked = newTaskDue != null && fixed.none { it.second == newTaskDue }
-                days.removeAllViews()
-                (fixed + listOf((if (picked) dayLabel(newTaskDue!!) else "Pick") to "pick")).forEach { (title, due) ->
-                    val on = if (due == "pick") picked else due == newTaskDue
-                    days.addView(segment(title, on) {
-                        if (due == "pick") android.app.DatePickerDialog(this@MainActivity, { _, y, m, d ->
-                            newTaskDue = java.time.LocalDate.of(y, m + 1, d).toString(); drawDays()
-                        }, today.year, today.monthValue - 1, today.dayOfMonth).show()
-                        else { newTaskDue = due; drawDays() }
-                    })
-                }
-            }
-            drawDays()
-            addView(days)
-            addView(composerActions(close, "Add", "Dictate" to { launchVoiceTodo() }) { addTask(newTaskDue) })
-            taskAddInput
-        }.also { box -> openTaskForm = { box.getChildAt(0).takeIf { it.visibility == View.VISIBLE }?.performClick() } })
-        taskFilterBar = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, dp(6))
-        }
-        addView(taskFilterBar)
-        taskListBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-        addView(taskListBox)
-    }
-
-    private var newTaskDue: String? = null
+    internal val tasksTab by lazy { TasksTab(this) }
+    internal var doneCard: View? = null
 
     internal fun dayLabel(iso: String): String = runCatching {
         java.time.LocalDate.parse(iso.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
     }.getOrDefault(iso)
 
-    private fun renderTaskFilters(open: Int, done: Int) {
-        val bar = taskFilterBar ?: return
-        bar.removeAllViews()
-        listOf(Triple("open", "To do", open), Triple("done", "Done", done)).forEach { (key, title, n) ->
-            bar.addView(segment(if (n > 0) "$title  $n" else title, taskFilter == key) { taskFilter = key; renderTasks() })
-        }
-    }
-
     internal fun renderTasks() {
         // Badges + the Today plan depend on task data, not on the Tasks tab
         // having been opened — update them even when the list view isn't built.
-        if (!::taskListBox.isInitialized) {
-            updateNavBadges()
-            renderTodayPlan()
-            return
-        }
-        Motion.redraw(taskListBox) { drawTasks() }
+        if (tasksTab.built) tasksTab.draw()
+        if (currentTab == "activity") days.draw()
         updateNavBadges()
         renderTodayPlan()
     }
 
-    private fun drawTasks() {
-        taskListBox.removeAllViews()
-        val today = java.time.LocalDate.now().toString()
-        val visible = tasks.filter { it.status != "archived" }
-        val open = visible.filter { it.status != "done" }
-        val done = visible.filter { it.status == "done" }
-        val overdue = open.filter { (it.dueAt?.take(10) ?: "9999") < today }
-        val dueToday = open.filter { it.dueAt?.take(10) == today }
-        val upcoming = open.filter { (it.dueAt?.take(10) ?: "") > today }.sortedBy { it.dueAt }
-        val someday = open.filter { it.dueAt == null }.sortedBy { it.priority ?: 3 }
-
-        renderTaskFilters(open.size, done.size)
-        fun section(key: String, title: String, items: List<ApexTask>, opened: Boolean) {
-            if (items.isEmpty()) return
-            val f = fold("tasks.$key", title, opened)
-            f.summary.text = "${items.size}"
-            if (key == "overdue") f.summary.setTextColor(red)
-            items.forEach { f.body.addView(taskRow(it)) }
-            taskListBox.addView(f.view)
-        }
-        val unpaired = unlinked
-        if (taskFilter == "done") {
-            done.take(40).forEach { taskListBox.addView(taskRow(it)) }
-            if (done.isEmpty()) taskListBox.addView(emptyState("Nothing finished yet", R.drawable.spot_camp))
-            else taskListBox.addView(linkText("Archive all ${done.size}") {
-                runTask("Archiving…") {
-                    done.forEach { client().saveTask(it.copy(status = "archived")) }
-                    refreshFromServer()
-                    statusText.text = "Archived."
-                }
-            })
-        } else {
-            val week = java.time.LocalDate.now().plusDays(7).toString()
-            section("overdue", "Overdue", overdue, true)
-            section("today", "Today", dueToday, true)
-            section("week", "Next 7 days", upcoming.filter { it.dueAt!!.take(10) <= week }, true)
-            section("someday", "No date", someday, true)
-            section("later", "Later", upcoming.filter { it.dueAt!!.take(10) > week }, false)
-            if (open.isEmpty()) taskListBox.addView(emptyState(if (unpaired) "Connect your desktop in Settings to see tasks" else "Nothing to do", if (unpaired) 0 else R.drawable.spot_summit))
-        }
-    }
-
-    private fun emptyState(text: String, picture: Int = 0): TextView = label(text, 14f, muted, false).apply {
+    internal fun emptyState(text: String, picture: Int = 0): TextView = label(text, 14f, muted, false).apply {
         setPadding(0, dp(18), 0, dp(18))
         if (picture == 0) return@apply
         gravity = Gravity.CENTER_HORIZONTAL
@@ -2570,89 +2275,6 @@ class MainActivity : ComponentActivity() {
         rule.startsWith("day:") -> "day order ${rule.substringAfter(':')}"
         rule.startsWith("weekly:") -> "weekly · ${rule.substringAfter(':').replaceFirstChar { it.uppercase() }}"
         else -> "repeats"
-    }
-
-    private fun checkCircle(done: Boolean, color: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        if (done) setColor(green) else { setColor(Color.TRANSPARENT); setStroke(dp(2), color) }
-    }
-
-    internal fun taskRow(t: ApexTask): View {
-        val isDone = t.status == "done"
-        val today = java.time.LocalDate.now()
-        val isOverdue = !isDone && (t.dueAt?.take(10) ?: "9999") < "$today"
-        val tick = TextView(this).apply {
-            text = if (isDone) "✓" else ""
-            setTextColor(bg)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            gravity = Gravity.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-            background = checkCircle(isDone, if (isOverdue) red else faint)
-        }
-        val name = label(t.title, 14.5f, if (isDone) faint else textColor, false).apply {
-            if (isDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(3), 0, dp(3))
-            background = rippleRounded(Color.TRANSPARENT, dp(12), Color.TRANSPARENT)
-            addView(tile(t.icon ?: Kinds.of(t.title, t.courseCode), isDone, t.hue ?: listHue(t.category)))
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(name)
-                val detail = listOfNotNull(
-                    t.dueAt?.let { if (isDone) dayLabel(it) else (if (isOverdue) "Overdue, " else "") + dueLabel(it) },
-                    t.steps.takeIf { it.isNotEmpty() && !isDone }?.let { s -> "${s.count { it.done }} of ${s.size} steps" },
-                    "High priority".takeIf { t.priority == 1 && !isDone }, t.courseCode,
-                    t.recurrence?.let { repeatLabel(it) },
-                ).joinToString("  ·  ")
-                if (detail.isNotBlank()) addView(label(detail, 12f, if (isOverdue) red else muted, false))
-            })
-        }
-        lateinit var swipe: SwipeRow
-        row.addView(FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            addView(tick, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER_VERTICAL or Gravity.END))
-            contentDescription = t.title
-            role(android.widget.CheckBox::class.java.name, checked = isDone, tap = if (isDone) "reopen" else "mark done")
-            setOnClickListener {
-                if (isDone) { hapticTap(this); changeTasks(listOf(t to t.copy(status = "open")), "Reopened") }
-                else {
-                    hapticConfirm(tick)
-                    tick.text = "✓"
-                    tick.background = checkCircle(true, green)
-                    tick.scaleX = 0.4f; tick.scaleY = 0.4f
-                    tick.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(3f)).start()
-                    name.paintFlags = name.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-                    name.animate().alpha(.5f).setDuration(260).start()
-                    burstFrom(tick)
-                    isClickable = false
-                    swipe.postDelayed({ swipe.leave { finishTask(t) } }, 380)
-                }
-            }
-        })
-        row.role(tap = "open")
-        row.setOnClickListener { hapticTap(it); openTaskSheet(t) }
-
-        val due = t.dueAt?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
-        val next = if (due != null && due > today) due.plusDays(1) else today.plusDays(1)
-        val right = if (isDone) SwipeRow.Side("Reopen", accent, bg) { it.leave { changeTasks(listOf(t to t.copy(status = "open")), "Reopened") } }
-            else SwipeRow.Side("Done", green, bg) { burstFrom(it); it.leave { finishTask(t) } }
-        val name2 = dayName(next)
-        val left = if (isDone) null else SwipeRow.Side(name2, amber, bg) { r ->
-            r.leave { changeTasks(listOf(t to t.copy(dueAt = "$next" + t.dueAt.orEmpty().drop(10))), "Moved to ${midLine(name2)}", t.title) }
-        }
-        swipe = SwipeRow(this, row, right, left) { held -> swipeLayouts.forEach { it.isEnabled = !held } }
-        // What a swipe does, for anyone who can't swipe.
-        row.alsoCan(if (isDone) "Reopen" else "Mark done") { right.run(swipe) }
-        if (left != null) {
-            row.alsoCan("Move to ${midLine(name2)}") { left.run(swipe) }
-            row.alsoCan("Focus on it") { startFocusOn(t.title, t.minutes ?: 25, t.id) }
-        }
-        Motion.key(swipe, t.id ?: t.title)
-        return swipe
     }
 
     internal fun listHue(name: String?): Float? = currentRoutine?.lists?.firstOrNull { it.name.equals(name, true) }?.hue
@@ -2678,8 +2300,7 @@ class MainActivity : ComponentActivity() {
      * Shows the change at once and sends it after. If it cannot be sent, the old
      * version comes back. Every change offers its own way back.
      */
-    internal fun changeTasks(pairs: List<Pair<ApexTask, ApexTask>>, said: String?, sub: String = "", emoji: String = "", tone: Int = accent, canUndo: Boolean = true) {
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; renderTasks(); return }
+    internal fun changeTasks(pairs: List<Pair<ApexTask, ApexTask>>, said: String?, sub: String = "", emoji: String = "", tone: Int = accent, canUndo: Boolean = true, quiet: Boolean = false) {
         val at = Instant.now().toString()
         val next = pairs.filter { it.first.id != null }.associate { it.first.id to it.second.copy(editedAt = at) }
         pairs.forEach { (a, _) -> a.id?.let { if (canUndo) touched.add(it) else touched.remove(it) } }
@@ -2690,6 +2311,7 @@ class MainActivity : ComponentActivity() {
             renderTasks()
         }
         val going = next.values.any { it.status == "deleted" }
+        if (!quiet && said != null) hideDone()
         removal?.let { (job, send) -> if (job.isActive) { job.cancel(); if (said != null) scope.launch { runCatching { send() } } } }
         removal = null
         put(next)
@@ -2700,24 +2322,22 @@ class MainActivity : ComponentActivity() {
         val job = scope.launch {
             // A deleted task is only sent once the chance to undo it has passed.
             if (going) kotlinx.coroutines.delay(5_400)
-            try { send() }
+            // Alone, the phone itself makes the next date of a repeating task and counts the points.
+            try { send(); if (unlinked) refreshFromServer() }
             catch (stop: kotlinx.coroutines.CancellationException) { throw stop }
             catch (error: Throwable) { put(pairs.associate { it.first.id to it.first }); statusText.text = friendly(error) }
         }
         if (going) removal = job to send
     }
 
-    internal fun finishTask(t: ApexTask) {
-        val left = tasks.count { it.id != t.id && it.status != "done" && it.status != "archived" }
-        val (head, sub) = CheerLines.taskDone(t.title, left)
-        changeTasks(listOf(t to t.copy(status = "done")), head, sub, if (left == 0) "🎉" else "✅", green)
-        if (left == 0) confetti.rain()
-    }
+    internal fun hideDone() { doneCard?.let { stage.removeView(it) }; doneCard = null }
 
     internal fun openSheet(title: String, onClose: () -> Unit = {}): Sheet {
         sheet?.close()
         lateinit var made: Sheet
         made = Sheet(stage, panel, border2) { hideKeyboard(); if (sheet === made) sheet = null; onClose() }
+        // Above the cards that float at the bottom.
+        made.elevation = dp(24).toFloat()
         sheet = made
         ViewCompat.setAccessibilityPaneTitle(made, title)
         return made
@@ -2730,22 +2350,14 @@ class MainActivity : ComponentActivity() {
         confetti.burst(at[0] - origin[0] + view.width / 2f, at[1] - origin[1] + view.height / 2f, count, power, colors)
     }
 
-    private fun addTask(dueAt: String? = null) {
-        val title = taskAddInput.text.toString().trim()
-        if (addTaskFromText(title, if (dueAt == null) "Task added" else "Task added for ${dayLabel(dueAt)}", dueAt)) {
-            taskAddInput.setText("")
-        }
-    }
-
-    internal fun addTaskFromText(rawTitle: String, doneMsg: String = "Task added", dueAt: String? = null): Boolean {
+    internal fun addTaskFromText(rawTitle: String, doneMsg: String = "Task added", dueAt: String? = null, list: String? = null): Boolean {
         if (rawTitle.isBlank()) return false
         val said = TaskText.read(rawTitle)
         val title = said.title
         val due = said.dueOr(dueAt)
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return false }
         runTask("Adding…") {
             val created = client().saveTask(ApexTask(id = null, title = title.take(220), status = "open", dueAt = due, source = "mobile",
-                priority = said.priority, minutes = said.minutes, recurrence = said.recurrence))
+                priority = said.priority, category = list, minutes = said.minutes, recurrence = said.recurrence))
             tasks = listOf(created) + tasks
             TaskReminderScheduler.reconcile(this, tasks)
             renderTasks()
@@ -2755,9 +2367,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun completeReminderTask(task: ApexTask) {
-        if (unlinked || task.id == null) return
+        if (task.id == null) return
         runTask("Completing reminder...") {
-            val done = task.copy(status = "done")
+            val done = task.copy(status = "done", doneAt = Instant.now().toString())
             client().saveTask(done)
             tasks = tasks.map { if (it.id == task.id) done else it }
             TaskReminderScheduler.reconcile(this, tasks)
@@ -2775,11 +2387,23 @@ class MainActivity : ComponentActivity() {
     // Focus session - a timer on the phone that counts as desktop focus time
     // ═══════════════════════════════════════════════════════════════════════
     internal val focus by lazy { FocusPanel(this) }
+    internal val days by lazy { DaysPanel(this) }
+    internal var firstRun: FirstRun? = null
 
     private fun buildActivityTab(): LinearLayout = tabColumn {
         val focusFold = fold("activity.focus", "Focus", open = true)
         addView(focusFold.view)
-        focus.attachCard(focusFold.body)
+        // The card draws itself again as the block changes, so it needs a box of its own.
+        focusFold.body.addView(LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }.also { focus.attachCard(it) })
+        if (lanLink.linked) {
+            val mode = label("", 13f, muted, false)
+            focusFold.body.addView(linkRow("Protection on your PC", mode, "shield", false) { openShield { mode.text = shieldName(it) } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(8) })
+            scope.launch { runCatching { pc("shield/state") }.onSuccess { mode.text = shieldName(it.optString("mode")) } }
+        }
+
+        val past = fold("activity.days", "Your days", open = true)
+        days.attach(past.body, past.summary)
+        addView(past.view)
 
         val screen = fold("activity.screen", "Screen time", open = true)
         usageTotalText = screen.summary
@@ -2793,6 +2417,8 @@ class MainActivity : ComponentActivity() {
         addView(points.view)
         renderProgress()
 
+        // Recaps travel through the server only.
+        if (store.token.isNullOrBlank()) return@tabColumn
         val recaps = fold("activity.recaps", "Focus recaps")
         recallLiveText = label("", 12.5f, accent, true).apply { visibility = View.GONE }
         recallBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
@@ -2821,11 +2447,7 @@ class MainActivity : ComponentActivity() {
 
     private fun loadRecall() {
         if (!::recallBox.isInitialized) return
-        if (store.token.isNullOrBlank()) {
-            recallBox.removeAllViews()
-            recallBox.addView(label("Pair this phone to see recaps.", 12.5f, muted, false))
-            return
-        }
+        if (unlinked) return
         scope.launch {
             val recaps = try { client().recall(30) } catch (_: Throwable) { null }
             val live = try { client().recallLive() } catch (_: Throwable) { null }
@@ -2915,7 +2537,7 @@ class MainActivity : ComponentActivity() {
 
     internal fun fmtMins(total: Int): String {
         val h = total / 60; val m = total % 60
-        return if (h > 0) "${h}h ${m}m" else "${m}m"
+        return if (h == 0) "${m}m" else if (m == 0) "${h}h" else "${h}h ${m}m"
     }
 
     // Long-press an app → fix its category (the regex auto-labeller gets some
@@ -3009,15 +2631,17 @@ class MainActivity : ComponentActivity() {
     // permission shows up under Permissions with a tap to fix it.
     private fun buildSettingsTab(): LinearLayout = tabColumn {
         val paired = !store.token.isNullOrBlank()
-        addView(collapsibleCard("Desktop", if (paired) "Connected" else "Not connected", !paired) {
+        addView(collapsibleCard("Desktop", if (paired) "Connected" else if (lanLink.linked) lanLink.hubName ?: "Linked" else "Not linked", false) {
             pairBadge = label("", 12.5f, textColor, false)
-            addView(pairBadge)
+            if (paired || !lanLink.linked) addView(pairBadge)
             if (paired) {
                 addView(settingRow("Sync now", "") { refreshFromServer(asked = true); syncUsage() })
                 addView(settingRow("Pair again with a QR code", "") { launchScan() })
+            } else if (lanLink.linked) {
+                addView(settingRow("Sync now", "") { refreshFromServer(asked = true); syncUsage() })
             } else {
                 addView(space(10))
-                addView(wideButton("Scan the QR code") { launchScan() })
+                addView(wideButton("Scan the code") { launchScan() })
                 addView(space(8))
             }
             lanStatusText = label("", 14f, textColor, false)
@@ -3030,7 +2654,7 @@ class MainActivity : ComponentActivity() {
                     setPadding(dp(12), dp(12), 0, dp(12))
                     setOnClickListener {
                         hapticTap(this)
-                        if (lanLink.linked) { lanLink.forget(); renderLanLink(); statusText.text = "Wi-Fi link removed." } else showLanCodeDialog()
+                        if (lanLink.linked) { lanLink.forget(); if (unlinked) recreate() else { renderLanLink(); statusText.text = "Wi-Fi link removed." } } else showLanCodeDialog()
                     }
                 }
                 addView(lanAction)
@@ -3045,9 +2669,9 @@ class MainActivity : ComponentActivity() {
             fun setManualOpen(open: Boolean) {
                 manualOpen = open
                 manualBody.visibility = if (open) View.VISIBLE else View.GONE
-                manualToggle.text = if (open) "Hide code" else "Pair with a code"
+                manualToggle.text = if (open) "Close" else "Use your own server"
             }
-            manualToggle = quietButton("Pair with a code") {
+            manualToggle = quietButton("Use your own server") {
                 setManualOpen(!manualOpen)
             }.fullWidth()
             addView(manualToggle)
@@ -3080,7 +2704,7 @@ class MainActivity : ComponentActivity() {
                 store.taskRemindersEnabled = on
                 if (on) {
                     TaskReminderScheduler.reconcile(this@MainActivity, tasks, currentRoutine?.contests)
-                    if (!store.token.isNullOrBlank()) WellbeingSyncWorker.enqueue(this@MainActivity)
+                    if (!unlinked) WellbeingSyncWorker.enqueue(this@MainActivity)
                 } else TaskReminderScheduler.cancelAll(this@MainActivity)
                 statusText.text = if (on) "Task reminders on." else "Task reminders off. Scheduled alerts cleared."
             })
@@ -3123,7 +2747,7 @@ class MainActivity : ComponentActivity() {
                 if (on) {
                     // Background safety-net so the guard survives the app being
                     // closed even when background sync is off.
-                    if (!store.token.isNullOrBlank()) WellbeingSyncWorker.enqueue(this@MainActivity)
+                    if (!unlinked) WellbeingSyncWorker.enqueue(this@MainActivity)
                     checkFocusState()
                 }
                 renderReadiness()
@@ -3190,7 +2814,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Palette tint shared by every Switch — the stock green clashes.
-    private fun tintSwitch(sw: android.widget.Switch) {
+    internal fun tintSwitch(sw: android.widget.Switch) {
         sw.thumbTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(accent, muted),
@@ -3292,7 +2916,7 @@ class MainActivity : ComponentActivity() {
         if (store.token.isNullOrBlank()) {
             devicesBox.removeAllViews()
             if (::deviceCountText.isInitialized) deviceCountText.text = "Devices"
-            devicesBox.addView(label("Pair first to see linked devices.", 12.5f, muted, false))
+
             return
         }
         scope.launch {
@@ -3398,16 +3022,42 @@ class MainActivity : ComponentActivity() {
     // ═══════════════════════════════════════════════════════════════════════
     // Pairing (QR + manual)
     // ═══════════════════════════════════════════════════════════════════════
-    private fun launchScan() {
+    internal fun launchScan() {
         val opts = ScanOptions()
             .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("Scan the Apex pairing QR shown on your desktop")
+            .setPrompt("Scan the code in Apex on your PC")
             .setBeepEnabled(false)
             .setOrientationLocked(false)
         scanLauncher.launch(opts)
     }
 
+    // The PC's own code: who it is, where it listens, and one number to prove it.
+    private fun linkFrom(raw: String): Boolean {
+        val m = Regex("apex:(\\d{6})@(.+)").matchEntire(raw.trim()) ?: return false
+        linkPc { lanLink.linkAt(m.groupValues[2].split(","), m.groupValues[1], store.deviceName) }
+        return true
+    }
+
+    private fun linkPc(work: () -> Unit) = runTask("Linking with your PC") {
+        try { withContext(Dispatchers.IO) { work() } } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException || firstRun == null) throw e
+            // The welcome covers the status line.
+            android.app.AlertDialog.Builder(this@MainActivity).setMessage(friendly(e)).setPositiveButton("OK", null).show()
+            return@runTask
+        }
+        // Every page is built for being alone or linked, so they are made again.
+        firstRun?.linked()
+        pcLinked()
+    }
+
+    private fun pcLinked() {
+        hapticConfirm()
+        cheers.show("Linked", lanLink.hubName.orEmpty(), "", green)
+        contentFrame.postDelayed({ recreate() }, if (Motion.on) 900L else 0L)
+    }
+
     private fun handleScan(raw: String) {
+        if (linkFrom(raw)) return
         selectTab("settings")
         var apiBase: String? = null
         var code: String? = null
@@ -3465,8 +3115,9 @@ class MainActivity : ComponentActivity() {
     private fun forgetDevice() {
         store.clearToken()
         ApexApiClient.cacheOf(this).edit().clear().apply()
+        LocalDesk(this).forgetWaiting()
         tasks = emptyList(); notes = emptyList(); currentRoutine = null; tasksLoaded = false
-        renderTasks(); renderNotesList(); renderScheduleControls()
+        renderTasks(); notesTab.draw(); renderScheduleControls()
         if (store.autoSync) { store.autoSync = false; WellbeingSyncWorker.cancel(this) }
         renderStoredState()
         renderReadiness()
@@ -3483,8 +3134,8 @@ class MainActivity : ComponentActivity() {
         apiBaseInput.setText(store.apiBase)
         deviceInput.setText(store.deviceName)
         val paired = !store.token.isNullOrBlank()
-        pairBadge.text = if (paired) syncedAt() else "Open Settings, Phone and sync on your desktop, then scan the code."
-        pairBadge.setTextColor(if (paired) muted else amber)
+        pairBadge.text = if (paired) syncedAt() else if (lanLink.linked) "On the same Wi-Fi" else "On your PC open Settings, Phone, then show the code."
+        pairBadge.setTextColor(muted)
         renderReadiness()
     }
 
@@ -3598,7 +3249,7 @@ class MainActivity : ComponentActivity() {
             val ok = try { client().health().optBoolean("ok", false) } catch (_: Throwable) { false }
             setStatusDot(ok)
             if (verbose) statusText.text = if (ok) "Connected." else "Cannot reach your desktop."
-            if (ok && !store.token.isNullOrBlank()) {
+            if (ok && !unlinked) {
                 try {
                     client().me()
                     if (::pairBadge.isInitialized) {
@@ -3618,8 +3269,8 @@ class MainActivity : ComponentActivity() {
 
     private fun renderLanLink() {
         if (!::lanStatusText.isInitialized) return
-        lanStatusText.text = if (lanLink.linked) "Works on the same Wi-Fi too" else "Same Wi-Fi link"
-        lanAction.text = if (lanLink.linked) "Remove" else "Set up"
+        lanStatusText.text = if (!lanLink.linked) "Same Wi-Fi" else if (store.token.isNullOrBlank()) "Linked over Wi-Fi" else "Works on the same Wi-Fi too"
+        lanAction.text = if (lanLink.linked) "Remove" else "Type a code"
     }
 
     private fun tryAutoLink() {
@@ -3644,23 +3295,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showLanCodeDialog() {
+    internal fun showLanCodeDialog() {
         val codeField = input("6-digit code").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
-            addView(field("On your PC: Settings, Phone and sync", codeField))
+            addView(field("On your PC: Settings, Phone", codeField))
         }
         android.app.AlertDialog.Builder(this)
-            .setTitle("Link over Wi-Fi")
+            .setTitle("Link your PC")
             .setView(root)
             .setPositiveButton("Link") { _, _ ->
                 val code = codeField.text.toString().trim()
-                runTask("Linking with your PC...") {
-                    withContext(Dispatchers.IO) { lanLink.linkWithCode(code, store.deviceName) }
-                    renderLanLink()
-                    statusText.text = "Linked over Wi-Fi to ${lanLink.hubName ?: "your PC"}."
-                }
+                linkPc { lanLink.linkWithCode(code, store.deviceName) }
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -3671,14 +3318,15 @@ class MainActivity : ComponentActivity() {
             .trim().trimEnd('/').ifBlank { ApexStore.DEFAULT_API_BASE }
         store.apiBase = base
         if (::deviceInput.isInitialized) store.deviceName = deviceInput.text.toString()
-        return ApexApiClient(base, tokenProvider = { store.token }, lan = lanLink, cache = ApexApiClient.cacheOf(this))
+        return ApexApiClient(base, tokenProvider = { store.token }, lan = lanLink, cache = ApexApiClient.cacheOf(this), desk = LocalDesk(this))
     }
 
     // Loads quietly: the page already shows the last known plan, so only a
     // refresh the user asked for reports a problem. One part failing does not
     // hold back the others.
+    private var refreshedAt = 0L
     internal fun refreshFromServer(asked: Boolean = false) {
-        if (unlinked) { return }
+        refreshedAt = System.currentTimeMillis()
         scope.launch {
             val api = client()
             var problem: Throwable? = null
@@ -3721,7 +3369,7 @@ class MainActivity : ComponentActivity() {
             }
             renderScheduleControls()
             renderReminders()
-            renderNotesList()
+            notesTab.draw()
             renderTasks()
             if (routine == null && loaded == null) {
                 setStatusDot(false)
@@ -3729,8 +3377,8 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             setStatusDot(true)
-            store.lastSyncAt = Instant.now().toString()
-            if (asked) statusText.text = problem?.let { "Some of it did not load. ${friendly(it)}" } ?: "Up to date."
+            if (!unlinked) store.lastSyncAt = Instant.now().toString()
+            if (asked) statusText.text = problem?.let { "Some of it did not load. ${friendly(it)}" } ?: if (unlinked) "" else "Up to date."
             checkFocusState()
             if (ApexApiClient.lastRoute == "cloud" && !lanLink.linked) tryAutoLink()
             loadProgress()
@@ -3752,7 +3400,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun markRoutine(kind: String) {
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         runTask("Logging...") {
             client().markEvent(kind)
             reminders = client().dueReminders()
@@ -3762,7 +3409,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun markObjectiveDone() {
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
         runTask("Marking goal...") {
             client().markEvent("objective_done")
             statusText.text = "Goal marked done."
@@ -3771,7 +3417,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncUsage() {
-        if (unlinked) { statusText.text = "Connect your desktop in Settings first."; return }
+        if (unlinked) { renderLocalUsage(); return }
         if (!WellbeingReader.hasUsageAccess(this)) {
             statusText.text = "Allow screen time access first."
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -3798,7 +3444,7 @@ class MainActivity : ComponentActivity() {
     private fun toggleAutoSync() {
         val next = !store.autoSync
         if (next) {
-            if (store.token.isNullOrBlank()) { statusText.text = "Pair first to enable background sync."; return }
+            if (unlinked) { statusText.text = "Link your PC first."; return }
             if (!WellbeingReader.hasUsageAccess(this)) {
                 statusText.text = "Allow screen time access first."
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -3879,7 +3525,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun runTask(label: String, block: suspend () -> Unit) {
+    internal fun runTask(label: String, block: suspend () -> Unit) {
         statusText.text = label
         scope.launch {
             try { block() }
@@ -3946,7 +3592,7 @@ class MainActivity : ComponentActivity() {
     // ═══════════════════════════════════════════════════════════════════════
     // View builders
     // ═══════════════════════════════════════════════════════════════════════
-    private fun card(content: LinearLayout.() -> Unit): LinearLayout {
+    internal fun card(content: LinearLayout.() -> Unit): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
@@ -4080,7 +3726,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun iconImage(res: Int, description: String, onClick: (View) -> Unit): android.widget.ImageView {
+    internal fun iconImage(res: Int, description: String, onClick: (View) -> Unit): android.widget.ImageView {
         return android.widget.ImageView(this).apply {
             setImageResource(res)
             imageTintList = ColorStateList.valueOf(textColor)
@@ -4155,7 +3801,7 @@ class MainActivity : ComponentActivity() {
     // ends_at / timestamps from the API are UTC ISO. Render them in the
     // phone's LOCAL zone — the old string-slice showed raw UTC (a 10:08 IST
     // block read as "04:08"), which looked like a broken/expired timer.
-    private fun shortTime(iso: String): String = try {
+    internal fun shortTime(iso: String): String = try {
         val instant = runCatching { java.time.Instant.parse(iso) }
             .getOrElse { java.time.OffsetDateTime.parse(iso).toInstant() }
         java.time.format.DateTimeFormatter.ofPattern("HH:mm")
@@ -4174,14 +3820,14 @@ class MainActivity : ComponentActivity() {
     // remembered, so a page looks the way it was left.
     private val foldIcons = mapOf(
         "today.next" to "calendar", "today.alarms" to "bell", "journal.past" to "book",
-        "activity.points" to "medal", "activity.recaps" to "laptop",
+        "activity.days" to "calendar", "activity.focus" to "timer", "activity.screen" to "phone", "activity.points" to "medal", "activity.recaps" to "laptop",
         "settings.Desktop" to "laptop", "settings.Reminders" to "bell", "settings.Daily limits" to "phone",
         "settings.Focus" to "timer", "settings.Permissions" to "lock", "settings.Privacy" to "shield", "settings.Answer Lens" to "help",
     )
 
-    private class Fold(val view: LinearLayout, val body: LinearLayout, val summary: TextView)
+    internal class Fold(val view: LinearLayout, val body: LinearLayout, val summary: TextView)
 
-    private fun fold(key: String, title: String, open: Boolean = false, onToggle: ((Boolean) -> Unit)? = null): Fold {
+    internal fun fold(key: String, title: String, open: Boolean = false, onToggle: ((Boolean) -> Unit)? = null): Fold {
         val prefs = getSharedPreferences("folds", MODE_PRIVATE)
         val initially = if (onToggle != null) open else prefs.getBoolean(key, open)
         val summary = label("", 13f, muted, false)
@@ -4226,12 +3872,12 @@ class MainActivity : ComponentActivity() {
         return Fold(view, body, summary)
     }
 
-    private fun hairline(): View = View(this).apply {
+    internal fun hairline(): View = View(this).apply {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
         setBackgroundColor(border)
     }
 
-    private fun linkRow(title: String, summary: TextView, icon: String, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
+    internal fun linkRow(title: String, summary: TextView, icon: String, line: Boolean = true, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4250,7 +3896,7 @@ class MainActivity : ComponentActivity() {
             })
             setOnClickListener { hapticTap(this); onClick() }
         })
-        addView(hairline())
+        if (line) addView(hairline())
     }
 
     internal fun linkText(text: String, color: Int = accent, onClick: (View) -> Unit): TextView = label(text, 14f, color, true).apply {
@@ -4272,7 +3918,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // One quiet row that says what can be added; it becomes the form on tap.
-    private fun composerRow(text: String, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
+    internal fun composerRow(text: String, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(50)
@@ -4289,7 +3935,7 @@ class MainActivity : ComponentActivity() {
         setOnClickListener { hapticTap(this); onClick() }
     }
 
-    private fun composer(text: String, form: LinearLayout.(() -> Unit) -> EditText): LinearLayout = LinearLayout(this).apply {
+    internal fun composer(text: String, form: LinearLayout.(() -> Unit) -> EditText): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         val panelBox = card { visibility = View.GONE }
         lateinit var field: EditText

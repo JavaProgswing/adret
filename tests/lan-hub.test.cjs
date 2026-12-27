@@ -39,6 +39,8 @@ async function fixture() {
   stub('journal-inbox.cjs', { importOnce: (e) => { state.journal.push(e); return true; } });
   state.focus = [];
   stub('focus-inbox.cjs', { importSession: (x) => { if (!x.minutes) return false; state.focus.push(x); return true; } });
+  state.kept = [];
+  stub('notes.cjs', { create: (n) => { const made = { id: state.kept.length + 1, ...n }; state.kept.push(made); return made; }, get: (id) => state.kept[id - 1] });
   stub('points.cjs', { snapshot: () => ({ total: 420, level: { level: 3 } }) });
   const modPath = require.resolve('../electron/services/lan-hub.cjs');
   delete require.cache[modPath];
@@ -56,7 +58,7 @@ async function fixture() {
     return { status: res.status, json: await res.json() };
   };
   const link = async () => {
-    const { code } = hub.newCode();
+    const { code } = hub.newCode().code;
     const r = await call('POST', '/pair', { code, device_name: 'Pixel' }, false);
     token = r.json.token;
     return r;
@@ -100,7 +102,7 @@ test('tasks, routine, events, journal, usage and focus stop reach the desktop', 
   assert.deepEqual(f.state.events, ['wake_done']);
 
   await f.call('POST', '/notes', { id: 'n1', date: '2026-10-25', title: 'Idea', body: 'ship it' });
-  assert.match(f.state.notes['2026-10-25'], /apex-mobile-note:n1[\s\S]*ship it/);
+  assert.deepEqual([f.state.kept[0].body, f.state.kept[0].folder], ['ship it\n', 'Phone']);
 
   assert.equal((await f.call('POST', '/journal/inbox', { id: 'j1', date: '2026-10-25', created_at: 'x', text: 'hi' })).status, 200);
   assert.equal(f.state.journal.length, 1);

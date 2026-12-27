@@ -74,6 +74,8 @@ data class ApexTask(
     val remind: Int? = null,
     /** When this phone last changed it. The desktop applies each edit once. */
     val editedAt: String? = null,
+    val details: String? = null,
+    val doneAt: String? = null,
     /** False for rows from a desktop that does not know steps and looks yet. */
     val rich: Boolean = true,
 )
@@ -174,6 +176,8 @@ class ApexApiClient(
     // The last answer to the calls Today is built from, so the app opens with
     // the plan already there and still has it without a connection.
     private val cache: android.content.SharedPreferences? = null,
+    // Answers on this phone while there is no PC, and holds edits made offline.
+    private val desk: LocalDesk? = null,
 ) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
@@ -195,7 +199,7 @@ class ApexApiClient(
         @Volatile private var cloudDownUntil = 0L
 
         fun forStore(context: android.content.Context, store: ApexStore) =
-            ApexApiClient(store.apiBase, tokenProvider = { store.token }, lan = LanLink(context), cache = cacheOf(context))
+            ApexApiClient(store.apiBase, tokenProvider = { store.token }, lan = LanLink(context), cache = cacheOf(context), desk = LocalDesk(context))
 
         fun cacheOf(context: android.content.Context): android.content.SharedPreferences =
             context.getSharedPreferences("apex_cache", android.content.Context.MODE_PRIVATE)
@@ -285,6 +289,9 @@ class ApexApiClient(
     suspend fun progress(): JSONObject = withContext(Dispatchers.IO) {
         request("GET", "$apiBase/progress")
     }
+
+    /** Saved blocks. Only kept here while no PC is linked. */
+    suspend fun focusSessions(): List<JSONObject> = withContext(Dispatchers.IO) { requestArray("GET", "$apiBase/focus/sessions").rows() }
 
     // A focus block timed on the phone, logged on the desktop as focus time.
     suspend fun pushFocusSession(session: JSONObject): JSONObject = withContext(Dispatchers.IO) {
@@ -429,6 +436,8 @@ class ApexApiClient(
             hue = payload?.optJSONObject("look")?.num("hue")?.toFloat(),
             remind = payload?.num("remind_minutes")?.toInt(),
             editedAt = payload?.str("edited_at"),
+            details = payload?.str("details"),
+            doneAt = payload?.str("completed_at"),
             rich = payload?.has("steps") == true,
         )
     }
@@ -474,10 +483,13 @@ class ApexApiClient(
                 task.hue?.let { put("hue", it.toDouble()) }
             })
             payload.put("remind_minutes", task.remind ?: JSONObject.NULL)
+            payload.put("details", task.details ?: JSONObject.NULL)
         }
+        if (task.status == "done") task.doneAt?.let { payload.put("completed_at", it) }
         task.editedAt?.let { payload.put("edited_at", it) }
+        // The id is made here, so sending the same task twice never makes two.
         val body = JSONObject()
-            .apply { task.id?.let { put("id", it) } }
+            .put("id", task.id ?: LocalDesk.newId("task"))
             .put("title", task.title)
             .put("status", task.status ?: "open")
             .put("due_at", task.dueAt)
@@ -499,7 +511,7 @@ class ApexApiClient(
 
     suspend fun saveNote(note: ApexNote): ApexNote = withContext(Dispatchers.IO) {
         val body = JSONObject()
-            .apply { note.id?.let { put("id", it) } }
+            .put("id", note.id ?: LocalDesk.newId("note"))
             .put("date", note.date)
             .put("title", note.title)
             .put("body", note.body)
@@ -648,10 +660,48 @@ class ApexApiClient(
     // the same call goes to the desktop hub over Wi-Fi. Errors the server
     // actually answered (401, 404, 422...) are returned as-is.
     private fun execute(method: String, path: String, body: RequestBody?, auth: Boolean, cloudOnly: Boolean): String {
-        val text = route(method, path, body, auth, cloudOnly)
         val key = path.substringBefore('?')
+        val d = desk
+        val alone = tokenProvider().isNullOrBlank() && lan?.linked != true
+        val text = when {
+            d == null || cloudOnly -> route(method, path, body, auth, cloudOnly)
+            alone -> d.answer(method, path, body?.text())
+            else -> {
+                if (d.holdsWork) d.handOver()
+                val canWait = d.canWait(method, key)
+                try {
+                    // Older edits first, or this answer would not include them.
+                    if (d.waiting > 0 && (canWait || key in KEPT)) d.flush { route(it.method, it.path, it.body?.toRequestBody(jsonType), true, false) }
+                    route(method, path, body, auth, false)
+                } catch (e: Throwable) {
+                    if (!canWait || !unreachable(e)) throw e
+                    d.hold(method, path, body?.text())
+                }
+            }
+        }
         if (method == "GET" && key in KEPT && text.isNotBlank()) cache?.edit()?.putString(key, text)?.apply()
+        else if (method != "GET") keep(method, key, text)
         return text
+    }
+
+    private fun RequestBody.text(): String = okio.Buffer().also { writeTo(it) }.readUtf8()
+
+    private fun unreachable(e: Throwable) = e is java.io.IOException || Regex("API (5\\d\\d|401)").containsMatchIn(e.message.orEmpty())
+
+    // The kept lists follow every edit, so the app opens with it even when offline.
+    private fun keep(method: String, path: String, text: String) {
+        val list = listOf("/tasks", "/notes").firstOrNull { path == it || path.startsWith("$it/") } ?: return
+        val old = cache?.getString(list, null)?.let { runCatching { JSONArray(it) }.getOrNull() } ?: JSONArray()
+        val row = if (method == "POST") runCatching { JSONObject(text) }.getOrNull()?.takeIf { it.has("id") } ?: return else null
+        val id = row?.optString("id") ?: path.removePrefix("$list/")
+        val rows = (0 until old.length()).mapNotNull { old.optJSONObject(it) }
+        val at = rows.indexOfFirst { it.optString("id") == id }
+        val next = when {
+            row == null || row.optString("status") == "deleted" -> rows.filter { it.optString("id") != id }
+            at < 0 -> listOf(row) + rows
+            else -> rows.map { if (it.optString("id") == id) row else it }
+        }
+        cache?.edit()?.putString(list, JSONArray().apply { next.forEach { put(it) } }.toString())?.apply()
     }
 
     fun keptTasks(): List<ApexTask>? = kept("/tasks") { tasksFrom(JSONArray(it)) }
@@ -667,6 +717,8 @@ class ApexApiClient(
 
     private fun route(method: String, path: String, body: RequestBody?, auth: Boolean, cloudOnly: Boolean): String {
         val wifiReady = !cloudOnly && lan?.linked == true
+        // Linked by code alone: there is no server to ask first.
+        if (wifiReady && tokenProvider().isNullOrBlank()) return viaWifi(method, path, body, auth)
         val wifiFirst = wifiReady && System.currentTimeMillis() < cloudDownUntil
         if (wifiFirst) {
             runCatching { return viaWifi(method, path, body, auth) }

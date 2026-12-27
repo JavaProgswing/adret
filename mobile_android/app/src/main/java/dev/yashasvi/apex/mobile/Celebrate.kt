@@ -195,6 +195,8 @@ class Cheers(private val host: FrameLayout, private val panel: Int, private val 
         card.postDelayed({ dismiss(card) }, readingTime(ctx, if (undo != null) 5200 else 3800, undo != null))
     }
 
+    fun clear() { current?.let { host.removeView(it) }; current = null }
+
     private fun View.whole(): View { var v = this; while (v.parent !== host && v.parent is View) v = v.parent as View; return v }
 
     private fun dismiss(card: View) {

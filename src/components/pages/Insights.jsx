@@ -1,4 +1,5 @@
 import AppBreakdown from '../workspace/AppBreakdown.jsx';
+import DayStep,{shiftDay} from '../ui/DayStep.jsx';
 import AppIcon from '../ui/AppIcon.jsx';
 import {prettyAppName} from '../../lib/appName.js';
 import {usePage} from '../ui/Options.jsx';
@@ -12,9 +13,9 @@ import { EmptyState, SegmentedTabs } from "../ui/ProductUI.jsx";
 // category of each app fixable in place, since everything here depends on it.
 
 const RANGES = [
-  { key: "1", label: "Today" },
-  { key: "7", label: "Last 7 days" },
-  { key: "30", label: "Last 30 days" },
+  { key: "1", label: "Day" },
+  { key: "7", label: "7 days" },
+  { key: "30", label: "30 days" },
 ];
 
 const CATEGORIES = [
@@ -32,11 +33,6 @@ function localIsoDate(date = new Date()) {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
-}
-function daysAgo(n) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return localIsoDate(d);
 }
 function fmt(value) {
   const minutes = Math.max(0, Math.round(Number(value) || 0));
@@ -81,8 +77,9 @@ export default function Insights({ go, embedded=false }) {
   const [message, setMessage] = useState("");
   const [reload, setReload] = useState(0);
   const days = Number(range);
-  const start = daysAgo(days - 1);
-  const end = localIsoDate();
+  const today=localIsoDate(),[picked,setPicked]=useState(null),[first,setFirst]=useState(null);
+  const end=picked||today,start=shiftDay(end,1-days);
+  const back=Math.round((new Date(today+'T12:00:00')-new Date(end+'T12:00:00'))/86400000);
   useEffect(()=>{const off=api.timer.onUpdate?.(()=>setReload(n=>n+1));return()=>off?.();},[]);
 
   useEffect(() => {
@@ -90,11 +87,11 @@ export default function Insights({ go, embedded=false }) {
     let alive = true;
     setLoading(true);setMessage("");
     Promise.all([
-      api.activity.trend(days * 2 + 1),
+      api.activity.trend(back + days * 2 + 1),
       api.activity.topAppsRange
         ? api.activity.topAppsRange(start, end, 12)
         : api.activity.topApps(end, 12),
-      api.activity.hourProfile ? api.activity.hourProfile(daysAgo(Math.max(days, 7) - 1), end) : null,
+      api.activity.hourProfile ? api.activity.hourProfile(shiftDay(end,1-Math.max(days, 7)), end) : null,
       api.activity.weekWork(),
       api.activity.trend(7 * 12),
       api.activity.timerStats ? api.activity.timerStats(start, end) : null,
@@ -114,9 +111,9 @@ export default function Insights({ go, embedded=false }) {
   }, [days, start, end, reload, view==="samples"]);
 
   const keys = CATEGORIES.map((c) => c[0]);
-  const current = useMemo(() => trend.filter((d) => d.date >= start), [trend, start]);
+  const current = useMemo(() => trend.filter((d) => d.date >= start&&d.date<=end), [trend, start, end]);
   const previous = useMemo(() => {
-    const prevStart = daysAgo(days * 2 - 1);
+    const prevStart = shiftDay(end,1-days*2);
     return trend.filter((d) => d.date >= prevStart && d.date < start);
   }, [trend, days, start]);
   const now = useMemo(() => sumCats(current, keys), [current]);
@@ -124,7 +121,7 @@ export default function Insights({ go, embedded=false }) {
   const tracked = keys.reduce((s, k) => s + now[k], 0);
   const focusShare = tracked ? Math.round((now.productive / tracked) * 100) : 0;
   const hasPrev = previous.some((d) => keys.some((k) => d[k]));
-  const periodWord = days === 1 ? "yesterday" : days === 7 ? "last week" : "last month";
+  const periodWord = days === 1 ? "the day before" : days === 7 ? "the week before" : "the month before";
 
   function delta(key, goodUp) {
     if (!hasPrev) return null;
@@ -151,7 +148,7 @@ export default function Insights({ go, embedded=false }) {
 
   function startFocus() {go?.('focus');}
 
-  const [appRows,appPages]=usePage(apps,7,range);
+  const [appRows,appPages]=usePage(apps,7,range+end);
   const metrics = [
     { label: "Productive apps", value: fmt(now.productive), d: delta("productive", true), tone: "focus" },
     { label: "Drift", value: fmt(now.distraction), d: delta("distraction", false), tone: "drift" },
@@ -168,14 +165,14 @@ export default function Insights({ go, embedded=false }) {
           <select aria-label="Activity time range" value={range} onChange={e=>setRange(e.target.value)}>
             {RANGES.map(r=><option key={r.key} value={r.key}>{r.label}</option>)}
           </select>
+          <DayStep value={end} days={days} first={view==='samples'&&first?localIsoDate(new Date(first)):undefined} onChange={d=>setPicked(d===today?null:d)}/>
         </div>
         <SegmentedTabs label="Insights view" value={view} onChange={setView} items={[{key:"samples",label:"By app"},{key:"overview",label:"Overview"},{key:"details",label:"Apps & history"}]}/>
-        <button className="ghost small" aria-label="Refresh activity" onClick={()=>setReload(n=>n+1)}>Refresh</button>
       </div>
 
       {view!=="samples" && message && <div className="product-notice" role="status">{message}</div>}
 
-      {view==='samples'?<AppBreakdown key={days} days={days} reload={reload} go={go}/>:<>
+      {view==='samples'?<AppBreakdown key={days+end} days={days} date={picked||undefined} reload={reload} go={go} onFirst={setFirst} totals={()=>setView('overview')}/>:<>
       <div className="insights-metrics">
         {metrics.map((m) => (
           <article key={m.label} className={"insights-metric" + (m.tone ? " tone-" + m.tone : "")}>

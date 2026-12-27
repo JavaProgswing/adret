@@ -1,5 +1,5 @@
 import {Tile} from '../ui/Art.jsx';
-import FlashSums from '../workspace/FlashSums.jsx';
+import Drills from '../workspace/Drills.jsx';
 import PracticeSet from '../workspace/PracticeSet.jsx';
 import {acceptedBank,revisitOrder,parseSheet,solvedSlugs,cfLevel,nextInSheet} from '../../lib/sheets.mjs';
 import {Options,usePage} from '../ui/Options.jsx';
@@ -516,7 +516,7 @@ export default function Practice({go}) {
             <button type="button" className="ghost small" onClick={()=>{close();importRoadmap();}}>Import roadmap</button>
           </>}</Options>
         </div>}
-      ><SegmentedTabs items={[{key:'session',label:'Practice'},{key:'review',label:'Review'+(due.length?' ('+due.length+')':'')},{key:'flash',label:'Flash sums'},{key:'activity',label:'Profiles'}]} value={view} onChange={v=>{setView(v);setMessage('');}} label="Practice view"/></PageHeader>
+      ><SegmentedTabs items={[{key:'session',label:'Practice'},{key:'review',label:'Review'+(due.length?' ('+due.length+')':'')},{key:'flash',label:'Drills'},{key:'activity',label:'Profiles'}]} value={view} onChange={v=>{setView(v);setMessage('');}} label="Practice view"/></PageHeader>
       {message && <div className="product-notice" role="status">{message}</div>}
 
       {view==='activity' && (showProfiles||(!activePlatforms.length&&!loading)) && (
@@ -550,26 +550,11 @@ export default function Practice({go}) {
         </form>
       )}
 
-      {view==='flash'&&<FlashSums/>}
+      {view==='flash'&&<Drills/>}
       {view==='session'&&<><div className="desk-row problem-heading"><PracticeSet revisit={revisit.length} mode={source} level={desiredDifficulty} target={target} load={loadBank} busy={fetching} sheet={sheet} count={done} save={saveSheet} tracks={tracks} refreshing={loading}/>
-        {source!=='sheet'&&source!=='revisit'&&<Options label="Topics & difficulty" align="start" width={400}>
-        <div className="desk-row"><strong>Topics</strong><button className="ghost small spacer" onClick={()=>{choose('');setTracks([]);api.settings.set('practice.preferredTracks','[]');}}>All topics</button></div>
+        {source!=='sheet'&&source!=='revisit'&&source!=='codeforces'&&<Options label="Difficulty" align="start" width={400}>
         <section className="practice-tracks">
-          <div className="track-picker">
-            {TRACKS.map((track) => (
-              <button
-                type="button"
-                key={track}
-                aria-pressed={tracks.includes(track)}
-                className={tracks.includes(track) ? "active" : ""}
-                onClick={() => toggleTrack(track)}
-              >
-                {track}
-              </button>
-            ))}
-          </div>
-          {source!=='codeforces'&&<div className="practice-difficulty" role="group" aria-label="Problem difficulty">
-            <span>Difficulty</span>
+          <div className="practice-difficulty" role="group" aria-label="Problem difficulty">
             {["smart", "easy", "medium", "hard"].map((level) => (
               <button
                 type="button"
@@ -587,7 +572,7 @@ export default function Practice({go}) {
                 {level === "smart" ? "Smart" : level}
               </button>
             ))}
-          </div>}
+          </div>
           <details className="subtle"><summary>How picks work</summary>
             <p>Smart starts from your LeetCode rating. Three independent solves or three hints and retries in your last five problems can move the level by one.</p>
             <p>Due reviews come first across levels. For new problems, Smart considers recent hints, retries and unsuccessful submissions visible on your connected profiles. Each problem counts once per topic.</p>
@@ -632,13 +617,13 @@ export default function Practice({go}) {
             <button type="button" className="ghost" disabled={pending} onClick={saveProblem}>Add to Planner</button>
           </div>
           <div className="attempt-form">
-            <div className="block-between"><h3>Log attempt</h3><div className="block-actions">{Object.entries(RESULTS).map(([key,label])=><button key={key} className="ghost small" type="button" aria-pressed={result===key} disabled={pending} onClick={()=>{choose(recommendation.slug);verdicts[recommendation.slug]=key;setResult(key);}}>{label}</button>)}</div></div>
+            <div className="block-between"><h3>How did it go?</h3><div className="block-actions">{Object.entries(RESULTS).map(([key,label])=><button key={key} className="ghost small" type="button" aria-pressed={result===key} disabled={pending} onClick={()=>{choose(recommendation.slug);verdicts[recommendation.slug]=key;setResult(key);}}>{label}</button>)}</div></div>
             {(result||learning)&&<textarea aria-label="Practice reflection"  rows={2} value={learning} onChange={e=>setLearning(e.target.value)} maxLength={6000} placeholder="Pattern, mistake or edge case (optional)"/>}
             {result&&<div className="block-actions"><button type="button" className="primary" disabled={pending||!result} onClick={record}>Save attempt</button>
               <small>{result?'Review in '+({retry:1,hint:3,solved:7}[result])+(result==='retry'?' day':' days'):'Select a result to schedule a review.'}</small>
               {learning.trim()&&<button type="button" className="ghost small" disabled={savingLearning} onClick={async()=>{setSavingLearning(true);try{await api.notes.create({title:'Practice · '+recommendation.title,body:recommendation.url+'\n\n'+learning.trim()+'\n\n#practice'});setMessage('Copied to Notes.');}catch(e){setMessage(e.message);}finally{setSavingLearning(false);}}}>Copy to Notes</button>}</div>}
           </div>
-          <TopicMap topics={topicMap} active={source==='smart'?tracks:[]} onPick={drill}/>
+          <TopicMap topics={topicMap} active={source==='sheet'||source==='revisit'?[]:tracks} onPick={t=>source==='sheet'||source==='revisit'?drill(t):toggleTrack(t)} onClear={()=>{choose('');setTracks([]);api.settings.set('practice.preferredTracks','[]');}}/>
         </section>
         <aside className="training-queue">
           <div className="block-between"><strong>Up next</strong></div>

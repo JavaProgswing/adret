@@ -4,10 +4,11 @@ const db=require('../electron/services/db.cjs');
 const {receive}=require('../electron/services/phone-notes.cjs');
 
 function world(vault,run){
-  const settings=new Map(vault?[['notes.vaultPath',vault]]:[]),days={};
-  const real={getSetting:db.getSetting,setSetting:db.setSetting,getDayNote:db.getDayNote,upsertDayNote:db.upsertDayNote};
-  Object.assign(db,{getSetting:k=>settings.get(k)??null,setSetting:(k,v)=>settings.set(k,v),getDayNote:d=>days[d],upsertDayNote:n=>{days[n.date]={body:n.body,private:n.isPrivate?1:0};}});
-  try{run({settings,days});}finally{Object.assign(db,real);}
+  const settings=new Map([['notes.semantic','0'],...(vault?[['notes.vaultPath',vault]]:[])]),days={},kept=[];
+  const real={getSetting:db.getSetting,setSetting:db.setSetting,getDayNote:db.getDayNote,upsertDayNote:db.upsertDayNote,createNote:db.createNote,getNote:db.getNote,updateNote:db.updateNote,backlinksFor:db.backlinksFor};
+  Object.assign(db,{getSetting:k=>settings.get(k)??null,setSetting:(k,v)=>settings.set(k,v),getDayNote:d=>days[d],upsertDayNote:n=>{days[n.date]={body:n.body,private:n.isPrivate?1:0};},
+    backlinksFor:()=>[],createNote:n=>{const row={id:kept.length+1,...n};kept.push(row);return row;},getNote:id=>kept.find(n=>n.id===id),updateNote:(id,p)=>Object.assign(kept.find(n=>n.id===id),p)});
+  try{run({settings,days,kept});}finally{Object.assign(db,real);}
 }
 const note={id:'n1',date:'2026-12-26',title:'Loader: idea',body:'Cache the first batch.',source:'mobile'};
 
@@ -26,12 +27,14 @@ test('with a vault, a phone note becomes one file and follows phone edits',()=>{
     assert.deepEqual(days,{});
   });}finally{fs.rmSync(vault,{recursive:true,force:true});}
 });
-test('without a vault it joins the journal once',()=>world(null,({days,settings})=>{
-  days['2026-12-26']={body:'Morning run',private:1};
+test('without a vault it is a note in Apex, and an old journal copy stays as it was',()=>world(null,({days,settings,kept})=>{
   assert.equal(receive(note),true);assert.equal(receive(note),false);
-  assert.match(days['2026-12-26'].body,/^Morning run\n\n<!-- apex-mobile-note:n1 -->\n\[Phone\] Loader: idea\nCache the first batch\.$/);
+  assert.deepEqual(kept.map(n=>[n.title,n.body,n.folder]),[['Loader: idea','Cache the first batch.\n','Phone']]);
+  assert.equal(receive({...note,body:'Cache two batches.'}),true);assert.equal(kept[0].body,'Cache two batches.\n');
+  kept[0].body='Edited on the PC';
+  assert.equal(receive({...note,body:'A later phone edit'}),false);assert.equal(kept[0].body,'Edited on the PC');
   settings.set('cloudnote.map.old','2026-10-01');
-  assert.equal(receive({...note,id:'old',body:'edited'}),false);
+  assert.equal(receive({...note,id:'old',body:'edited'}),false);assert.deepEqual(days,{});
 }));
 test('desktop notes and empty notes are ignored',()=>world(null,({days})=>{
   assert.equal(receive({...note,source:'desktop'}),false);assert.equal(receive({...note,body:' '}),false);assert.deepEqual(days,{});

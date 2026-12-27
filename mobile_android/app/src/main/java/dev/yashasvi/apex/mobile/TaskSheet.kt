@@ -43,7 +43,7 @@ private val ICONS = listOf("task", "book", "dsa", "research", "server", "net", "
     "bulb", "chart", "calendar", "timer", "phone", "laptop", "medal", "video", "bell", "link", "lock", "play")
 private val WEEK = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
-private fun length(minutes: Int): String = when {
+internal fun length(minutes: Int): String = when {
     minutes < 60 -> "$minutes min"
     minutes % 60 == 0 -> "${minutes / 60} h"
     else -> "${minutes / 60} h ${minutes % 60} min"
@@ -71,7 +71,7 @@ internal fun MainActivity.repeatLabel(rule: String?): String = when {
 }
 
 /** Choices in one line that scrolls sideways. */
-private fun MainActivity.chips(items: List<Triple<String, Boolean, () -> Unit>>): HorizontalScrollView = HorizontalScrollView(this).apply {
+internal fun MainActivity.chips(items: List<Triple<String, Boolean, () -> Unit>>): HorizontalScrollView = HorizontalScrollView(this).apply {
     isHorizontalScrollBarEnabled = false
     clipToPadding = false
     addView(LinearLayout(context).apply {
@@ -277,9 +277,30 @@ internal fun MainActivity.openTaskSheet(first: ApexTask) {
         sheet.body.addView(holder, LinearLayout.LayoutParams(MATCH, WRAP))
     }
 
-    val lists = (currentRoutine?.lists.orEmpty().map { it.name } + tasks.mapNotNull { it.category }).filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-        .ifEmpty { listOf("Personal", "Study") }
-    line("List", { now.category ?: "None" }) { redraw -> chips(lists.map { l -> Triple(l, l == now.category) { now = now.copy(category = l); redraw() } }) }
+    if (task.rich) sheet.body.addView(EditText(this).apply {
+        setText(task.details.orEmpty())
+        hint = "Details"
+        setHintTextColor(faint)
+        setTextColor(textColor)
+        background = null
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+        setPadding(0, dp(10), 0, dp(10))
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        maxLines = 8
+        onText { now = now.copy(details = it.trimEnd().take(4000).ifBlank { null }) }
+    }, LinearLayout.LayoutParams(MATCH, WRAP))
+
+    line("List", { now.category ?: "None" }) { redraw ->
+        chips((listNames() + listOfNotNull(now.category)).distinctBy { it.lowercase() }.map { l -> Triple(l, l == now.category) { now = now.copy(category = l); redraw() } } +
+            Triple("New list", false) {
+                val field = input("Name").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+                android.app.AlertDialog.Builder(this).setTitle("New list").setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(field) })
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Add") { _, _ -> field.text.toString().trim().take(40).ifBlank { null }?.let { now = now.copy(category = it); redraw() } }
+                    .show()
+                focusAndType(field)
+            })
+    }
     line("Priority", { PRIORITY[now.priority ?: 3] ?: "Normal" }) { redraw ->
         chips((1..4).map { p -> Triple(PRIORITY.getValue(p), p == (now.priority ?: 3)) { now = now.copy(priority = p); redraw() } })
     }
@@ -347,8 +368,7 @@ internal fun MainActivity.openTaskSheet(first: ApexTask) {
         })
         addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         if (task.status == "done") {
-            addView(linkText("Archive", muted) { leave { changeTasks(listOf(task to task.copy(status = "archived")), "Archived", task.title) } }.apply { setPadding(0, dp(12), dp(18), dp(12)) })
-            addView(actionButton("Reopen") { leave { changeTasks(listOf(task to result().copy(status = "open")), "Reopened", task.title) } })
+            addView(actionButton("Reopen") { leave { changeTasks(listOf(task to result().copy(status = "open", doneAt = null)), "Reopened", task.title) } })
         } else {
             addView(linkText("Focus on it", muted) {
                 val next = result()

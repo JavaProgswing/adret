@@ -577,6 +577,9 @@ app.whenReady().then(async () => {
         pushSoon = setTimeout(() => { if (routine.getConfig?.().syncEnabled) routine.syncNow().catch(() => {}); }, 8_000);
       },
       onFocusStop: () => emergencyStopFocus("emergency-remote"),
+      shieldSave: (input) => { const r = saveShield(input); emit("focus:changed"); return r; },
+      shieldApps: () => shieldApps(),
+      onJournalEdit: (date) => { emit("journal:inbox", { count: 1 }); scheduleDaySummary(date); },
       focus: {
         start: async (input) => { const r = await focusAssist.start(input, (p) => startTimerFromUI(null, p)); emit("focus:changed"); return r; },
         extend: (minutes, at) => extendCurrentTimer(minutes, at),
@@ -1696,7 +1699,7 @@ ipcMain.handle("dayNotes:upsert", (_e, payload) => {
   // extra is re-attached after the client's edits.
   let merged = false;
   if (typeof p.base === "string" && p.date) {
-    const next = journalStamps.mergeAppended(db.getDayNote(p.date)?.body || "", p.base, p.body);
+    const next = journalStamps.keepBoth(db.getDayNote(p.date)?.body || "", p.base, p.body);
     if (next != null) { p.body = next; merged = true; }
   }
   const saved = db.upsertDayNote(p);
@@ -3229,7 +3232,8 @@ function dropShield(reason) {
   stopZenMonitorIfIdle();
 }
 ipcMain.handle("shield:state", () => shield.state());
-ipcMain.handle("shield:save", (_e, input = {}) => attempt(() => {
+ipcMain.handle("shield:save", (_e, input = {}) => attempt(() => saveShield(input)));
+function saveShield(input = {}) {
   const session = db.activeZenSession?.(), timer = db.getActiveTimer?.();
   if (session?.mode === "locked" && !zenCanEnd(session)) return { ok: false, error: "The rules are fixed until this block ends." };
   const saved = shield.save(input);
@@ -3242,9 +3246,10 @@ ipcMain.handle("shield:save", (_e, input = {}) => attempt(() => {
     else broadcastZen(db.updateZenRules(session.id, shield.lists()));
   }
   return { ok: true, ...shield.state() };
-}));
+}
 // Programs to choose from: open now first, then the ones used lately.
-ipcMain.handle("shield:apps", async () => {
+ipcMain.handle("shield:apps", () => shieldApps());
+async function shieldApps() {
   const from = new Date(Date.now() - 21 * 86400000), day = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(from.getDate()).padStart(2, "0")}`;
   const open = await listOpenApps(), used = db.topAppsRange(day, today(), 50).filter((a) => !/phone|mobile|android/i.test(a.sources || ""));
   const seen = new Set(["apex", "electron", "explorer", "applicationframehost", "textinputhost", "systemsettings", "idle (away)"]), rows = [];
@@ -3255,7 +3260,7 @@ ipcMain.handle("shield:apps", async () => {
     rows.push({ app: key, open: isOpen });
   }
   return rows.slice(0, 40);
-});
+}
 
 // ── Emergency stop ─────────────────────────────────────────────────────────
 // Kill whatever focus is running — plain timer AND/OR Zen, bypassing even a
@@ -3341,7 +3346,7 @@ ipcMain.handle("schedule:deleteOverrideById", (_e, id) => {
 const attention=require('./services/attention.cjs');
 let appIcons;
 ipcMain.handle('tracker:icons',(_e,names)=>(appIcons??=require('./services/app-icons.cjs').fromSystem(app)).get(names));
-ipcMain.handle('tracker:breakdown',(_e,days)=>attention.breakdown(days));
+ipcMain.handle('tracker:breakdown',(_e,days,date)=>attention.breakdown(days,date||undefined));
 ipcMain.handle('tracker:options',(_e,p)=>p?attention.configure(p):attention.options());
 ipcMain.handle("tracker:start", () => activityTracker.start(emitTrackerEvent));
 ipcMain.handle("tracker:stop", () => activityTracker.stop());

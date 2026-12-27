@@ -1,3 +1,4 @@
+import DayStep,{shiftDay} from '../ui/DayStep.jsx';
 import WeekInsights from '../workspace/WeekInsights.jsx';
 import DayRecap from '../workspace/DayRecap.jsx';
 import Wrapped from '../workspace/Wrapped.jsx';
@@ -62,7 +63,7 @@ export default function ProgressOverview({go}) {
   }
   return <div className="product-page progress-overview ws-page"><PageHeader eyebrow="Progress"><SegmentedTabs value={tab} onChange={setTab} label="Progress view" items={[{key:'week',label:'This week'},{key:'effort',label:'Day'},{key:'wrapped',label:'Wrapped'},{key:'milestones',label:'Milestones'}]}/></PageHeader>
     {(error||logError)&&<div className="product-notice" role="alert">{error||logError}</div>}
-    {tab==='week'?<WeekInsights go={go}/>:tab==='effort'?<><div className="progress-date-control"><label><input type="date" aria-label="Progress overview date" max={localDay()} value={date} onChange={e=>{if(e.target.value){setDate(e.target.value);setWeekEnd(e.target.value);}}}/></label><span>{daily?.paused?'Time off — optional effort':daily?.breaks?.length?'Classes paused · personal plan continues':''}</span></div>
+    {tab==='week'?<WeekInsights go={go}/>:tab==='effort'?<><div className="progress-date-control"><DayStep value={date} onChange={d=>{setDate(d);if(d>weekEnd||d<=shiftDay(weekEnd,-7))setWeekEnd(d);}}/><span>{daily?.paused?'Time off — optional effort':daily?.breaks?.length?'Classes paused · personal plan continues':''}</span></div>
     <SessionWeek timer={state.timer} date={date} end={weekEnd} onChange={setDate}/>
     {daily?<><TimeSummary log={timed} date={date} timer={state.timer}/>
     <DayRecap date={date} areas={areas} go={go}/>

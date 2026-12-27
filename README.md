@@ -39,7 +39,7 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 
 ### On your phone
 
-The Android app shows the same plan, rings real alarms, runs focus blocks and adds phone screen time.
+The Android app works on its own or with your PC. It handles tasks, notes, journal and focus, rings real alarms and adds phone screen time.
 
 <p>
   <img src="docs/screenshots/phone-today.webp" width="240" alt="Today on the phone">
@@ -54,7 +54,7 @@ Screenshots use sample data.
 Get the latest files from [Releases](https://github.com/JavaProgswing/apex-planner/releases/latest):
 
 - **Windows 10 or 11**: `Apex-Setup` installs it. `Apex-portable` runs without installing. They are not code signed, so if SmartScreen appears choose **More info**, then **Run anyway**.
-- **Android 8 or newer**: `Apex-Android`. Then [connect it to your PC](mobile_android/README.md#connect-it-to-your-pc).
+- **Android 8 or newer**: `Apex-Android`. Use it alone, or [connect it to your PC](mobile_android/README.md#connect-it-to-your-pc).
 
 To build it yourself you need [Node.js](https://nodejs.org) 20 or newer and Git. The installer appears in `release/`.
 

@@ -151,7 +151,7 @@ internal fun MainActivity.openSearch() {
                 row("t${t.id}", t.icon ?: Kinds.of(t.title, t.courseCode) ?: "task", t.title, if (t.status == "done") "Done" else t.dueAt?.let { dueLabel(it) }.orEmpty(), hue = t.hue ?: listHue(t.category)) { sheet.close(); openTaskSheet(t) }
             }
         notes.filter { hit(it.title, it.body) }.take(4).forEach { n ->
-            row("n${n.id}", "pen", n.title ?: n.body.take(60), "Note, " + dayLabel(n.date)) { sheet.close(); selectTab("notes"); openNoteEditor(n) }
+            row("n${n.id}", "pen", n.title ?: n.body.take(60), "Note, " + dayLabel(n.date)) { sheet.close(); selectTab("notes"); notesTab.open(n) }
         }
         val question = text.endsWith("?") || Regex("^(?:what|when|where|why|how|which|who|am i|do i|did i|should i|is|are|explain|summari[sz]e)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
         val read = TaskText.read(text)

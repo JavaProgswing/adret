@@ -69,15 +69,6 @@
 .app .assistant-page .assistant-composer textarea{min-height:72px}
 .app .feed-query{margin:0 0 12px}
 .app .feed-query input{max-width:420px;margin-right:auto;}
-.app .feed-card .push-card{border:0;box-shadow:none;background:transparent;border-bottom:1px solid var(--border);border-radius:0;margin:0}
-.app .feed-card .push-head{padding:12px 6px;gap:12px}
-.app .feed-card .push-body,.app .feed-card .push-line{min-width:0}
-.app .feed-card .push-repo{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.app .feed-card .push-meta{flex-wrap:wrap}
-.app .feed-card .push-line .pill:not(.gray),.app .feed-card .push-meta .pill{display:none}
-.app .feed-card .push-desc{font-size:12px;line-height:1.45}
-.app .feed-card .feed-day-label{margin:16px 0 2px;font-size:11px;color:var(--text-dim)}
-.app .feed-card .push-avatar img{width:30px;height:30px}
 .app .notes-studio .note-manuscript{padding:18px 24px;min-height:0;gap:10px}
 .app .notes-studio .note-document-title,.app .notes-studio .note-read-title{min-height:0;height:auto;margin:0;font-size:23px!important;line-height:1.4;overflow-wrap:anywhere}
 .app .note-panes{flex:1;min-height:290px;display:grid;grid-template-columns:minmax(0,1fr)}

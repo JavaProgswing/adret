@@ -442,13 +442,11 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .schedule-day header :is(span,small){font-size:12.5px;margin-top:4px}
 .app .schedule-day-body{padding:0}
 .app .schedule-day-body>*:last-child{border-bottom:0}
-.app .feed-card .feed-query{margin:0 0 12px}
 .app .study-write{margin:4px 0 0}
 .app .study-desk .study-layout{background:none;border:0;border-radius:0;gap:32px}
 .app .study-desk .study-layout>aside{padding:0;border:0}
 .app .study-desk .study-layout>article{padding:4px 0 0}
 .app .main{scrollbar-gutter:stable}
-.app .main .feed-card,.app .main .feed-card:hover{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
 .app .schedule-agenda-item time,.app .schedule-agenda-item time small,.app .schedule-agenda-item span,.app .schedule-free-day{font-family:var(--font-ui);font-size:12.5px;font-variant-numeric:tabular-nums}
 .app .schedule-agenda-item time{font-size:13.5px;flex-basis:56px}
 .app .schedule-agenda-item strong{font-size:14px}

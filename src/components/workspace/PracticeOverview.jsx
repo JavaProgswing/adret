@@ -2,12 +2,11 @@ import React,{useEffect,useState} from 'react';
 import api from '../../lib/api.js';
 import {Tile} from '../ui/Art.jsx';
 
-/** Solved problems per topic. Press one to practise it. */
-export function TopicMap({topics,active,onPick}){
-  return <section className="topic-map"><h3>Solved by topic</h3><div>
-    {topics.map(t=><button key={t.topic} type="button" aria-pressed={active.includes(t.topic)} onClick={()=>onPick(t.topic)}>
-      <span><strong>{t.label||t.topic}</strong>{t.waiting>0&&<em>{t.waiting} to retry</em>}<small>{t.total?t.done+'/'+t.total:t.done}</small></span>
-      <progress max={1} value={t.share} aria-label={(t.label||t.topic)+', '+t.done+' solved'}/></button>)}
+/** Topics to practise, with how many are solved once there is something to count. */
+export function TopicMap({topics,active,onPick,onClear}){
+  return <section className="topic-map"><header><h3>Topics</h3>{active.length>0&&<button type="button" className="link" onClick={onClear}>All topics</button>}</header><div>
+    {topics.map(t=><button key={t.topic} type="button" aria-pressed={active.includes(t.topic)} title={t.waiting>0?t.waiting+' to retry':undefined} data-retry={t.waiting>0||undefined} onClick={()=>onPick(t.topic)}>
+      {t.label||t.topic}{t.done>0&&<small aria-label={t.done+' solved'}>{t.done}</small>}</button>)}
   </div></section>;
 }
 

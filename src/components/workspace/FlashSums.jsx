@@ -16,7 +16,7 @@ function Stepper({ label, value, less, more, onStep }) {
   </div>;
 }
 
-export default function FlashSums() {
+export default function FlashSums({ onBusy }) {
   const [settings, setSettings] = useState(() => cleanSettings(read("apex.flash.settings", {})));
   const [phase, setPhase] = useState("prep"); // prep, showing, answer, result
   const [match, setMatch] = useState([]); // points of the rounds played so far
@@ -78,6 +78,7 @@ export default function FlashSums() {
   const start = () => play(makeRound(settings), settings.ms, pointsFor(settings));
 
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect(() => { onBusy?.(phase === "showing" || phase === "answer"); }, [phase]);
   useEffect(() => { (phase === "answer" ? input : main).current?.focus(); }, [phase]);
   useEffect(() => {
     if (phase !== "showing") return;

@@ -46,6 +46,8 @@ function shape(t, id) {
       steps: list(t.steps),
       look: object(t.look),
       remind_minutes: t.remind_minutes ?? null,
+      details: t.description || null,
+      completed_at: t.completed ? t.completed_at || null : null,
     },
   };
 }
@@ -64,6 +66,7 @@ function patchFrom(body) {
   if (has("minutes")) patch.estimated_minutes = pl.minutes > 0 ? Math.min(1440, Math.round(pl.minutes)) : null;
   if (has("steps")) patch.steps = list(pl.steps);
   if (has("look")) patch.look = object(pl.look);
+  if (has("details")) patch.description = pl.details ? String(pl.details).slice(0, 8000) : null;
   if (has("remind_minutes")) patch.remind_minutes = pl.remind_minutes;
   return patch;
 }
@@ -73,6 +76,12 @@ function applied() { return object(db.getSetting(APPLIED)) || {}; }
 function stamp(id, at) {
   const latest = Object.entries({ ...applied(), [id]: at }).sort((a, b) => Date.parse(b[1]) - Date.parse(a[1])).slice(0, 300);
   db.setSetting(APPLIED, JSON.stringify(Object.fromEntries(latest)));
+}
+
+/** A task finished on the phone before it was linked keeps the day it was finished. */
+function finishedAt(id, t) {
+  const at = Date.parse(t?.payload?.completed_at || "");
+  if (t?.status === "done" && Number.isFinite(at) && at < Date.now()) db._db().prepare("UPDATE tasks SET completed_at = ? WHERE id = ? AND completed = 1").run(new Date(at).toISOString(), id);
 }
 
 /** Cloud rows the phone changed since the last look. Returns how many tasks changed. */
@@ -115,4 +124,4 @@ function tips() {
   }).filter(Boolean).slice(0, 3);
 }
 
-module.exports = { shape, shapeAll, patchFrom, adopt, stamp, tips };
+module.exports = { shape, shapeAll, patchFrom, adopt, stamp, tips, toPhone, finishedAt };

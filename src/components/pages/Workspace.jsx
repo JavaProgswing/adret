@@ -251,8 +251,8 @@ export default function Workspace({
   function openStudy(group){
     sessionStorage.setItem('study.group',group||'Internship');setTab('Learning');
   }
-  const projects=<Projects key={tab} studyLanes={data.studyLanes||[]} openStudy={openStudy} learning={tab==='Learning'} cards={cards} linked={data.linkedTasks||[]}
-      busy={busy} timer={timer} act={act} edit={lane=>edit('lane',lane||{...blankLane,kind:tab==='Learning'?'learning':'project'})}
+  const projects=<Projects key={tab} studyLanes={data.studyLanes||[]} openStudy={openStudy} cards={cards} linked={data.linkedTasks||[]}
+      busy={busy} timer={timer} act={act} edit={lane=>edit('lane',lane||{...blankLane,kind:'project'})}
       focus={(area,linked)=>{const task=linked&&!linked.completed?data.tasks.find(t=>t.id===linked.id):null;
         setFocusRequest({area,task,minutes:Math.min(240,Math.max(5,area.target_minutes||25)),at:Date.now()});setTab('Today');}} go={go}/>;
   return <div className="ws-page home-workspace">
@@ -314,8 +314,8 @@ export default function Workspace({
     </>}
     {tab==='Learning'&&<>
       <StudyDesk order={cards.map(l=>l.title)} today={today} go={go} act={act} busy={busy} timer={timer} refresh={data} openLink={openLink}
+        lanes={cards} edit={lane=>edit('lane',lane||{...blankLane,kind:'learning'})}
         focus={(task,minutes)=>{setFocusRequest({task,minutes,at:Date.now()});setTab('Today');}}/>
-      <Fold name="learning.custom" title="Order and days" summary={cards.filter(l=>l.status==='active').length+' active tracks'}>{projects}</Fold>
     </>}
     {tab==='Projects'&&<>
       {projects}

@@ -125,14 +125,14 @@ function Timeline({bins,days,selected,select}){
   </section>;
 }
 
-export default function AppBreakdown({days,reload,go}){
+export default function AppBreakdown({days,date,reload,go,onFirst,totals:openTotals}){
   const [data,setData]=useState(null),[search,setSearch]=useState(''),[error,setError]=useState('');
   const [selected,select]=useState('');
   useEffect(()=>{
     let alive=true;
-    const load=()=>api.tracker.breakdown(days).then(d=>{if(alive){setData(d);setError('');}}).catch(e=>{if(alive)setError(e.message);});
+    const load=()=>api.tracker.breakdown(days,date).then(d=>{if(alive){setData(d);onFirst?.(d.first);setError('');}}).catch(e=>{if(alive)setError(e.message);});
     load();const id=setInterval(load,30000);return()=>{alive=false;clearInterval(id);};
-  },[days,reload]);
+  },[days,date,reload]);
   const [group,setGroup]=useState('purpose'),[filter,filterBy]=useState(''),[metric,setMetric]=useState('active');
   const [interval,setIntervalStart]=useState(null);
   const bins=(data?.edges||[]).slice(0,-1).map(start=>({start,active:0,idle:0}));
@@ -215,7 +215,7 @@ export default function AppBreakdown({days,reload,go}){
           </div>;
         })}{pager}</>:<p className="subtle">No matching apps.</p>}
       </section>
-    </div>:<p>{data.options.tracking?'Waiting for the first foreground sample.':'Desktop tracking is off.'}</p>}
+    </div>:date?<div className="nothing-saved"><p className="subtle">No app details saved for {days===1?'this day':'these days'}. They are kept for a month.</p><button type="button" className="ghost small" onClick={openTotals}>See totals</button></div>:<p>{data.options.tracking?'Waiting for the first foreground sample.':'Desktop tracking is off.'}</p>}
     {hasSamples&&<details className="activity-source"><summary>About these times</summary><p>Samples start {new Date(data.since).toLocaleString()}. Topics come from foreground window titles. Idle means no recent input and can include reading or watching.</p></details>}
   </section>;
 }

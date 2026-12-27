@@ -95,15 +95,14 @@
 /* Practice */
 .app .topic-map h3,.app .solve-weeks h3,.app .next-contests h3{margin:0;font-size:15px;font-weight:600}
 .app .topic-map{border-top:1px solid var(--border);padding-top:18px}
-.app .topic-map>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 24px;margin-top:8px}
-.app .main .topic-map button{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch;gap:7px;width:100%;height:auto;min-height:0;padding:10px 8px;margin:0;text-align:left;background:none;border:0;border-radius:8px;box-shadow:none;color:var(--text)}
-.app .main .topic-map button:hover{background:var(--hover)}
-.app .main .topic-map button[aria-pressed=true]{background:var(--accent-soft)}
-.app .topic-map span{display:flex;align-items:baseline;gap:8px;min-width:0}
-.app .topic-map strong{flex:1;min-width:0;font-size:13.5px;font-weight:500}
-.app .topic-map em{font-style:normal;font-size:12.5px;color:var(--warn,#e0a243)}
-.app .topic-map small{font-size:12.5px;color:var(--text-dim);font-variant-numeric:tabular-nums}
-.app .topic-map progress{width:100%;height:4px}
+.app .topic-map header{display:flex;align-items:baseline;gap:14px;min-height:22px}
+.app .main .topic-map .link{height:auto;min-height:0;margin:0;padding:0;background:none;border:0;box-shadow:none;color:var(--accent-strong,var(--accent));font-size:13px}
+.app .topic-map>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.app .main .topic-map>div button{display:inline-flex;align-items:center;gap:7px;height:32px;min-height:0;margin:0;padding:0 12px;background:none;border:1px solid var(--border);border-radius:16px;box-shadow:none;color:var(--text-dim);font-size:13px;font-weight:500}
+.app .main .topic-map>div button:hover{background:var(--hover);color:var(--text)}
+.app .main .topic-map>div button[aria-pressed=true]{background:var(--accent-soft);border-color:transparent;color:var(--text)}
+.app .main .topic-map>div button[data-retry]:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn,#e0a243)}
+.app .topic-map small{font-size:12px;color:var(--text-dim);font-variant-numeric:tabular-nums}
 .app .main .practice-foot{margin-top:28px;padding-top:22px;border-top:1px solid var(--border)}
 .app .solve-weeks header{display:flex;align-items:baseline;gap:12px}
 .app .solve-weeks header small{font-size:13px;color:var(--text-dim)}

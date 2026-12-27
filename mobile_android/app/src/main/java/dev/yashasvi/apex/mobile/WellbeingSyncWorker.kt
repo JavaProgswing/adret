@@ -27,8 +27,7 @@ class WellbeingSyncWorker(
 
     override suspend fun doWork(): Result {
         val store = ApexStore(applicationContext)
-        val token = store.token
-        if (token.isNullOrBlank()) return Result.success() // not paired - nothing to do
+        if (!hasPc(applicationContext)) return Result.success() // not paired - nothing to do
         val client = ApexApiClient.forStore(applicationContext, store)
 
         // Keep the persistent focus guard alive even when usage sharing is off.

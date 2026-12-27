@@ -43,8 +43,8 @@ export function usePage(rows,size,scope=''){
   </nav>:null;
   return [rows.slice(start,start+size),pager];
 }
-export function Chevron({open=false,side=false}){
-  return <svg className="ui-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style={{transform:'rotate('+(side?(open?0:-90):(open?180:0))+'deg)'}}>
+export function Chevron({open=false,side=false,turn}){
+  return <svg className="ui-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style={{transform:'rotate('+(turn??(side?(open?0:-90):(open?180:0)))+'deg)'}}>
     <path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>;
 }

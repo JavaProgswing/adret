@@ -44,4 +44,15 @@ function mergeAppended(current, base, body) {
   if (cur === base || cur.length <= head.length || !cur.startsWith(head)) return null;
   return String(body || '').trimEnd() + cur.slice(head.length);
 }
-module.exports = { STAMP_RE, hhmm, stampLine, appendMoment, parseMoments, mergeAppended };
+// The page was edited on the phone while the desktop had an unsaved edit: the
+// desktop's text stays, and lines only the phone has follow it.
+function keepBoth(current, base, body) {
+  const appended = mergeAppended(current, base, body);
+  const cur = String(current || '');
+  if (appended != null || typeof base !== 'string' || cur.trimEnd() === base.trimEnd()) return appended;
+  const mine = String(body || '');
+  const known = new Set((base + '\n' + mine).split('\n').map((l) => l.trim()));
+  const lost = cur.split('\n').filter((l) => l.trim() && !known.has(l.trim()));
+  return lost.length ? mine.trimEnd() + '\n\n' + lost.join('\n') + '\n' : null;
+}
+module.exports = { STAMP_RE, hhmm, stampLine, appendMoment, parseMoments, mergeAppended, keepBoth };

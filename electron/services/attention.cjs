@@ -132,6 +132,7 @@ function mix(rows){
 }
 function breakdown(days=1,date=require('./workspace.cjs').day()){
   if(![1,7,30].includes(days))throw Error('Choose a day, week or month');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(+new Date(date+'T00:00:00')))throw Error('Choose a valid day');
   const [start,end]=windowFor(date,days);
   const edges=[start];
   const cursor=new Date(start);
@@ -140,7 +141,8 @@ function breakdown(days=1,date=require('./workspace.cjs').day()){
     else cursor.setDate(cursor.getDate()+1);
     edges.push(Math.min(+cursor,end));
   }
-  return {...aggregate(spans(start,end),edges),edges};
+  const first=connection().prepare('SELECT MIN(start_ms) AS at FROM attention_samples').get().at;
+  return {...aggregate(spans(start,end),edges),edges,first};
 }
 function between(from,to){
   return aggregate(spans(windowFor(from)[0],windowFor(to)[1]));

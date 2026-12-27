@@ -1,3 +1,4 @@
+import PhoneCode, { usePhones } from '../ui/PhoneCode.jsx';
 import {Glyph} from '../ui/Art.jsx';
 import {Chevron,Options} from '../ui/Options.jsx';
 import {ReviewControls} from "../workspace/AppBreakdown.jsx";
@@ -182,8 +183,8 @@ export default function Settings({ go }) {
       )}
 
       {tab === "mobile" && <>
-        <CloudWellbeingPanel save={save} setMsg={setMsg} />
         <LanHubPanel setMsg={setMsg} />
+        <CloudWellbeingPanel save={save} setMsg={setMsg} />
       </>}
 
       {tab === "integrations" && <>
@@ -827,42 +828,24 @@ function uniqueRecentApps(rows = []) {
 }
 
 function LanHubPanel({ setMsg }) {
-  const [s, setS] = useState(null);
-  const [busy, setBusy] = useState("");
-  useEffect(() => {
-    api.lanHub.status().then(setS).catch(() => {});
-    return api.lanHub.onChange((next) => setS(next));
-  }, []);
-  // The code expires on its own; re-read status so it disappears on time.
-  useEffect(() => {
-    if (!s?.code) return undefined;
-    const t = setTimeout(() => api.lanHub.status().then(setS), Date.parse(s.code.expiresAt) - Date.now() + 500);
-    return () => clearTimeout(t);
-  }, [s?.code?.expiresAt]);
-
-  async function run(key, fn) {
-    setBusy(key);
-    try { setS(await fn()); } catch (e) { setMsg("Wi-Fi link: " + e.message); }
-    finally { setBusy(""); }
-  }
-
+  const { s, busy, run } = usePhones((text) => setMsg("Phone: " + text));
   if (!s) return null;
   const phones = s.devices || [];
   const time = (value) => new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   return (
     <div className="card set-group">
+      {s.running && <Row label="Link a phone">
+        <button type="button" className="ghost small" disabled={busy === "code"} onClick={() => run("code", api.lanHub.newCode)}>{s.code ? "New code" : "Show code"}</button></Row>}
+      {s.running && <PhoneCode code={s.code} />}
+      {phones.map((d) => <Row key={d.id} label={d.name} sub={"Last seen " + time(d.last_seen_at)}>
+        <button type="button" className="ghost small" disabled={busy === "unlink:" + d.id} onClick={() => run("unlink:" + d.id, () => api.lanHub.unlink(d.id))}>Unlink</button></Row>)}
       <ToggleRow
-        label="Sync over Wi-Fi when the server is down"
+        label="Phones on the same Wi-Fi"
         sub={s.error || "Not encrypted, so only use it on networks you trust."}
         checked={!!s.enabled}
         disabled={busy === "toggle"}
         onChange={() => run("toggle", () => api.lanHub.setEnabled(!s.enabled))}
       />
-      {phones.map((d) => <Row key={d.id} label={d.name} sub={"Last seen " + time(d.last_seen_at)}>
-        <button type="button" className="ghost small" disabled={busy === "unlink:" + d.id} onClick={() => run("unlink:" + d.id, () => api.lanHub.unlink(d.id))}>Unlink</button></Row>)}
-      {s.running && <Row label="Link a phone by code" sub={s.code ? "Works until " + new Date(s.code.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : undefined}>
-        {s.code && <strong className="set-code">{s.code.code}</strong>}
-        <button type="button" className="ghost small" disabled={busy === "code"} onClick={() => run("code", api.lanHub.newCode)}>{s.code ? "New code" : "Show code"}</button></Row>}
     </div>
   );
 }
@@ -963,18 +946,18 @@ function CloudWellbeingPanel({ save, setMsg }) {
 
   return (
     <div className="card set-group">
-      <Row label={paired ? "Connected" : "Not connected"} sub={status?.lastSyncAt ? "Last sync " + time(status.lastSyncAt) : paired ? undefined : "Add your server below, then connect."}>
+      <Row label={paired ? "Your server" : "Sync away from home"} sub={status?.lastSyncAt ? "Last sync " + time(status.lastSyncAt) : paired ? undefined : "Needs a server of your own."}>
         {paired && <button type="button" className="ghost small" onClick={syncNow} disabled={busy === "sync"}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>}
         {paired
           ? <button type="button" className="primary small" onClick={phoneCode} disabled={busy === "code" || !ready}>Add a phone</button>
-          : <button type="button" className="primary small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>{busy === "pair" ? "Connecting…" : "Connect this PC"}</button>}
+          : ready && <button type="button" className="primary small" onClick={pairDesktop} disabled={busy === "pair"}>{busy === "pair" ? "Connecting…" : "Connect this PC"}</button>}
       </Row>
 
       {code && (
         <div className="pairing-qr-card">
           <img className="pairing-qr-img" src={`${apiBase}/pairing-codes/${code.code}/qr.png`} alt={`Pairing code ${code.code}`} width={164} height={164} />
           <div className="pairing-qr-info">
-            <strong>Scan this in Apex Mobile, Settings</strong>
+            <strong>Scan this in Apex on your phone</strong>
             <div className="pairing-qr-code">{code.code}</div>
             <small className="muted">Works once, until {new Date(code.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
           </div>
@@ -987,12 +970,12 @@ function CloudWellbeingPanel({ save, setMsg }) {
       )}
       {status?.lastError && !tokenDead && <p className="error" role="alert">Last sync failed: {status.lastError}</p>}
 
-      <ToggleRow label="Sync phone screen time automatically" checked={!!status?.auto} disabled={!paired} onChange={toggleAuto} />
+      {paired && <ToggleRow label="Sync phone screen time automatically" checked={!!status?.auto} onChange={toggleAuto} />}
 
       {paired && devices.map((d) => <Row key={d.id} label={d.name + (d.id === selfId ? " (this PC)" : "")} sub={d.last_seen_at ? "Last seen " + time(d.last_seen_at) : undefined}>
         <button type="button" className="ghost small" onClick={() => unlink(d)} disabled={busy === "unlink:" + d.id}>Unlink</button></Row>)}
 
-      <details className="set-fold" open={status && !paired ? true : undefined}>
+      <details className="set-fold">
         <summary><span className="set-name">Server</span></summary>
         <TextRow label="Address" placeholder="https://apex.example.com" value={apiBase} onChange={setApiBase} onSave={(v) => save("cloud.apiBase", v)} />
         <TextRow label="Server password" type="password" value={adminToken} onChange={setAdminToken} onSave={(v) => save("cloud.adminToken", v)} />

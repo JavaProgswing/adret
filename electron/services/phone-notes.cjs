@@ -1,9 +1,8 @@
-// Notes written on the phone or the web page. With an Obsidian vault linked
-// they become files in its "Phone" folder, because that is where notes are
-// kept; without one they are added to that day's journal entry.
+// Notes written on the phone or the web page. They join the other notes in the
+// "Phone" folder: as files with an Obsidian vault linked, in Apex without one.
 const crypto = require("node:crypto");
 const db = require("./db.cjs");
-const vault = require("./notes-vault.cjs");
+const notes = require("./notes.cjs");
 
 const FOLDER = "Phone";
 const hash = (text) => crypto.createHash("sha1").update(text).digest("hex").slice(0, 16);
@@ -18,27 +17,16 @@ function receive(note) {
     // Edited on the phone: follow the edit, unless the file was changed here too.
     let link = null;
     try { link = JSON.parse(known); } catch { return false; } // written to the journal earlier
-    if (!link?.file || link.sum === sum || !vault.enabled()) return false;
-    const file = vault.get(link.file);
-    if (!file || hash(file.body.trim()) !== link.sum) return false;
-    vault.update(link.file, { body: body + "\n" });
+    if (!link?.file || link.sum === sum) return false;
+    const kept = notes.get(link.file);
+    if (!kept || hash(String(kept.body || "").trim()) !== link.sum) return false;
+    notes.update(link.file, { body: body + "\n" });
     db.setSetting(key, JSON.stringify({ file: link.file, sum }));
     return true;
   }
-  const from = note.source === "web" ? "Web" : "Phone";
-  const title = String(note.title || `${from} note`).trim().slice(0, 120);
-  if (vault.enabled()) {
-    const made = vault.create({ title, body: body + "\n", folder: FOLDER });
-    db.setSetting(key, JSON.stringify({ file: made.id, sum }));
-    return true;
-  }
-  const date = String(note.date).slice(0, 10), marker = `<!-- apex-mobile-note:${note.id} -->`;
-  const day = db.getDayNote(date), text = String(day?.body || "");
-  db.setSetting(key, date);
-  if (text.includes(marker)) return false;
-  const at = String(note.updated_at || note.created_at || "").slice(11, 16);
-  const addition = `${marker}\n[${from}${at ? " " + at : ""}] ${title}\n${body}`;
-  db.upsertDayNote({ date, body: text.trim() ? `${text.trimEnd()}\n\n${addition}` : addition, isPrivate: day?.private !== 0 });
+  const title = String(note.title || (note.source === "web" ? "Web note" : "Phone note")).trim().slice(0, 120);
+  const made = notes.create({ title, body: body + "\n", folder: FOLDER });
+  db.setSetting(key, JSON.stringify({ file: made.id, sum }));
   return true;
 }
 

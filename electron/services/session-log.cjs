@@ -79,7 +79,9 @@ function history(from,to) {
     if(Object.hasOwn(totals,row.category)) totals[row.category]+=Number(row.seconds)||0;
     if(row.category==='productive') focused.add(row.block_start);
   }
-  return {rows,completed,totals,minutes:totals.productive/60,blocks:focused.size};
+  // Where saved time begins, and the last saved day before this range, so older days are easy to reach.
+  const edge=d.prepare("SELECT MIN(date) AS first,MAX(CASE WHEN date<? THEN date END) AS before FROM activity_sessions WHERE source='timer'").get(from);
+  return {rows,completed,totals,minutes:totals.productive/60,blocks:focused.size,first:edge.first,before:edge.before};
 }
 
 // Do not equate a task's elapsed time with completion or progress percentage.

@@ -16,6 +16,9 @@ import java.util.concurrent.TimeUnit
 // The Wi-Fi link to the desktop's hub (electron/services/lan-hub.cjs): the
 // fallback route ApexApiClient takes when the cloud server can't be reached.
 // Blocking calls - run them off the main thread.
+/** Linked to a PC, through the server or over Wi-Fi alone. */
+fun hasPc(context: Context) = !ApexStore(context).token.isNullOrBlank() || LanLink(context).linked
+
 class LanLink(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("apex_lan", Context.MODE_PRIVATE)
 
@@ -80,6 +83,20 @@ class LanLink(context: Context) {
         save(post("$hub/pair", JSONObject().put("code", code.trim()).put("device_name", deviceName)))
     }
 
+    /** The PC's code names its addresses; one of them is on this network. Only private ones are tried. */
+    fun linkAt(hosts: List<String>, code: String, deviceName: String) {
+        val home = Regex("(10\\.\\d+|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\.\\d+\\.\\d+:\\d+")
+        var last: Throwable? = null
+        for (host in hosts.map { it.trim() }.filter { home.matches(it) }.take(4)) {
+            val json = try { post("http://$host/pair", JSONObject().put("code", code).put("device_name", deviceName)) }
+                catch (e: java.io.IOException) { last = e; continue }
+            save(json)
+            json.optString("name").takeIf { it.isNotBlank() }?.let { hubName = it }
+            return
+        }
+        error(if (last == null) "That is not an Apex code." else "Your PC did not answer. Join the same Wi-Fi as the PC.")
+    }
+
     fun forget() {
         prefs.edit().clear().apply()
     }
@@ -92,12 +109,15 @@ class LanLink(context: Context) {
     // Search, changes, steps and answers from the PC's own engine: Wi-Fi only too.
     fun quick(what: String, body: JSONObject): JSONObject = harborPost("/quick/$what", body)
 
+    /** Notes, days, protection and the journal, as the PC has them. */
+    fun desk(what: String, body: JSONObject = JSONObject()): JSONObject = harborPost("/desk/$what", body)
+
     // The PC's own focus timer: state, start, extend, break, resume, stop.
     fun focus(body: JSONObject): JSONObject = harborPost("/focus/control", body)
 
     private fun harborPost(path: String, body: JSONObject): JSONObject {
         val hub = base ?: rediscover() ?: error("Your PC was not found. Join the same Wi-Fi as the PC.")
-        val tok = token ?: error("Link this phone to your PC first (Settings → Wi-Fi link).")
+        val tok = token ?: error("Link this phone to your PC first, in Settings > Desktop.")
         fun attempt(b: String): JSONObject {
             val req = Request.Builder().url(b + path).header("Authorization", "Bearer $tok")
                 .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()

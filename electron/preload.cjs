@@ -532,7 +532,7 @@ contextBridge.exposeInMainWorld("apex", {
     recent: (opts) => invoke("leisure:recent", opts),
   },
   tracker: {
-    breakdown: days => invoke("tracker:breakdown", days),
+    breakdown: (days, date) => invoke("tracker:breakdown", days, date),
     icons: names => invoke("tracker:icons", names),
     options: p => invoke("tracker:options", p),
     start: () => invoke("tracker:start"),

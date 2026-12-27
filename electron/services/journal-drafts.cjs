@@ -1,6 +1,6 @@
 // Drafts arrive before the autosave delay. Flush them before revoking access
 // on app switch, so the final keystrokes survive a lock.
-const { mergeAppended } = require('./journal-stamps.cjs');
+const { keepBoth } = require('./journal-stamps.cjs');
 function createJournalDrafts(db) {
   const drafts = new Map();
   return {
@@ -17,7 +17,7 @@ function createJournalDrafts(db) {
       for (const [sender, draft] of drafts) {
         try {
           const current = db.getDayNote(draft.date)?.body || '';
-          const merged = mergeAppended(current, draft.base, draft.body);
+          const merged = keepBoth(current, draft.base, draft.body);
           db.upsertDayNote({ ...draft, body: merged ?? draft.body });
           drafts.delete(sender);
         } catch (error) { errors.push(error); }

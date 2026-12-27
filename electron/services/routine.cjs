@@ -250,8 +250,8 @@ function tasksPayload(linkedTask) {
     // Recently-completed too, so the phone list reflects checked-off items.
     const doneRecent = all
       .filter((t) => t.completed && t.completed_at &&
-        Date.now() - new Date(t.completed_at).getTime() < 3 * 86400_000)
-      .slice(0, 10);
+        Date.now() - new Date(t.completed_at).getTime() < 7 * 86400_000)
+      .slice(0, 30);
     rows = [...open, ...doneRecent];
   } catch { rows = []; }
   if (linkedTask && !rows.some((t) => t.id === linkedTask.id)) rows.push(linkedTask);

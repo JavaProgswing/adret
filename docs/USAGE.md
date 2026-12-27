@@ -25,7 +25,7 @@ LeetCode and Codeforces contests are added for you with a **Register** link. Rou
 
 ## Time & focus
 
-- **Timer** and **Session history**: what you timed today and before.
+- **Timer** and **Session history**: what you timed today and before. Use the arrows or pick a date to see any saved day.
 - **App activity**: active time by hour, app and topic. After a few minutes without input, time counts as idle. **Settings > Activity > App categories** sets which apps count as work.
 - **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Apex covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day, each after a short puzzle you can turn off.
 - **Protection** applies to every focus timer. *Off* blocks nothing, *Remind* sends a notification, *Block* covers the app, and *Lock* also keeps the timer from being stopped. **Emergency stop** ends a locked timer.
@@ -59,7 +59,7 @@ Ask a question or say what to do, such as "remind me at six" or "start 45 minute
 
 ## Practice
 
-Pick a set or a topic, start the timer and log how it went. A solved problem returns after 7 days, one with a hint after 3, and a failed one the next day. **Flash sums** trains mental arithmetic. **Profiles** shows your LeetCode, Codeforces and CodeChef numbers.
+Pick a set or a topic, start the timer and log how it went. A solved problem returns after 7 days, one with a hint after 3, and a failed one the next day. **Drills** has seven short games: flash sums, sprint, make 24, number span, grid recall, binary and hex, and Big O. **Profiles** shows your LeetCode, Codeforces and CodeChef numbers.
 
 ## Progress
 
@@ -145,12 +145,24 @@ Apex starts Ollama when needed. Planning, timers, notes and tracking all work wi
 
 Install the app from [`mobile_android/`](../mobile_android/README.md), then choose how it connects:
 
-- **Same Wi-Fi, no server**: in **Settings > Phone** press **Show code**. On the phone open **Settings > Same Wi-Fi link** and enter it. Allow Apex through Windows Firewall on private networks if asked.
+- **On its own**: choose **Just this phone** the first time it opens. Tasks, notes, journal, alarms and focus all work without a PC. Link one later and what you wrote moves over, once.
+- **Same Wi-Fi, no server**: in **Settings > Phone** show the code. On the phone open **Settings > Desktop > Scan the code**, or type the six digits. Allow Apex through Windows Firewall on private networks if asked.
 - **Anywhere**: run the [sync server](../sync_api/README.md), enter its address in **Settings > Phone**, press **Add a phone** and scan the QR code.
+
+Changes made without a connection wait on the phone and are sent when it returns.
 
 The plan reaches the phone within 15 minutes, or at once with **Sync now** in the phone's settings. Phone screen time, tasks, notes, alarms and focus blocks come back the same way.
 
 On the phone, swipe a task right to finish it or left to move it to tomorrow, and tap it for dates, steps, list, repeat, length, reminder and look. Every change can be undone. Long-press the app icon to start focus, add a task, search or write in the journal. The search button finds, adds and moves tasks. On the same Wi-Fi as the computer it also answers questions and replans the day.
+
+Hold a task to select several, then finish, move, sort or delete them together. **Done** shows finished tasks.
+
+With the PC on the same Wi-Fi, the phone also opens:
+
+- **Notes**: read, edit, tick and ask your PC's notes. A note written on the phone is saved in a **Phone** folder.
+- **Journal on your PC**: read and edit past days after you enter the journal passcode. It locks again when you leave the app.
+- **Your days**: focus sessions of any day, time you did not track, and tasks left open. **Add past time** logs work you forgot to time.
+- **Protection on your PC**: what a focus block blocks there.
 
 **Activity > Focus** starts a block on the phone or, on the same Wi-Fi, on your PC. Add five minutes, take a break, go back to work or finish from there, from Today or from the notification. A **Focus** tile can be added to Android's quick settings. During a strict block, a short puzzle opens a blocked app for five minutes. Locked blocks stay shut.
 
@@ -169,7 +181,7 @@ Everything is stored in `Documents\Apex\apex.sqlite`.
 - **That file is not encrypted.** Journal entries, voice notes, notes, tasks, app activity and screen recaps can be read by any program or person with access to your Windows account. The journal passcode locks the page in Apex, not the file. Backups are plain copies too.
 - Assistant chats, **About you** and your Gemini key are encrypted with your Windows account.
 - App activity keeps the app and a general label such as *YouTube*, not the page title, for 32 days.
-- Your sync server receives data over HTTPS and stores it unencrypted. The same Wi-Fi link is not encrypted, so use it on networks you trust.
+- Your sync server receives data over HTTPS and stores it unencrypted. The same Wi-Fi link is not encrypted, so use it on networks you trust. Journal pages you open on the phone are the exception: they are encrypted on the way, which stops someone listening but not someone who can change the traffic.
 
 To protect the file if the PC is lost, turn on device encryption in Windows.
 

@@ -101,12 +101,29 @@ class PhoneFocus(context: Context) {
             .put("started_at", Instant.ofEpochMilli(r.startedAt).toString())
             .put("ended_at", Instant.ofEpochMilli(end).toString())
             .put("minutes", minutes).put("completed", completed))
+        noteTime(r.title, minutes)
         prefs.edit().putString("pending", q.toString())
             .putInt("today_minutes_" + java.time.LocalDate.now(), todayMinutes() + minutes).apply()
         return minutes
     }
 
     fun forgetPaused() = pause(null)
+
+    /** Minutes a timer here already gave this today. */
+    fun minutesFor(title: String): Int = prefs.getInt("on_" + java.time.LocalDate.now() + title.lowercase().hashCode(), 0)
+    private fun noteTime(title: String, minutes: Int) {
+        val today = "on_" + java.time.LocalDate.now()
+        prefs.edit().apply { prefs.all.keys.filter { it.startsWith("on_20") && !it.startsWith(today) }.forEach { remove(it) } }
+            .putInt(today + title.lowercase().hashCode(), minutesFor(title) + minutes).apply()
+    }
+
+    /** Time that was logged by hand. */
+    fun count(title: String, minutes: Int, end: Long) {
+        val day = Instant.ofEpochMilli(end).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        if (day != java.time.LocalDate.now()) return
+        noteTime(title, minutes)
+        prefs.edit().putInt("today_minutes_$day", todayMinutes() + minutes).apply()
+    }
 
     fun todayMinutes(): Int = prefs.getInt("today_minutes_" + java.time.LocalDate.now(), 0)
 

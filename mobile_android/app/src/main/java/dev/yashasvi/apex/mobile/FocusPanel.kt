@@ -226,7 +226,7 @@ class FocusPanel(private val a: MainActivity) {
         ring.setProgress(ringAt, animate = false)
         ringAt = minutes / 60f
         ring.post { ring.setProgress(ringAt) }
-        val today = phone.todayMinutes()
+        val today = maxOf(phone.todayMinutes(), days.minutesToday)
         val paused = phone.paused?.let { it to false } ?: pc.paused?.let { it to true }
         if (paused != null) {
             box.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; drawPaused(this, paused.first, paused.second) })
@@ -307,7 +307,7 @@ class FocusPanel(private val a: MainActivity) {
         }
     }
 
-    private fun publish() { a.scope.launch { FocusDesk.publish(a) } }
+    private fun publish() { a.scope.launch { FocusDesk.publish(a); a.days.load() } }
 
     private fun ended() {
         a.contentFrame.removeCallbacks(tick)
