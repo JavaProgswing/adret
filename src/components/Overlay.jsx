@@ -41,7 +41,12 @@ export default function Overlay(){
   const visible=!put&&!!(timer||after||open||presence!=='focus');
   useEffect(()=>{if(away&&!put)setAway('');},[put]);
   // With nothing to show, the window goes too: a clear one still costs the apps below.
-  useEffect(()=>{api.overlay.setWanted(visible);},[visible]);
+  // It slides out first.
+  useEffect(()=>{
+    if(visible){api.overlay.setWanted(true);return;}
+    const id=setTimeout(()=>api.overlay.setWanted(false),260);
+    return ()=>clearTimeout(id);
+  },[visible]);
   const last=log?.rows.find(r=>r.category==='productive');
   const previous=last?.task_done?null:last;
   const totals=currentTotals(log,timer,now);
@@ -73,7 +78,8 @@ export default function Overlay(){
     const el=document.querySelector('.hud');
     const tell=()=>{const {x,y,width,height}=el.getBoundingClientRect();api.overlay.setShape({x,y,width,height});};
     const watch=new ResizeObserver(tell);watch.observe(el);tell();
-    return ()=>watch.disconnect();
+    el.addEventListener('transitionend',tell);
+    return ()=>{watch.disconnect();el.removeEventListener('transitionend',tell);};
   },[position,open,prefs]);
   async function act(fn){
     if(inFlight.current)return;
@@ -93,6 +99,7 @@ export default function Overlay(){
   const seeThrough=Math.min(100,Math.max(30,Number(prefs.opacity)||100))/100;
   const faded=hover&&!open&&['ctrl','never'].includes(prefs.open);
   return <Hud prefs={prefs} corner={position} category={category} title={title} status={status} open={open}
+    scene={!!timer} done={!timer&&!!after} shown={visible}
     time={timer?focusClock(timer,now):duration(after?after.seconds||log?.rows[0]?.seconds:totals.productive)} fraction={timer?current.fraction:0}
     opacity={!visible?0:open?1:faded?0.2:!timer&&!after&&presence==='smart'?Math.min(0.48,seeThrough):hover?1:seeThrough}
     onHead={open?()=>api.quick.open({route:'focus'}):undefined}

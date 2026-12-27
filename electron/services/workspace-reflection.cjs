@@ -1,3 +1,7 @@
+const {plain,isData}=require('./plain-reply.cjs');
+// Ollama reloads a model when its context size changes, which takes 10 seconds or
+// more. Notes, study and the lens use the same size, so moving between them is free.
+const CONTEXT=8192;
 // Opt-in, ephemeral reflection. Cloud models require an explicit provider choice.
 const db = require('./db.cjs');
 
@@ -34,7 +38,7 @@ async function warm(){
     const loaded=(await running.json()).models||[];
     if(loaded.length)return;
     const res=await fetch(host+'/api/generate',{method:'POST',redirect:'error',signal:AbortSignal.timeout(100000),
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({model,stream:false,keep_alive:'10m',options:{num_ctx:6144},prompt:''})});
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({model,stream:false,keep_alive:'20m',options:{num_ctx:CONTEXT},prompt:''})});
     if(res.ok){await res.json();warmUntil=Date.now()+120000;}
   }catch{/* Optional. The chat request reports connection errors. */}
   finally{warming=false;}
@@ -63,7 +67,7 @@ async function replyText(res,onToken){
   if(!done)throw Error('Ollama stopped mid-reply. Try again.');
   return content;
 }
-async function request({onToken,short=false,timetable=false,fast=false,provider = 'local', system, evidence, json = false, signal, model:requestedModel, images,turns=[]}) {
+async function request({question='',brief=false,onToken,short=false,timetable=false,fast=false,provider = 'local', system, evidence, json = false, signal, model:requestedModel, images,turns=[]}) {
   let timeout,abort;
   try {
     if (!['local','cloud'].includes(provider)) throw Error('Choose local Ollama or Ollama cloud');
@@ -84,14 +88,19 @@ async function request({onToken,short=false,timetable=false,fast=false,provider 
     if (!model) throw Error(images?.length?'Install a local vision model to review screenshots, or paste the proof as text.':provider === 'cloud' ? 'Add a cloud model to Ollama and sign in before using Ollama cloud.' : 'Install a local chat model in Settings to preview reflections.');
     const res = await fetch(`${host}/api/chat`, {
       ...options, method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, stream: !!onToken, ...(fast&&provider==='local'?{keep_alive:images?.length?"2m":"10m",...(/^qwen3/i.test(model)?{think:false}:{})}:{}), ...(json ? {format:'json'} : {}), options: { temperature:timetable?0:0.25, num_predict:timetable?4800:images?.length&&fast?64:short?96:json?1200:650, num_ctx:turns.length?12288:timetable?8192:images?.length&&fast?3072:fast?6144:4096 }, messages: [
+      body: JSON.stringify({ model, stream: !!onToken, ...(fast&&provider==='local'?{keep_alive:images?.length?"2m":"20m",...(/^qwen3/i.test(model)?{think:false}:{})}:{}), ...(json ? {format:'json'} : {}), options: { temperature:timetable?0:0.25, num_predict:timetable?4800:images?.length&&fast?64:short?96:brief?260:json?1200:650, num_ctx:turns.length&&evidence!==undefined?12288:timetable?8192:images?.length&&fast?3072:CONTEXT }, messages: [
         { role: 'system', content: system },
-        { role: 'user', content: JSON.stringify(evidence),...(images?.length?{images}:{}) },
+        ...(evidence===undefined?[]:[{ role: 'user', content: JSON.stringify(evidence),...(images?.length?{images}:{}) }]),
         ...turns.map(({role,content})=>({role:role==='assistant'?'assistant':'user',content})),
+        // Said last and in words, or a small model repeats the data instead of answering.
+        ...(question?[{ role: 'user', content: question+'\n\n(Answer in plain words, not JSON.)' }]:[]),
       ] }),
     });
     if (!res.ok) throw Error(`Ollama returned ${res.status}. Check the selected model in Settings.`);
-    const content = String(await replyText(res,onToken)).replace(/<think>[\s\S]*?<\/think>/g, '').trim().slice(0,timetable?32000:8000);
+    // Nothing is shown while the reply still looks like data.
+    const show=onToken&&!json?text=>{if(!isData(text)&&!/^(?:`{1,3}\w*|[{[])?\s*$/.test(text))onToken(text);}:onToken;
+    const said = String(await replyText(res,show)).replace(/<think>[\s\S]*?<\/think>/g, '').trim().slice(0,timetable?32000:8000);
+    const content = json||timetable?said:plain(said,question);
     if (!content) throw Error('The model returned an empty reflection. Try again.');
     return { ok: true, content, model, provider };
   } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'The model took too long. Try a smaller model or try again.' : e.message }; }

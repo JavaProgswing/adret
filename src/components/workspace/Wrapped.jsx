@@ -51,9 +51,6 @@ export default function Wrapped({go}){
   const goalDays=chart.filter(d=>d.productive>=goal).length;
   const focusDays=chart.filter(d=>d.productive>0).length;
   const total=units.reduce((n,k)=>n+totals[k],0);
-  function ask(){
-    sessionStorage.setItem('apex.assistantStart',JSON.stringify({mode:'overview',period:unit,date:r.to}));go('assistant');
-  }
   function openDay(value){
     // When returning to the current period, keep today available for check-ins.
     if(unit!=='day'&&value===r.next){
@@ -73,7 +70,6 @@ export default function Wrapped({go}){
         <button className="ghost small" aria-label={'Next '+unit} disabled={!r.next} onClick={()=>openDay(r.next)}>›</button>
         {r.to!==today&&<button className="ghost small" onClick={()=>openDay(today)}>Today</button>}
       </div>
-      <button className="ghost small" onClick={ask}>Recap</button>
     </div>
     <div className="wrap-metrics">{units.map(k=><div key={k} data-kind={k}>
       <span><SymbolIcon type={k} size={16}/>{names[k]}{current?.category===k&&<small>Live</small>}</span><b>{duration(totals[k])}</b>

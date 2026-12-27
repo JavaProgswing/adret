@@ -1,6 +1,6 @@
 import {usePage} from '../ui/Options.jsx';
 import DailyLimits from '../DailyLimits.jsx';
-import ZenMode from '../ZenMode.jsx';
+import Shield from '../Shield.jsx';
 import React,{useEffect,useState} from 'react';
 import Focus from './Focus.jsx';
 import useFocusState,{focusClock} from '../../hooks/useFocusState.js';
@@ -40,7 +40,7 @@ export default function TimeHub({go,route}) {
     {(failure||error)&&<div className="product-notice error" role="alert">{failure||error}</div>}
     {timer&&view!=='focus'&&<div className="time-running" data-kind={timer.category}><i/><div><strong>{timer.title}</strong><span>{names[timer.category]}</span></div><time>{focusClock(timer,now)}</time><button className="primary small" onClick={()=>setView('focus')}>Open timer</button></div>}
     {accountability?.exceptions.length>0&&view!=='accountability'&&<div className="time-exception-strip"><span>{accountability.exceptions.length} active · until {new Date(accountability.exceptions[0].expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span><button className="ghost small" onClick={()=>setView('accountability')}>View allowances</button></div>}
-    {view==='shield'&&<><DailyLimits/><ZenMode openSignal={1} onExit={()=>setView('focus')}/></>}
+    {view==='shield'&&<div className="shield-view"><Shield/><DailyLimits/></div>}
     {view==='accountability'&&<AccountabilityPanel go={go}/>}
     {view==='focus'&&<Focus go={navigate} log={log} timer={timer}/>}
     {view==='activity'&&<Insights go={navigate} embedded/>}

@@ -1,7 +1,7 @@
 /* Shared feedback surfaces remain in flow so they cannot cover working controls. */
 .page-loading { padding:36px; color:var(--text-dim); font-size:13px; }
 .accountability-prompt { display:flex; gap:24px; justify-content:space-between; flex-wrap:wrap; padding:20px 24px; margin-bottom:24px; border:1px solid var(--accent); border-radius:12px; background:var(--bg-elev); }
-.accountability-prompt > div:first-child { flex:1 1 240px; }
+.accountability-prompt > .prompt-words { flex:1 1 240px; }
 .accountability-prompt h2 { font-size:17px; font-weight:550; margin:8px 0; }
 .accountability-prompt p { font-size:12px; line-height:1.8; color:var(--text-dim); margin:0; max-width:600px; overflow-wrap:anywhere; }
 .accountability-prompt-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }

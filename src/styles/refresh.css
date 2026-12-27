@@ -42,8 +42,7 @@
 .focus-checkin small { display:block; color:var(--text-faint); font-size:10px; margin-top:14px; }
 .focus-checkin.is-due { border-color:var(--accent); }
 .focus-checkin-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:15px; }
-.focus-shield-panel:not(:empty),.focus-review { margin-top:20px; }
-.focus-shield-panel .zen-panel { margin:0; }
+.focus-review { margin-top:20px; }
 .focus-review { padding:24px; }
 .focus-review h2 { font-size:18px; }
 .focus-review .muted { margin-top:14px; font-size:11px; }

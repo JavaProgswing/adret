@@ -58,7 +58,8 @@ function validate(input={}) {
 async function start(input,startTimer) {
   const data=validate(input);
   if(db.getActiveTimer())return {ok:false,error:'A timer is already running. Finish it before starting a new block.'};
-  const timer=await startTimer({...data,kind:data.mode==='focus'?'task':data.mode,category:data.mode==='focus'?'productive':data.mode,description:data.outcome,preserveExisting:true});
+  const shield=['off','relaxed','strict','locked'].includes(input.shield)?input.shield:undefined;
+  const timer=await startTimer({...data,...(shield?{shield}:{}),kind:data.mode==='focus'?'task':data.mode,category:data.mode==='focus'?'productive':data.mode,description:data.outcome,preserveExisting:true});
   if(timer?.ok===false)return timer;
   if(!timer?.started_at)throw Error('Focus timer could not be started');
   if(data.mode==='focus')connection().prepare('INSERT INTO focus_intentions(started_at,task_id,title,outcome,checkin_minutes,checked_at,lane_id) VALUES(?,?,?,?,?,?,?)').run(timer.started_at,data.task_id,data.title,data.outcome,data.checkin_minutes,timer.started_at,data.lane_id);

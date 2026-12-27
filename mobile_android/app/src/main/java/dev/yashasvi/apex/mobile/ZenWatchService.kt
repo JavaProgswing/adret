@@ -44,6 +44,7 @@ class ZenWatchService : Service() {
 
     private var focusActive = false
     private var endsAt: Long = 0
+    private var startsAt: Long = 0
     private var title: String = "Focus"
     private var intensity: String = "strict"
     private var lastNudgeAt = 0L
@@ -52,21 +53,19 @@ class ZenWatchService : Service() {
     private val excused = HashMap<String, Long>()
     private var strayPkg = ""
     private var straySince = 0L
-    private val accentColor = Color.parseColor("#8FB8EF")
 
     private data class Enforcement(
         val bounce: Boolean,
         val bounceEveryCheck: Boolean,
         val cooldownMs: Long,
         val loud: Boolean,
-        val label: String,
     )
     private fun enforcementFor(i: String): Enforcement = when (i) {
-        "notify" -> Enforcement(false, false, 5 * 60_000L, false, "Focus timer")
-        "relaxed" -> Enforcement(false, false, 90_000L, true, "Focus")
-        "strict" -> Enforcement(true, false, 30_000L, true, "Focus")
-        "locked" -> Enforcement(true, true, 15_000L, true, "Locked block")
-        else -> Enforcement(true, false, 30_000L, true, "Focus")
+        "notify" -> Enforcement(false, false, 5 * 60_000L, false)
+        "relaxed" -> Enforcement(false, false, 90_000L, true)
+        "strict" -> Enforcement(true, false, 30_000L, true)
+        "locked" -> Enforcement(true, true, 15_000L, true)
+        else -> Enforcement(true, false, 30_000L, true)
     }
 
     private val watcher = object : Runnable {
@@ -220,7 +219,7 @@ class ZenWatchService : Service() {
             // background service on aggressive OEMs (ColorOS/MIUI etc.) — the
             // overlay always renders because SYSTEM_ALERT_WINDOW is granted.
             if (Settings.canDrawOverlays(this)) {
-                showBlockOverlay(appLabel, enf.label, locked = enf.bounceEveryCheck, way = if (enf.bounceEveryCheck) null else WayOut(
+                showBlockOverlay(appLabel, locked = enf.bounceEveryCheck, way = if (enf.bounceEveryCheck) null else WayOut(
                     "Open it for 5 minutes", Puzzle.needed(0),
                 ) { excused[pkg] = System.currentTimeMillis() + 5 * 60_000L; hideBlockOverlay() })
                 return // overlay IS the nudge; no need for a notification too
@@ -311,7 +310,7 @@ class ZenWatchService : Service() {
         }
         if (Settings.canDrawOverlays(this)) {
             val left = limits.extrasLeft(group)
-            showBlockOverlay(appLabel, name, locked = false,
+            showBlockOverlay(appLabel, locked = false,
                 spent = if (allowance == 0) "Blocked on this phone" else "${PhoneLimits.time(used.toInt())} used, limit ${PhoneLimits.time(allowance)}",
                 way = if (left == 0) null else WayOut("${PhoneLimits.EXTRA_MINUTES} more minutes ($left left)", Puzzle.needed(PhoneLimits.EXTRA_MAX - left)) {
                     if (limits.extend(group)) hideBlockOverlay()
@@ -338,13 +337,12 @@ class ZenWatchService : Service() {
     // Drawn over the distraction app via TYPE_APPLICATION_OVERLAY. Unlike a
     // background activity start, this is permitted from the background once
     // SYSTEM_ALERT_WINDOW is granted — so it actually works on locked-down
-    // OEMs. Rebuilt only when the blocked app changes (avoids flicker). One
-    // gesture surface: single tap → Home, double tap → end focus (unless
-    // locked). The system blurs whatever is behind it.
+    // OEMs. Rebuilt only when the blocked app changes (avoids flicker). The
+    // screen covers the app fully; its button is the way home.
     private var blockOverlay: View? = null
     private var overlayForApp: String = ""
 
-    private fun showBlockOverlay(appLabel: String, modeLabel: String, locked: Boolean, spent: String? = null, way: WayOut? = null) {
+    private fun showBlockOverlay(appLabel: String, locked: Boolean, spent: String? = null, way: WayOut? = null) {
         val key = appLabel + if (spent != null) "|limit" else ""
         if (blockOverlay != null && overlayForApp == key) return // already up for this app
         hideBlockOverlay()
@@ -358,72 +356,57 @@ class ZenWatchService : Service() {
                 if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setLineSpacing(dp(2).toFloat(), 1f)
             }
+        val soft = Color.parseColor("#D3DBEA")
+        val now = System.currentTimeMillis()
+        // Up the mountain: this block, or today's points when a daily limit is spent.
+        val share = if (spent == null) (now - startsAt).toFloat() / (endsAt - startsAt).coerceAtLeast(1) else pointsShare()
+        val (line, by) = Quotes.next(this)
 
-        // The button and the scrim around the card both leave the app.
-        val goHome = View.OnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            goHomeFromOverlay()
-        }
-
-        // Dim scrim. With cross-window blur the system also frosts the app
-        // behind; the scrim alone carries it on older/limited devices.
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            // A spent limit hides the app fully, or a video could be watched through it.
-            setBackgroundColor(Color.argb(if (spent != null) 250 else 120, 7, 8, 11))
-            setPadding(dp(30), dp(30), dp(30), dp(30))
-            isClickable = true
-            setOnClickListener(goHome)
-            alpha = 0f
-        }
-
-        // The card — left-aligned, calm, no gimmick emblem.
-        val accentBar = View(this).apply {
-            background = GradientDrawable().apply {
-                setColor(accentColor); cornerRadius = dp(2).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(4))
-        }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.START
-            setPadding(dp(26), dp(24), dp(26), dp(22))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#161A20"))
-                cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), Color.parseColor("#2A3038"))
-            }
-            isClickable = true
+            gravity = Gravity.BOTTOM
+            setPadding(dp(26), dp(40), dp(26), dp(36))
         }
-        panel.addView(accentBar)
-        panel.addView(text(modeLabel, 13f, accentColor, true).apply {
-            gravity = Gravity.START
-            setPadding(0, dp(14), 0, 0)
-        })
-        panel.addView(text(appLabel, 22f, Color.parseColor("#F2F5F8"), true).apply {
-            gravity = Gravity.START
-            setPadding(0, dp(7), 0, 0)
-        })
-        val until = if (endsAt > 0) " · ends ${hhmm(endsAt)}" else ""
-        panel.addView(text(
-            if (spent != null) spent else if (locked) "Locked focus$until" else "Back to \"$title\"$until",
-            14f, Color.parseColor("#B4BECA"),
-        ).apply { gravity = Gravity.START; setPadding(0, dp(6), 0, 0) })
+        fun say(view: TextView, top: Int) = panel.addView(view.apply { gravity = Gravity.START; setPadding(0, dp(top), 0, 0) })
+        say(text(if (spent != null) "$appLabel · $spent" else if (locked) "$appLabel opens when this block ends" else "$appLabel is not part of this block", 14f, soft), 0)
+        val quote = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(line, if (line.length > 70) 24f else 28f, Color.WHITE, true).apply { gravity = Gravity.START; setPadding(0, dp(8), 0, 0) })
+            addView(text(by, 14f, soft).apply { gravity = Gravity.START; setPadding(0, dp(8), 0, 0) })
+        }
+        panel.addView(quote)
+        if (spent == null) {
+            val left = ((endsAt - now) / 60_000L).coerceAtLeast(0) + 1
+            say(text(if (endsAt > now) "$title · $left min to the top" else title, 15f, Color.WHITE, true), 18)
+        }
         panel.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            way?.let { drawWayOut(this, it, ::text) }
+            way?.let { drawWayOut(this, it, quote, ::text) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        panel.addView(text("Leave $appLabel", 15f, Color.parseColor("#0C0E12"), true).apply {
-            minHeight = dp(48)
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(accentColor) }
-            setOnClickListener(goHome)
+        panel.addView(text("Leave $appLabel", 15f, Color.parseColor("#101A38"), true).apply {
+            minHeight = dp(50)
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.WHITE) }
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                goHomeFromOverlay()
+            }
             role()
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
-        root.addView(panel, LinearLayout.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.84f).toInt().coerceAtMost(dp(380)),
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        val full = android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        val root = android.widget.FrameLayout(this).apply {
+            isClickable = true
+            alpha = 0f
+            val view = SummitView(context, share.coerceIn(0f, 1f))
+            addView(view, full, full)
+            panel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.wordsTop = panel.getChildAt(0).top }
+            // Large text scrolls instead of being cut off.
+            addView(android.widget.ScrollView(context).apply {
+                isFillViewport = true
+                isVerticalScrollBarEnabled = false
+                addView(panel, full, full)
+            }, full, full)
+        }
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -435,7 +418,6 @@ class ZenWatchService : Service() {
             PixelFormat.TRANSLUCENT,
         )
         params.title = "$appLabel is blocked"
-        applyBlurBehind(params)
 
         runCatching {
             wm.addView(root, params)
@@ -446,21 +428,23 @@ class ZenWatchService : Service() {
             store.bumpBlockedToday(java.time.LocalDate.now().toString())
             // Buzz so the user feels the block land, then a soft scale/fade-in.
             root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            panel.scaleX = 0.92f; panel.scaleY = 0.92f
-            root.animate().alpha(1f).setDuration(160).start()
-            panel.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
-        }
+            root.animate().alpha(1f).setDuration(220).start()
+            for (i in 0 until panel.childCount) panel.getChildAt(i).apply {
+                alpha = 0f; translationY = dp(18).toFloat()
+                animate().alpha(1f).translationY(0f).setStartDelay(120L + 70 * i).setDuration(360).start()
+            }
+        }.onFailure { android.util.Log.w("ApexBlock", "Could not cover $appLabel", it) }
     }
 
     // The way past: one button, then a few short puzzles in its place.
-    private fun drawWayOut(box: LinearLayout, way: WayOut, text: (String, Float, Int, Boolean) -> TextView) {
+    private fun drawWayOut(box: LinearLayout, way: WayOut, quote: View, text: (String, Float, Int, Boolean) -> TextView) {
         val ink = Color.parseColor("#EEF1F5")
         val wide = LinearLayout.LayoutParams.MATCH_PARENT
         val tall = LinearLayout.LayoutParams.WRAP_CONTENT
         fun choice(label: String, size: Float, run: (View) -> Unit) = text(label, size, ink, true).apply {
             minHeight = dp(48)
             setPadding(dp(8), dp(10), dp(8), dp(10))
-            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setStroke(dp(1), Color.parseColor("#4A5563")) }
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#6B0A1230")); setStroke(dp(1), Color.parseColor("#7A8FB0E0")) }
             setOnClickListener { it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); run(it) }
             role()
         }
@@ -468,6 +452,7 @@ class ZenWatchService : Service() {
         fun ask(note: String?) {
             val puzzle = Puzzle.next()
             box.removeAllViews()
+            quote.visibility = View.GONE
             box.addView(text(note ?: "Puzzle ${right + 1} of ${way.puzzles}", 13f, Color.parseColor(if (note == null) "#B4BECA" else "#EDB4AE"), false).apply {
                 gravity = Gravity.START; setPadding(0, dp(18), 0, 0)
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -493,18 +478,12 @@ class ZenWatchService : Service() {
         box.addView(choice(way.label, 15f) { if (limits.puzzle) ask(null) else way.open() }, LinearLayout.LayoutParams(wide, tall).apply { topMargin = dp(18) })
     }
 
-    // Frost the distraction app behind the card (Android 12+). dimAmount is the
-    // graceful fallback when the device has cross-window blur disabled.
-    private fun applyBlurBehind(params: WindowManager.LayoutParams) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        params.flags = params.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND
-        params.dimAmount = 0.5f
-        val wm = getSystemService(WindowManager::class.java)
-        if (wm?.isCrossWindowBlurEnabled == true) {
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            params.blurBehindRadius = dp(24)
-        }
-    }
+    /** Today's points against the goal, as last heard from the PC. */
+    private fun pointsShare(): Float = runCatching {
+        val json = org.json.JSONObject(getSharedPreferences("apex_progress", Context.MODE_PRIVATE).getString("json", null) ?: return 0f)
+        val today = json.getJSONObject("today")
+        if (today.optString("date") == java.time.LocalDate.now().toString()) today.optInt("total").toFloat() / json.optInt("goal", 80).coerceAtLeast(1) else 0f
+    }.getOrDefault(0f)
 
     private fun goHomeFromOverlay() {
         hideBlockOverlay()
@@ -531,7 +510,7 @@ class ZenWatchService : Service() {
         if (own != null) {
             val wasActive = focusActive
             focusActive = !own.isBreak
-            title = own.title; intensity = "relaxed"; endsAt = own.endsAt
+            title = own.title; intensity = "relaxed"; endsAt = own.endsAt; startsAt = own.startedAt
             if (focusActive && !wasActive) { excused.clear(); strayPkg = "" }
             if (!focusActive && wasActive) { hideBlockOverlay(); clearNudge() }
             updateNotification()
@@ -563,6 +542,7 @@ class ZenWatchService : Service() {
                 } ?: run { endsAt = 0L }
                 // A fresh block just started — enforce immediately rather than
                 // waiting up to CHECK_MS.
+                if (!wasActive) startsAt = System.currentTimeMillis()
                 if (!wasActive) { excused.clear(); strayPkg = ""; updateNotification(); warnIfToothless(); checkForeground() }
                 else updateNotification()
             } else if (wasActive) {

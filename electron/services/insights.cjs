@@ -178,4 +178,6 @@ function answer(message,now=new Date()){
   }
   return null;
 }
-module.exports={report,dayPlan,answer};
+/** Shown after a greeting. Empty when nothing is open. */
+function next(now=new Date()){return dueTasks().length?nextUp(now):'';}
+module.exports={report,dayPlan,answer,next};

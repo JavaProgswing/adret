@@ -132,7 +132,7 @@ async function fetchLeetCode(handle, personal=false) {
       medium: byDiff.medium ?? 0,
       hard: byDiff.hard ?? 0,
       contestRank:contest.globalRanking??null,topPercentage:contest.topPercentage??null,
-      ...(personal?await contestDetails(handle):{}),
+      ...(personal?Object.assign({},...await Promise.all([contestDetails(handle),studyDetails(handle)])):{}),
       rating: contest.rating ? Math.round(contest.rating) : null,
       contests: contest.attendedContestsCount ?? 0,
       ranking: m.profile?.ranking ?? null,
@@ -168,6 +168,27 @@ async function contestDetails(handle){
       at:r.contest.startTime*1000
     })).sort((a,b)=>a.at-b.at)};
   }catch{return {};}
+}
+// Solved per topic, and submissions per day for the last months. Both are public on the profile page.
+async function studyDetails(handle,now=new Date()){
+  try{
+    const year=now.getUTCFullYear(),tag='{tagSlug problemsSolved}';
+    const res=await safeFetch('https://leetcode.com/graphql/',{
+      method:'POST',headers:{'Content-Type':'application/json',Referer:'https://leetcode.com/u/'+encodeURIComponent(handle)+'/'},
+      body:JSON.stringify({variables:{username:handle},query:`query Study($username:String!){matchedUser(username:$username){
+        tagProblemCounts{advanced${tag} intermediate${tag} fundamental${tag}}
+        a:userCalendar(year:${year}){submissionCalendar} b:userCalendar(year:${year-1}){submissionCalendar}}}`})
+    },{retries:0,timeoutMs:8000});
+    return studyFrom(res.ok?(await res.json()).data?.matchedUser:null,now);
+  }catch{return studyFrom(null,now);}
+}
+function studyFrom(user,now=new Date()){
+  const tags=Object.values(user?.tagProblemCounts||{}).flat().filter(t=>t?.tagSlug);
+  const since=now/1000-200*86400,days={};
+  for(const c of [user?.b,user?.a])try{
+    for(const [at,n] of Object.entries(JSON.parse(c?.submissionCalendar||'{}')))if(at>=since)days[new Date(at*1000).toISOString().slice(0,10)]=n;
+  }catch{/* a hidden calendar */}
+  return {topics:tags.length?Object.fromEntries(tags.map(t=>[t.tagSlug,t.problemsSolved])):null,days:user?.a||user?.b?days:null};
 }
 async function cfResults(method,params){
   const res=await safeFetch('https://codeforces.com/api/'+method+'?'+new URLSearchParams(params),{},{retries:1,timeoutMs:10000});
@@ -322,6 +343,7 @@ async function refreshSelf() {
       profile.submissions=old.submissions;
       profile.savedSubmissions=true;
     }
+    for(const k of ['topics','days'])if(!profile[k]&&old[k])profile[k]=old[k];
     if(!profile.contestsLog&&old.contestsLog)profile.contestsLog=old.contestsLog;
     if(profile.partial&&old.submissions?.length){
       const combined=new Map([...old.submissions,...profile.submissions].map(s=>[s.problem_id+'|'+s.submitted_at,s]));
@@ -822,6 +844,7 @@ function syncSrmLeaderboardToPeople(rows = []) {
 }
 
 module.exports = {
+  studyFrom,
   selfDue,
   safeFetch,
   fetchLeetCode,

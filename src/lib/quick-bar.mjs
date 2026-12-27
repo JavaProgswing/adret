@@ -24,7 +24,7 @@ const COMMANDS = [
 const PAGES = [...MODULES.map((m) => ({ route: m.id, title: m.label })),
   { route: "plan-schedule", title: "Schedule", words: "classes timetable calendar week" },
   { route: "focus-activity", title: "App activity", words: "screen time apps phone" },
-  { route: "focus-shield", title: "Protection", words: "limits block apps shield" },
+  { route: "focus-shield", title: "Protection", words: "limits block apps shield distraction lock" },
   { route: "music", title: "Music", words: "spotify playlist" }];
 const TILES = { today: "sun", plan: "task", focus: "timer", notes: "pen", journal: "book", assistant: "spark", practice: "dsa", progress: "chart", network: "net", settings: "window", "plan-schedule": "calendar", "focus-activity": "phone", "focus-shield": "shield", music: "play" };
 export const LABELS = { task: "Task", project: "Project", track: "Track", topic: "Topic", note: "Note", person: "Person", class: "Class", page: "Page", setting: "Setting", command: "Action", tip: "", ask: "Ask", add: "Add", do: "Do" };

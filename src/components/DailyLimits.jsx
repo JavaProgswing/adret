@@ -20,27 +20,23 @@ export default function DailyLimits(){
   }
   if(!data)return error?<div className="product-notice error" role="alert">{error}</div>:null;
   return <section className="settings-panel daily-limits">
-    <label className="preference-row">
-      <span className="fill"><strong>Daily limits</strong><small>When time runs out, Apex covers the screen. Lower limits apply now, higher ones from tomorrow.</small></span>
+    <label className="shield-head"><h2>Daily limits</h2>
       <input role="switch" type="checkbox" aria-label="Daily limits" checked={data.enabled} onChange={e=>save({enabled:e.target.checked})}/>
     </label>
-    <label className="preference-row" data-off={!data.enabled||undefined}>
-      <span className="fill"><strong>Puzzle for extra time</strong><small>Two short questions before the 10 more minutes.</small></span>
-      <input role="switch" type="checkbox" aria-label="Puzzle for extra time" disabled={!data.enabled} checked={data.puzzle} onChange={e=>save({puzzle:e.target.checked})}/>
-    </label>
     {error&&<div className="product-notice error" role="alert">{error}</div>}
-    {data.groups.map(g=>{
+    {data.enabled&&data.groups.map(g=>{
       const max=g.limit===null?null:g.limit+g.extra,full=max!==null&&g.used>=max;
-      return <div key={g.key} className="limit-row" data-full={full||undefined} data-off={!data.enabled||undefined}>
+      return <div key={g.key} className="limit-row" data-full={full||undefined}>
         <Tile kind={{games:'pad',social:'chat'}[g.key]||'video'}/><div className="limit-name"><strong>{g.label}</strong>
           <small>{time(g.used)} on this PC{max===null?'':' of '+time(max)}{g.phone.average>0&&' · phone '+time(g.phone.today)+' today, '+time(g.phone.average)+' a day this week'}</small></div>
         <div className="limit-bar" aria-hidden="true"><i style={{width:(max===null?0:max===0?100:Math.min(100,g.used/max*100))+'%'}}/></div>
-        <select aria-label={g.label+' limit'} disabled={!data.enabled} value={String(g.tomorrow!==undefined?g.tomorrow:g.limit)}
+        <select aria-label={g.label+' limit'} value={String(g.tomorrow!==undefined?g.tomorrow:g.limit)}
           onChange={e=>save({limits:{[g.key]:e.target.value==='null'?null:+e.target.value}})}>
           {data.choices.map(n=><option key={n} value={n}>{choice(n)}</option>)}<option value="null">No limit</option>
         </select>
         {g.tomorrow!==undefined&&<small className="limit-tomorrow">{choice(g.tomorrow)} starts tomorrow. Today stays at {choice(g.limit).toLowerCase()}.</small>}
       </div>;})}
-    <small className="subtle">Study videos on YouTube are not counted. Phone limits are set on the phone.</small>
+    {data.enabled&&<label className="limit-puzzle"><span>Solve a puzzle for 10 more minutes</span>
+      <input role="switch" type="checkbox" aria-label="Puzzle for extra time" checked={data.puzzle} onChange={e=>save({puzzle:e.target.checked})}/></label>}
   </section>;
 }

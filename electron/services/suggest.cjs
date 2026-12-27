@@ -109,7 +109,12 @@ function list(now=new Date()){
     if(t.steps?.length>1&&t.steps.every(s=>s.d))add({id:'steps:'+t.id,tone:'good',tile:'task',title:name(t)+' has every step ticked',detail:'',action:'Mark it done',edit:{label:'Marked done',changes:[change(t,{done:true})]}});
   }
   const rank={now:0,good:1,warn:2,idea:3};
-  return out.sort((a,b)=>rank[a.tone]-rank[b.tone]).slice(0,5);
+  return out.sort((a,b)=>rank[a.tone]-rank[b.tone]).slice(0,5).map(s=>{
+    const ids=s.start?[s.start.task_id]:s.guide?[s.guide.task_id]:s.edit?.changes.map(c=>c.id)||[];
+    const t=ids.length===1&&tasks.find(x=>x.id===ids[0]);
+    // The one task it names, so the card can wear that task's colour.
+    return t&&s.title.startsWith(name(t))?{...s,about:{title:t.title,category:t.category,look:t.look}}:s;
+  });
 }
 /** Typical time for this kind of task: the median logged on the last finished ones in its list. */
 function typical(category){

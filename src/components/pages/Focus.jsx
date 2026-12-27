@@ -2,7 +2,6 @@ import {Spot} from '../ui/Art.jsx';
 import Fold from '../ui/Fold.jsx';
 import React,{useEffect,useState} from 'react';
 import api from '../../lib/api.js';
-import ZenMode from '../ZenMode.jsx';
 import QuickFocus from '../workspace/QuickFocus.jsx';
 import {SessionRows,TimeSummary} from '../workspace/TimeSummary.jsx';
 
@@ -50,6 +49,5 @@ export default function Focus({go,log,timer}) {
           <button className="ghost" disabled={!parking.trim()}>Save</button></form>{message&&<p role="status">{message}</p>}</Fold>
       </aside>
     </div>
-    <ZenMode hideIdle/>
   </div>;
 }

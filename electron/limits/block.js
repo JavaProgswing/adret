@@ -7,6 +7,7 @@ function ask(q) {
   const wrong = q.right === false;
   $("more").hidden = true;
   $("next").hidden = true;
+  $("line").hidden = true;
   $("puzzle").hidden = false;
   $("note").textContent = wrong ? "Not quite. Here is a new one." : `Puzzle ${q.step} of ${q.of}`;
   $("ask").textContent = q.ask;
@@ -25,10 +26,14 @@ function ask(q) {
 }
 
 window.limit.onShow((info) => {
-  $("head").textContent = `${info.label}: done for today`;
-  $("sub").textContent = info.limit ? `${info.used} of ${info.limit} minutes used on this PC.` : "Set to 0 minutes a day on this PC.";
-  $("next").hidden = !info.next;
-  $("task").textContent = info.next || "";
+  const line = globalThis.apexQuote(info.quotes);
+  $("scene").innerHTML = globalThis.apexSummit({ share: info.day?.share });
+  $("head").textContent = info.limit ? `${info.label} · ${info.used} of ${info.limit} min used today` : `${info.label} · blocked on this PC`;
+  $("quote").textContent = line.text;
+  $("by").textContent = line.by;
+  $("next").hidden = !info.next && !info.day?.text;
+  $("day").textContent = info.day?.text || "";
+  $("task").textContent = info.next ? "Next: " + info.next : "";
   $("more").hidden = info.extensions < 1;
   $("more").textContent = `10 more minutes (${info.extensions} left)`;
   $("study").hidden = !info.study;

@@ -10,7 +10,6 @@ import api from '../../lib/api.js';
 import {MarkdownBlock} from '../../lib/markdown.jsx';
 import {PageHeader} from '../ui/ProductUI.jsx';
 import {localDay} from '../workspace/WorkspaceControls.jsx';
-const RECAPS=[['day','Today'],['week','This week'],['month','This month']];
 // The conversation survives a route change, with a reply that is still being written.
 let work=null;
 export default function Assistant({go}) {
@@ -90,25 +89,15 @@ export default function Assistant({go}) {
   const latest=useRef({});
   latest.current={provider,date,period,useWorkspace,input,messages,noteIds};
   function loadHistory(){api.assistant.history().then(h=>{if(h)setArchive(h);}).catch(e=>setError(e.message));}
-  /** Opens the saved recap for this period, or writes one. */
-  async function recap(kind,to=localDay(),fresh=false){
-    if(busy||acting)return;
-    if(!prefs?.workspace){setNotice('Turn on tasks and progress in Settings > Assistant to get recaps.');return;}
-    const id=({day:'nightly',week:'weekly',month:'monthly'})[kind]+':'+to;
-    const saved=await api.assistant.history().catch(()=>null);
-    if(!fresh&&saved?.chats.some(c=>!c.unavailable&&c.id===id))return reopen(id);
-    reset();setNoteIds([]);setProvider('local');setUseWorkspace(true);setPeriod(kind);setDate(to);
-    send('Summarize my '+kind+' using the Wrapped totals. Mention one concrete result and one useful next step.',{date:to,period:kind,provider:'local',workspace:true,noteIds:[]});
-  }
   useEffect(()=>{
     const open=e=>{
       if(busy||input||(messages.length&&!persisted.current)){setNotice('Saved in Chats.');loadHistory();return;}
       reopen(e.detail.id);
     };
     const ask=e=>{if(!busy)setInput(e.detail);};
-    window.addEventListener('apex:recap',open);
+    window.addEventListener('apex:open-chat',open);
     window.addEventListener('apex:ask',ask);
-    return ()=>{window.removeEventListener('apex:recap',open);window.removeEventListener('apex:ask',ask);};
+    return ()=>{window.removeEventListener('apex:open-chat',open);window.removeEventListener('apex:ask',ask);};
   },[busy,input,messages.length]);
   function blank(){
     generation.current++;thread.current=null;request.current='';persisted.current=false;setMessages([]);setInput('');setError('');setNotice('');setBusy(false);setPartial('');
@@ -132,8 +121,9 @@ export default function Assistant({go}) {
     catch(e){if(revision===generation.current)setError(e.message);}
   }
   async function removeChat(id){
-    if(!confirm('Delete this saved conversation?'))return;
-    try{setArchive(await api.assistant.forget(id));if(thread.current===id){work=null;blank();}}
+    const ids=[id].flat();
+    if(!confirm(ids.length>1?'Delete '+ids.length+' old recaps?':'Delete this saved conversation?'))return;
+    try{for(const one of ids)setArchive(await api.assistant.forget(one));if(ids.includes(thread.current)){work=null;blank();}}
     catch(e){setError(e.message);}
   }
   useEffect(()=>{
@@ -151,12 +141,10 @@ export default function Assistant({go}) {
       if(start.message)setInput(start.message);
       if(start.noteId)setNoteIds([start.noteId]);
     }
-    const review=start?.mode==='overview'&&!start.recap?start:null;
     const resume=work;if(!resume?.pending)work=null;
     api.assistant.preferences().then(async p=>{
       if(!alive)return;
       setPrefs(p);setUseWorkspace(p.workspace&&!isolated.current);
-      if(review)setQueued({period:review.period||'day',date:review.date||localDay()});
       if(!p.notes)setNoteIds([]);
       if(start?.recap&&p.workspace){
         try{const saved=await api.assistant.restore(start.recap);if(alive)apply(saved);}
@@ -173,16 +161,13 @@ export default function Assistant({go}) {
       if(p.notes){const rows=await api.notes.list({limit:200});if(alive)setNotes(rows||[]);}
     }).catch(e=>{if(alive)setError(e.message);});
     loadHistory();
-    const recapOff=api.assistant.onRecap?.(()=>loadHistory());
     const stream=api.assistant.onPartial?.(chunk=>{if(chunk.request===request.current)setPartial(chunk.text);});
     return()=>{
-      alive=false;generation.current++;stream?.();recapOff?.();
+      alive=false;generation.current++;stream?.();
       const {provider,date,period,useWorkspace,noteIds,input,messages}=latest.current;
       if(!work&&(input||messages.length||thread.current))work={id:thread.current,input,messages,options:{provider,date,period,workspace:useWorkspace,noteIds},persisted:persisted.current};
     };
   },[]);
-  const [queued,setQueued]=useState(null);
-  useEffect(()=>{if(queued&&prefs){setQueued(null);recap(queued.period,queued.date);}},[queued,prefs]);
   useEffect(()=>{if(messages.length||busy)bottom.current?.scrollIntoView({block:'nearest'});},[messages,busy]);
   function send(value=input,over={}){
     const text=value.trim();if(!text||busy||acting||!prefs)return;
@@ -234,7 +219,6 @@ export default function Assistant({go}) {
               {showPriority&&priority&&<button type="button" className="ghost wide" onClick={()=>send('Help me get started on my pinned task: '+priority.title)}><Tile of={[priority.title]}/><strong>{priority.title}</strong><small>Pinned for today. Break it into steps</small></button>}
               {starters.map(s=><button key={s.text} type="button" className="ghost" disabled={!prefs} onClick={()=>send(s.send||s.text)}><Tile kind={/^Plan/.test(s.text)?'calendar':/time go/.test(s.text)?'chart':/behind/.test(s.text)?'flame':/^Quiz/.test(s.text)?'help':'bulb'}/><strong>{s.text}</strong>{s.hint&&<small>{s.hint}</small>}</button>)}
             </div>
-            {prefs?.workspace&&useWorkspace&&!noteIds.length&&<div className="ask-recaps"><span>Recap</span>{RECAPS.map(([key,label])=><button key={key} type="button" className="ghost small" onClick={()=>recap(key)}>{label}</button>)}</div>}
           </div>}
           {messages.map(message=>message.role==='user'?(message.scheduled?null:<p key={message.id} className="journal-asked">{recapTitle(message.content)}</p>):<article key={message.id} className="ask-reply">
             {message.draft?<ActionCard message={message} busy={acting||busy} perform={perform} go={go}/>:<>

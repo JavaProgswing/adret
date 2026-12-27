@@ -21,7 +21,7 @@ async function run(id,action,use){
   const accountability=require('./accountability.cjs');
   const row=accountability.find(id);
   if(!row||row.handled_at)return {ok:true};
-  if(!actionsFor(row).some(([a])=>a===action))throw Error('Choose one of the answers.');
+  if(action!=='dismiss'&&!actionsFor(row).some(([a])=>a===action))throw Error('Choose one of the answers.');
   const rest=async(mode,planned_minutes)=>{
     if(row.data.started_at){
       const stopped=await use.stop(row.data.started_at);

@@ -61,9 +61,13 @@
 .app .list-motion{position:relative}
 
 /* One change worth making today */
-.app .suggestion{display:flex;align-items:center;gap:13px;margin:0 0 18px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--bg-elev)}
+.app .suggestion{display:flex;align-items:center;gap:13px;margin:0 0 18px;padding:14px 16px;border-radius:16px;
+  --card:hsl(var(--h,220) 42% 25%);--ink:hsl(var(--h,220) 80% 95%);--soft:hsl(var(--h,220) 55% 84%);--button:hsl(var(--h,220) 80% 82%);--button-label:hsl(var(--h,220) 60% 14%);background:var(--card);color:var(--ink)}
+[data-theme=light] .app .suggestion{--card:hsl(var(--h,220) 78% 87%);--ink:hsl(var(--h,220) 60% 15%);--soft:hsl(var(--h,220) 45% 27%);--button:hsl(var(--h,220) 62% 27%);--button-label:#fff}
+.app .suggestion>.tile{width:40px;height:40px;border-radius:12px;color:var(--soft);background:color-mix(in srgb,var(--soft) 16%,transparent)}
+.app .suggestion>button.ghost{background:color-mix(in srgb,var(--soft) 14%,transparent);color:var(--ink)}.app .suggestion>button.ghost:not(:disabled):hover{background:color-mix(in srgb,var(--soft) 26%,transparent);color:var(--ink)}
 .app .suggestion>div{flex:1;min-width:0;display:grid;gap:1px}
-.app .suggestion strong{font-size:14.5px;font-weight:550}.app .suggestion small{font-size:13px;color:var(--text-dim)}.app .suggestion small[role=alert]{color:var(--bad)}
+.app .suggestion strong{font-size:14.5px;font-weight:550}.app .suggestion small{font-size:13px;color:var(--soft)}.app .suggestion small[role=alert]{color:var(--ink);font-weight:600}
 @media(max-width:640px){.app .suggestion{flex-wrap:wrap}.app .suggestion>div{flex-basis:70%}}
 
 @media(prefers-reduced-motion:no-preference){
@@ -79,3 +83,82 @@
   .app .opt-menu:popover-open{animation:menu-in .14s ease-out}
   @keyframes menu-in{from{opacity:0;transform:translateY(-5px)}}
 }
+
+/* Shield: one line in the timer card, one row on Protection */
+.app .shield-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;margin:2px 0 0;font-size:13px;color:var(--text-dim)}
+.app .shield-line svg{color:var(--accent-strong,var(--accent))}
+.app .shield-line[data-alert]{color:var(--warn,#e0a243)}
+.app .shield-apps{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--text-dim)}
+.app .shield-apps>span{display:inline-flex}
+.app .shield-view{display:flex;flex-direction:column}
+
+/* Practice */
+.app .topic-map h3,.app .solve-weeks h3,.app .next-contests h3{margin:0;font-size:15px;font-weight:600}
+.app .topic-map{border-top:1px solid var(--border);padding-top:18px}
+.app .topic-map>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 24px;margin-top:8px}
+.app .main .topic-map button{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch;gap:7px;width:100%;height:auto;min-height:0;padding:10px 8px;margin:0;text-align:left;background:none;border:0;border-radius:8px;box-shadow:none;color:var(--text)}
+.app .main .topic-map button:hover{background:var(--hover)}
+.app .main .topic-map button[aria-pressed=true]{background:var(--accent-soft)}
+.app .topic-map span{display:flex;align-items:baseline;gap:8px;min-width:0}
+.app .topic-map strong{flex:1;min-width:0;font-size:13.5px;font-weight:500}
+.app .topic-map em{font-style:normal;font-size:12.5px;color:var(--warn,#e0a243)}
+.app .topic-map small{font-size:12.5px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.app .topic-map progress{width:100%;height:4px}
+.app .main .practice-foot{margin-top:28px;padding-top:22px;border-top:1px solid var(--border)}
+.app .solve-weeks header{display:flex;align-items:baseline;gap:12px}
+.app .solve-weeks header small{font-size:13px;color:var(--text-dim)}
+.app .solve-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);grid-template-columns:repeat(18,minmax(0,1fr));gap:4px;max-width:520px;margin:14px 0}
+.app .solve-grid i{aspect-ratio:1.45;border-radius:4px;background:var(--border)}
+.app .solve-grid i[data-n="1"]{background:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.app .solve-grid i[data-n="2"]{background:color-mix(in srgb,var(--accent) 72%,var(--border))}
+.app .solve-grid i[data-n="3"]{background:var(--accent)}
+.app .solve-weeks p{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0;font-size:13.5px;color:var(--text-dim)}
+.app .solve-weeks b{color:var(--text);font-weight:600}
+.app .main .next-contests button{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;height:auto;min-height:0;margin:0;padding:12px 0;text-align:left;background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;color:var(--text);white-space:normal}
+.app .main .next-contests button:last-child{border-bottom:0}
+.app .main .next-contests button:hover strong{color:var(--accent-strong,var(--accent))}
+.app .next-contests strong{display:block;font-size:14px;font-weight:500}
+.app .next-contests small{display:block;margin-top:2px;font-size:12.5px;color:var(--text-dim)}
+
+/* Notes: checklists and recent notes */
+.app .note-lists>header>[role=status]{margin-left:auto;font-size:13px;color:var(--text-dim)}
+.app .note-lists .link-button{font-size:13px}
+.app .list-choice{display:grid;gap:2px}
+.app .list-choice form{display:flex;gap:8px;margin-bottom:6px}
+.app .list-choice form input{flex:1;min-width:0}
+.app .list-choice label{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:8px;font-size:13.5px;cursor:pointer}
+.app .list-choice label:hover{background:var(--hover)}
+.app .list-choice label span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .list-choice small{font-size:12.5px;color:var(--text-dim)}
+.app .note-items{padding:0 0 14px 52px}
+.app .note-item{display:flex;align-items:center;gap:12px;padding-left:calc(var(--depth)*22px);min-height:36px;border-radius:8px}
+.app .note-item>input[type=checkbox],.app .list-choice input[type=checkbox]{flex:0 0 auto;width:17px;height:17px;margin:0;accent-color:var(--accent)}
+.app .note-item>input:not([type=checkbox]){flex:1;min-width:0;min-height:32px;font-size:14px}
+.app .main .note-item>.note-text{flex:1;min-width:0;height:auto;min-height:32px;padding:5px 0;margin:0;text-align:left;white-space:normal;overflow-wrap:anywhere;background:none;border:0;box-shadow:none;font-size:14px;font-weight:400;line-height:1.5;color:var(--text);cursor:text}
+.app .note-item[data-done]>.note-text{color:var(--text-dim);text-decoration:line-through}
+.app .main .note-item>.note-drop{flex:0 0 auto;width:30px;height:30px;min-height:0;padding:0;margin:0;border:0;border-radius:8px;background:none;box-shadow:none;font-size:17px;color:var(--text-dim);opacity:0}
+.app .note-item:is(:hover,:focus-within)>.note-drop{opacity:1}
+.app .main .note-item>.note-drop:hover{background:var(--hover);color:var(--text)}
+.app .note-items>form{display:flex;gap:8px;margin-top:8px}
+.app .note-items>form input{flex:1;min-width:0;min-height:36px}
+.app .note-items>.link-button{margin:6px 0 2px}
+.app .note-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:8px}
+.app .main .note-cards button{display:grid;grid-template-rows:auto 1fr auto;gap:6px;height:auto;min-height:118px;margin:0;padding:14px 16px;text-align:left;white-space:normal;background:var(--bg-elev);border:1px solid transparent;border-radius:12px;box-shadow:none;color:var(--text)}
+.app .main .note-cards button:hover{border-color:var(--border-strong)}
+.app .note-cards strong{font-size:14px;font-weight:600}
+.app .note-cards p{margin:0;font-size:13px;font-weight:400;line-height:1.5;color:var(--text-dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.app .note-cards small{font-size:12.5px;font-weight:400;color:var(--text-dim)}
+
+/* Journal, locked */
+.app .journal-page .journal-lock-wrap{width:100%;max-width:820px;margin:7vh auto 0}
+.app .journal-page .journal-lock-card.journal-gate{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);justify-items:stretch;width:100%;max-width:none;margin:0;padding:0;overflow:hidden;border-radius:18px;text-align:left}
+.app .gate-scene{position:relative;isolation:isolate;min-height:330px;padding:26px 28px;display:grid;align-content:end;color:#fff;text-shadow:0 1px 6px rgb(8 16 44/.45)}
+.app .gate-scene>.day-scene{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.app .gate-scene::after{content:"";position:absolute;inset:0;z-index:0;box-shadow:inset 0 -150px 90px -50px rgb(8 16 44/.7)}
+.app .gate-scene :is(small,strong,p){position:relative;z-index:1;display:block;margin:0;color:#fff}
+.app .gate-scene small{font-size:14px}
+.app .gate-scene strong{font-size:26px;font-weight:600;letter-spacing:-.5px}
+.app .gate-scene p{margin-top:8px;font-size:13.5px}
+.app .gate-body{display:grid;align-content:center;padding:32px 34px;min-width:0}
+.app .gate-body .gate-more{flex-wrap:wrap;margin-top:12px}
+@container (max-width:640px){.app .journal-page .journal-lock-card.journal-gate{grid-template-columns:minmax(0,1fr)}.app .gate-scene{min-height:170px}}

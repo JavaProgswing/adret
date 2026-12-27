@@ -1,4 +1,4 @@
-import {Tile} from '../ui/Art.jsx';
+import NoteLists from '../workspace/NoteLists.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../lib/api.js';
 import { MarkdownBlock } from '../../lib/markdown.jsx';
@@ -9,12 +9,9 @@ import { ago, renderMarkdown } from './Notes.jsx';
 // Writing happens in Obsidian. Here the same notes can be found, read, and
 // worked on with a local model; it changes a file only when asked to.
 const TASKS = [['summary', 'Summarise'], ['quiz', 'Quiz me'], ['gaps', 'Find gaps'], ['clean', 'Clean up']];
-const BOX = /^\s*[-*]\s+\[([ xX])\]\s+(.+)$/;
-/** Notes that hold a checklist: how far along each is and what comes next. */
-const checklists = (notes) => notes.map((n) => {
-  const items = n.body.split('\n').map((l) => BOX.exec(l)).filter(Boolean), next = items.find((m) => m[1] === ' ');
-  return { n, total: items.length, done: items.filter((m) => m[1] !== ' ').length, next: next?.[2].replace(/[*`]/g, '').replace(/:$/, '') };
-}).filter((c) => c.total > 1 && c.next).slice(0, 6);
+/** The first words of a note as plain text. */
+const glimpse = (body) => body.replace(/^#{1,6}\s.*$/gm, ' ').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]|\[([^\]]+)\]\([^)]*\)/g, '$1$2')
+  .replace(/^\s*(?:[-*+]\s+)?\[[ xX]\]\s*|^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, '').replace(/https?:\/\/\S+|[*_`|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 150);
 
 export default function VaultNotes({ onUnlink }) {
   const [list, setList] = useState(null), [query, setQuery] = useState(''), [note, setNote] = useState(null), [error, setError] = useState('');
@@ -80,7 +77,7 @@ export default function VaultNotes({ onUnlink }) {
   }
 
   const [rows, pager] = usePage(list || [], 12, query);
-  const full = (list || []).filter((n, _i, all) => n.body.length > 300 && all.filter((x) => x.title === n.title).length === 1), lists = checklists(list || []);
+  const full = (list || []).filter((n, _i, all) => n.body.length > 300 && all.filter((x) => x.title === n.title).length === 1), recent = (list || []).filter((n) => !/^\s*[-*+]\s+\[[ xX]\]/m.test(n.body) && glimpse(n.body)).slice(0, 3);
   const starters = ['What was I working on last?', full[0] && `Quiz me on ${full[0].title}`, full[1] && `What do my notes say about ${full[1].title}?`].filter(Boolean);
   return <div className="product-page vault-notes">
     <PageHeader eyebrow="Notes" actions={<>
@@ -118,11 +115,12 @@ export default function VaultNotes({ onUnlink }) {
             <button type="button" className="ghost small" onClick={() => create(note ? `${note.title} - ${reply.heading || reply.ask}`.slice(0, 100) : reply.ask.slice(0, 80), reply.text)}>Save as a new note</button>
           </div>}
         </article>}
-        {!note && !reply && lists.length > 0 && <section className="work-list"><header><h2>Checklists</h2></header>
-          {lists.map((c) => <article className="work-row" key={c.n.id}><Tile of={[c.n.title, c.n.folder]} other="task" />
-            <button type="button" className="row-open" onClick={() => pick(c.n.id)}><strong>{c.n.title}</strong><small>Next: {c.next}</small></button>
-            <span className="work-side"><span className="work-progress"><progress max={c.total} value={c.done} aria-label={'Done in ' + c.n.title} /><small>{c.done}/{c.total}</small></span></span>
-          </article>)}</section>}
+        {!note && !reply && list && <>
+          <NoteLists onOpen={pick} onError={setError} />
+          {recent.length > 0 && <section className="work-list"><header><h2>Recent</h2></header><div className="note-cards">
+            {recent.map((n) => <button key={n.id} type="button" onClick={() => pick(n.id)}><strong>{n.title}</strong><p>{glimpse(n.body)}</p><small>{[n.folder?.split('/').pop(), ago(n.updated_at)].filter(Boolean).join(' · ')}</small></button>)}
+          </div></section>}
+        </>}
         {note && <div className="note-rendered">{note.body.trim() ? renderMarkdown(note.body, { vaultId: note.id, onLink: follow, onTag: (t) => setQuery(t), onTask: tick }) : <p className="muted">This note is empty.</p>}</div>}
         {note?.backlinks?.length > 0 && <div className="vault-help"><small>Linked from</small>{note.backlinks.map((n) => <button key={n.id} type="button" className="ghost small" onClick={() => pick(n.id)}>{n.title}</button>)}</div>}
       </section>

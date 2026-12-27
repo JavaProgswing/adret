@@ -359,7 +359,6 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .ask-starters .wide{grid-column:1/-1}
 .app .ask-starters strong{font-size:14px;font-weight:500;color:var(--text)}
 .app .ask-starters small{font-size:13px;line-height:1.5;color:var(--text-dim);font-weight:400}
-.app .ask-recaps{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--text-dim);font-size:13px}
 .app .ask-thread .journal-asked{margin:22px 0 14px auto;max-width:85%;padding:10px 14px;border-radius:14px}
 .app .ask-thread .journal-asked:first-child{margin-top:0}
 .app .ask-reply .reply-actions{display:flex;align-items:center;gap:4px;margin:10px 0 0 -10px;opacity:.75}
@@ -466,9 +465,7 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .topic-people .link-button{background:none!important;border:0!important;box-shadow:none!important;padding:0;min-height:0;height:auto;color:var(--accent-strong,var(--accent));font-size:13px;font-weight:400}
 .app .topic-ideas{display:grid;gap:28px}.app .topic-ideas h3{margin:0 0 6px;font-size:15px}
 @media(max-width:820px){.app .topic-desk{grid-template-columns:minmax(0,1fr)}.app .topic-desk>aside{position:static;max-height:240px}}
-.app .main .time-hub :is(.product-panel,.settings-panel,.zen-panel){background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;max-width:none;width:100%}
-.app .main .time-hub .zen-panel{margin:28px 0 0!important;padding:24px 0 0!important;border-top:1px solid var(--border)!important}
-.app .main .time-hub .shield-policy{background:none;border:0;padding:0}
+.app .main .time-hub :is(.product-panel,.settings-panel){background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;max-width:none;width:100%}
 .app .main .time-hub .accountability-panel{max-width:none}
 .app .main .time-hub .saved-sessions>.block-between select{width:auto;min-width:150px}
 .app .main .time-hub .settings-panel>.preference-row:first-child{border-top:0}
@@ -482,7 +479,6 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .topic-people .link-button{text-decoration:none}.app .topic-people .link-button:hover{text-decoration:underline}
 .app .modal :is(.section-label,.card-title,h4){text-transform:none;letter-spacing:0;font-size:13.5px}
 .app .main .time-hub .saved-sessions>.block-between{margin-bottom:18px}
-.app .main .time-hub .shield-setup .zen-compose{padding:0;background:none;border:0}
 .app .main .practice-grid .practice-title{flex:1 1 auto}
 .app .main .practice-grid .practice-recommendation{gap:14px}
 .app .main .practice-page .practice-rec-meta{margin:0}

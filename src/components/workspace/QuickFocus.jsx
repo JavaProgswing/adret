@@ -6,6 +6,8 @@ import useAccountability from '../../hooks/useAccountability.js';
 import {duration,lastWork,names,resumePayload,timing,useClock} from '../../hooks/useSessionLog.js';
 import {SymbolIcon} from './TimeSummary.jsx';
 import {DayScene} from '../ui/Art.jsx';
+import ShieldLine from '../ShieldLine.jsx';
+import {SHIELD_MODES} from '../Shield.jsx';
 
 const modes=[
   {key:'focus',label:'Focus',minutes:25,choices:[15,25,45,60]},
@@ -46,6 +48,8 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
   const [lengths,setLengths]=useState(()=>Object.fromEntries(modes.map(m=>[m.key,remembered(m.key,m.minutes)])));
   const [interval,setIntervalMinutes]=useState(()=>Number(localStorage.getItem('apex.block.check')??10));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [guard,setGuard]=useState('');
+  useEffect(()=>{if(full)Promise.resolve(api.shield?.state?.()).then(s=>{if(s?.mode)setGuard(s.mode);}).catch(()=>{});},[full]);
   const touched=useRef(false),panel=useRef(null),saving=useRef(false);
   const now=useClock(timer), current=timing(timer,now), disabled=busy||pageBusy;
   const work=mode==='focus', selected=modes.find(m=>m.key===mode), minutes=lengths[mode];
@@ -102,7 +106,7 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
       return;
     }
     act(()=>api.focus.start({mode,title,outcome,task_id:work?task?.id:null,lane_id:work?area?.id:null,
-      planned_minutes:Number(minutes),checkin_minutes:work?checkEvery:0}));
+      planned_minutes:Number(minutes),checkin_minutes:work?checkEvery:0,...(work&&guard?{shield:guard}:{})}));
   }
   function pauseForBreak(){
     act(async()=>{
@@ -124,6 +128,7 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
       <div className="block-actions"><button className="primary" disabled={disabled} onClick={()=>act(()=>api.timer.stop(timer.started_at),r=>r?.logged?duration(r.logged.seconds)+' saved · '+(names[timer.category]||'Timer'):'Under one second. No time recorded.')}>Finish &amp; save</button>
         <button className="ghost" disabled={disabled} onClick={()=>act(()=>api.timer.extend(5,timer.started_at))}>+5 min</button>
         {timer.category==='productive'&&<button className="ghost" disabled={disabled} onClick={pauseForBreak}>Save &amp; break 5m</button>}</div>
+      {full&&<ShieldLine/>}
     </div>:<form onSubmit={begin}>
       <SegmentedTabs items={modes} label="Timer type" value={mode} onChange={key=>{touched.current=true;setMode(key);setNotice('');setError('');}}/>
       <div className="block-pick" data-full={full||undefined}>{full&&<div className="pick-dial" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="53"/><circle cx="60" cy="60" r="53" pathLength="100" strokeDasharray={Math.min(100,(Number(minutes)||0)/(selected.key==='rest'?20:60)*100)+' 100'}/></svg><strong>{minutes||'—'}</strong><small>min</small></div>}
@@ -137,6 +142,7 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
         <label title="Custom length in minutes"><input aria-label="Custom minutes" type="number" min={manual?1:5} max="240" required value={minutes} onChange={e=>setLength(e.target.value)}/> min</label>
       </div></div></div>
       {manual&&<label>Ended at<input type="datetime-local" required value={end} onChange={e=>setEnd(e.target.value)}/></label>}
+      {!manual&&full&&work&&guard&&<label>Distractions<select value={guard} onChange={e=>setGuard(e.target.value)}>{SHIELD_MODES.map(m=><option value={m.key} key={m.key}>{{off:'Allow',relaxed:'Remind me',strict:'Block',locked:'Block and lock the timer'}[m.key]}</option>)}</select></label>}
       {!manual&&full&&work&&checksEnabled&&<label>Focus check<select value={interval} onChange={e=>{setIntervalMinutes(+e.target.value);localStorage.setItem('apex.block.check',e.target.value);}}>{[0,5,10,15,20].map(n=><option value={n} key={n}>{n?'Every '+n+' minutes':'Off'}</option>)}</select></label>}
       <button type="submit" className="primary block-start" disabled={disabled}>{manual?'Save':'Start'} {selected.label.toLowerCase()}, {minutes||'—'} min</button>
       {!manual&&afterRest&&previous&&<button type="button" className="ghost block-resume" disabled={disabled} onClick={()=>act(()=>api.focus.start(resumePayload(previous,resumeMinutes,checkEvery)))}>Resume {previous.title} · {resumeMinutes}m</button>}

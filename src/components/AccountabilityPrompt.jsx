@@ -2,6 +2,9 @@ import React,{useEffect,useState} from 'react';
 import api from '../lib/api.js';
 import useAccountability from '../hooks/useAccountability.js';
 import {Options} from './ui/Options.jsx';
+import {Tile} from './ui/Art.jsx';
+
+const LOOK={return_prompt:'sun',overrun_prompt:'timer',browse_prompt:'laptop',drift_prompt:'laptop',focus_check:'timer',work_prompt:'play'};
 
 const titles={
   return_prompt:'Welcome back', overrun_prompt:'Ready to switch back?',
@@ -32,10 +35,12 @@ export default function AccountabilityPrompt({go}){
   }
   const act=(action,before)=>run(async()=>{await before?.();await api.accountability.respond({id,action});});
   const button=(label,fn,main=false)=><button className={(main?'primary':'ghost')+' small'} disabled={busy} onClick={fn}>{label}</button>;
-  return <section className="accountability-prompt" aria-label="Work check-in" role="status">
-    <div><h2>{type==='work_prompt'&&data.minutes?'Ready for '+data.minutes+' minutes?':titles[type]}</h2><p>{prompt.message}</p>{error&&<small role="alert">{error}</small>}</div>
+  const resting=type==='rest_prompt';
+  return <section className="accountability-prompt" data-type={type} aria-label="Work check-in" role="status">
+    {resting?<span className="breath-orb" aria-hidden="true"><i/><i/><i/></span>:<Tile kind={LOOK[type]||'timer'}/>}
+    <div className="prompt-words"><h2>{type==='work_prompt'&&data.minutes?'Ready for '+data.minutes+' minutes?':titles[type]}</h2><p>{prompt.message}</p>{error&&<small role="alert">{error}</small>}</div>
     <div className="accountability-prompt-actions">
-      {actions.filter(x=>x.id!=='snooze').map(x=><React.Fragment key={x.id}>{button(x.label,()=>run(()=>api.accountability.answer({id,action:x.id})),x.main)}</React.Fragment>)}
+      {actions.filter(x=>x.id!=='snooze'&&!(resting&&x.id==='dismiss')).map(x=><React.Fragment key={x.id}>{button(x.label,()=>run(()=>api.accountability.answer({id,action:x.id})),x.main)}</React.Fragment>)}
       <Options label="Later" width={215} disabled={busy}>{close=><>
         {button('Snooze 15 min',()=>{close();act('snooze');})}
         {button('Away for 30 min',()=>{close();act('open',()=>api.accountability.snooze(30));})}

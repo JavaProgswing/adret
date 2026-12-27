@@ -81,6 +81,12 @@ object Kinds {
     fun ink(hue: Float, light: Boolean): Int = hsl(hue, if (light) .62f else .7f, if (light) .38f else .74f)
     fun fill(hue: Float, light: Boolean): Int = hsl(hue, .7f, if (light) .5f else .6f, if (light) .13f else .16f)
 
+    /** A card in an icon's own colour. These steps read clearly (4.5:1 or more) on every hue. */
+    class Card(val back: Int, val text: Int, val soft: Int, val button: Int, val label: Int)
+    fun card(hue: Float, light: Boolean): Card =
+        if (light) Card(hsl(hue, .78f, .87f), hsl(hue, .60f, .15f), hsl(hue, .45f, .27f), hsl(hue, .62f, .27f), Color.WHITE)
+        else Card(hsl(hue, .42f, .25f), hsl(hue, .80f, .95f), hsl(hue, .55f, .84f), hsl(hue, .80f, .82f), hsl(hue, .60f, .14f))
+
     private fun hsl(h: Float, s: Float, l: Float, alpha: Float = 1f): Int =
         androidx.core.graphics.ColorUtils.setAlphaComponent(
             androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(h, s, l)), (alpha * 255).toInt())

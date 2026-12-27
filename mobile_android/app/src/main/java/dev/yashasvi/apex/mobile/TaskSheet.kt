@@ -412,34 +412,47 @@ internal fun MainActivity.renderTip(box: LinearLayout) {
         val card = box.getChildAt(0)
         if (card == null) then() else Motion.expand(card, false) { box.removeAllViews(); box.tag = null; then(); if (box.childCount == 0) renderTip(box) }
     }
-    val tone = when (tip.tone) { "warn" -> amber; "good" -> green; else -> accent }
+    // About one task: its subject gives the icon and colour. About the day: the suggestion's own.
+    val about = if (!tip.title.startsWith("“")) null
+        else tasks.firstOrNull { it.id == (tip.open ?: tip.changes.singleOrNull()?.first) || it.title == tip.startTitle }
+    val look = Kinds.look(about?.let { it.icon ?: Kinds.of(it.title, it.courseCode) } ?: tip.tile)
+    val c = Kinds.card(about?.let { it.hue ?: listHue(it.category) } ?: look.hue, paper)
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(6), dp(10))
-            background = rounded(tint(tone, 26), dp(18), Color.TRANSPARENT)
-            addView(tile(tip.tile))
+            setPadding(dp(16), dp(16), dp(6), dp(16))
+            background = rounded(c.back, dp(20), Color.TRANSPARENT)
+            addView(ImageView(context).apply {
+                setImageResource(look.icon)
+                if (!look.brand) imageTintList = ColorStateList.valueOf(c.soft)
+                background = rounded(tint(c.soft, 38), dp(13), Color.TRANSPARENT)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).also { it.marginEnd = dp(14) }
+            })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
-                addView(label(tip.title, 14.5f, textColor, true))
-                if (tip.detail.isNotBlank()) addView(label(tip.detail, 12.5f, muted, false))
-                addView(linkText(tip.action, tone) {
+                addView(label(tip.title, 15.5f, c.text, true))
+                if (tip.detail.isNotBlank()) addView(label(tip.detail, 13f, c.soft, false).apply { setPadding(0, dp(1), 0, 0) })
+                addView(linkText(tip.action, c.label) {
                     when {
                         tip.startTitle != null -> gone { startFocusOn(tip.startTitle, tip.startMinutes) }
                         tip.open != null -> tasks.firstOrNull { it.id == tip.open }?.let { t -> gone { openTaskSheet(t) } }
                         else -> gone { changeTasks(tip.changes.mapNotNull { (id, patch) -> tasks.firstOrNull { it.id == id }?.let { it to patched(it, patch) } }, tip.label ?: "Done") }
                     }
-                }.apply { setPadding(0, dp(8), dp(16), dp(4)) })
+                }.apply {
+                    // 48dp to press, a slimmer pill to look at.
+                    background = android.graphics.drawable.InsetDrawable(rounded(c.button, dp(20), Color.TRANSPARENT), 0, dp(8), 0, 0)
+                    setPadding(dp(18), dp(8), dp(18), 0)
+                }, LinearLayout.LayoutParams(WRAP, WRAP).also { it.topMargin = dp(4) })
             })
             addView(ImageView(context).apply {
                 setImageResource(R.drawable.ic_close)
-                imageTintList = ColorStateList.valueOf(faint)
+                imageTintList = ColorStateList.valueOf(c.soft)
                 contentDescription = "Dismiss suggestion"
                 setPadding(dp(14), dp(14), dp(14), dp(14))
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).also { it.gravity = Gravity.TOP }
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).also { it.topMargin = -dp(12) }
                 setOnClickListener { hapticTap(this); gone {} }
             })
         }, LinearLayout.LayoutParams(MATCH, WRAP).also { it.bottomMargin = dp(12) })

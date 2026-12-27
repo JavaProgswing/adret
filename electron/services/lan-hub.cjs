@@ -358,6 +358,8 @@ const routes = [
       const plan = await guide.rearrange(text);
       if (plan?.changes?.length) edits.push({ label: plan.label || "Change the plan", note: plan.note || "", changes: plan.changes, add: plan.add || [] });
     }
+    // Load the model while the question is still being typed.
+    if (!edits.length && /\?$|^(?:what|when|where|why|how|which|who|explain|summari[sz]e)\b/i.test(text)) require("./workspace-reflection.cjs").warm();
     return { edits, plan: guide.wants(text) };
   }],
   ["POST", /^\/quick\/apply$/, true, ({ body }) => {
@@ -377,10 +379,13 @@ const routes = [
   }],
   ["POST", /^\/quick\/ask$/, true, async ({ body, device }) => {
     const assistant = require("./assistant.cjs");
-    const res = await assistant.chat(
-      { message: String(body.text || "").slice(0, 1500), mode: "work", provider: "local", workspace: !!assistant.preferences().workspace, threadId: body.thread || undefined },
-      { owner: "phone:" + device.id, canReadDiary: () => false },
+    const say = (threadId) => assistant.chat(
+      { message: String(body.text || "").slice(0, 1500), mode: "work", provider: "local", workspace: !!assistant.preferences().workspace, threadId },
+      { owner: "phone:" + device.id, canReadDiary: () => false, quick: true },
     );
+    let res = await say(body.thread || undefined);
+    // An old chat expires after half an hour or at midnight. Carry on in a new one.
+    if (!res.ok && body.thread && /has ended|fresh conversation/.test(res.error)) res = await say();
     if (!res.ok) throw httpError(409, res.error || "The PC could not answer");
     return { text: res.content, thread: res.threadId };
   }],

@@ -4,14 +4,15 @@
 .app .tile{--h:220;--s:70%;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;
   color:hsl(var(--h) var(--s) 74%);background:hsl(var(--h) var(--s) 60%/.15)}
 [data-theme=light] .app .tile{color:hsl(var(--h) calc(var(--s) - 8%) 38%);background:hsl(var(--h) var(--s) 50%/.13)}
-.app .tile[data-kind=dsa]{--h:262}.app .tile[data-kind=book]{--h:212}.app .tile[data-kind=research]{--h:174}
-.app .tile[data-kind=server]{--h:24}.app .tile[data-kind=net]{--h:322}.app .tile[data-kind=scan]{--h:350}
-.app .tile[data-kind=send]{--h:42}.app .tile[data-kind=pad]{--h:142}.app .tile[data-kind=window]{--h:195}
-.app .tile[data-kind=pen]{--h:48}.app .tile[data-kind=heart]{--h:352}.app .tile[data-kind=cube]{--h:236}
-.app .tile[data-kind=timer]{--h:214}.app .tile[data-kind=phone]{--h:12}.app .tile[data-kind=laptop]{--h:196}
-.app .tile[data-kind=flame]{--h:20}.app .tile[data-kind=medal]{--h:42}.app .tile[data-kind=bulb]{--h:46}
-.app .tile[data-kind=calendar]{--h:152}.app .tile[data-kind=chart]{--h:250}.app .tile[data-kind=sun]{--h:38}
-.app .tile:is([data-kind=chat],[data-kind=help]){--h:322}.app .tile[data-kind=video]{--h:8}.app .tile[data-kind=bell]{--h:42}.app .tile[data-kind=shield]{--h:152}.app .tile[data-kind=lock]{--h:268}.app .tile[data-kind=moon]{--h:250}
+.app :is(.tile,.suggestion)[data-kind=dsa]{--h:262}.app :is(.tile,.suggestion)[data-kind=book]{--h:212}.app :is(.tile,.suggestion)[data-kind=research]{--h:174}
+.app :is(.tile,.suggestion)[data-kind=server]{--h:24}.app :is(.tile,.suggestion)[data-kind=net]{--h:322}.app :is(.tile,.suggestion)[data-kind=scan]{--h:350}
+.app :is(.tile,.suggestion)[data-kind=send]{--h:42}.app :is(.tile,.suggestion)[data-kind=pad]{--h:142}.app :is(.tile,.suggestion)[data-kind=window]{--h:195}
+.app :is(.tile,.suggestion)[data-kind=pen]{--h:48}.app :is(.tile,.suggestion)[data-kind=heart]{--h:352}.app :is(.tile,.suggestion)[data-kind=cube]{--h:236}
+.app :is(.tile,.suggestion)[data-kind=timer]{--h:214}.app :is(.tile,.suggestion)[data-kind=phone]{--h:12}.app :is(.tile,.suggestion)[data-kind=laptop]{--h:196}
+.app :is(.tile,.suggestion)[data-kind=flame]{--h:20}.app :is(.tile,.suggestion)[data-kind=medal]{--h:42}.app :is(.tile,.suggestion)[data-kind=bulb]{--h:46}
+.app :is(.tile,.suggestion)[data-kind=calendar]{--h:152}.app :is(.tile,.suggestion)[data-kind=chart]{--h:250}.app :is(.tile,.suggestion)[data-kind=sun]{--h:38}
+.app :is(.tile,.suggestion):is([data-kind=chat],[data-kind=help]){--h:322}.app :is(.tile,.suggestion)[data-kind=video]{--h:8}.app :is(.tile,.suggestion)[data-kind=bell]{--h:42}.app :is(.tile,.suggestion)[data-kind=shield]{--h:152}.app :is(.tile,.suggestion)[data-kind=lock]{--h:268}.app :is(.tile,.suggestion)[data-kind=moon]{--h:250}
+.app .suggestion[data-kind=codeforces]{--h:215}.app .suggestion[data-kind=leetcode]{--h:38}.app .suggestion[data-kind=codechef]{--h:28}
 .app .tile:is([data-kind=codeforces],[data-kind=leetcode],[data-kind=codechef]){background:color-mix(in srgb,var(--text) 8%,transparent)}
 .app .tile[data-quiet]{color:var(--text-faint);background:var(--hover)}
 

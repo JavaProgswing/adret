@@ -723,7 +723,6 @@ function ActivityTab({ all, setAll, save, setMsg }) {
         <NumberRow label="Count me as away after" unit="min" min={1} max={60} {...number("activity.idleThresholdMin", 5)} />
         <NumberRow label="Ask when I drift off for" unit="min" min={2} max={120} {...number("activity.distractionNudgeMin", 3)} />
         <NumberRow label="Weekly work target" unit="hours" min={0} max={100} value={Number(all["activity.weeklyTargetHours"] ?? 35)} onSave={(n) => { setAll({ ...all, "activity.weeklyTargetHours": String(n) }); save("activity.weeklyTargetHours", String(n)); }} />
-        <ToggleRow label="Bring Apex forward on distractions during focus" checked={all["timer.strictGuard"] === "1"} onChange={(on) => { const v = on ? "1" : "0"; setAll({ ...all, "timer.strictGuard": v }); save("timer.strictGuard", v); }} />
       </div>
 
       <div className="card">

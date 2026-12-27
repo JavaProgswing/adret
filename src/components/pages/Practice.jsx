@@ -5,7 +5,8 @@ import {acceptedBank,revisitOrder,parseSheet,solvedSlugs,cfLevel,nextInSheet} fr
 import {Options,usePage} from '../ui/Options.jsx';
 import PracticeProfiles from '../workspace/PracticeProfiles.jsx';
 import Fold from '../ui/Fold.jsx';
-import {rankProblems,solvedCount,practicePlan} from '../../lib/practice.mjs';
+import {NextContests,SolveWeeks,TopicMap} from '../workspace/PracticeOverview.jsx';
+import {rankProblems,solvedCount,practicePlan,submissionDays,topicProgress} from '../../lib/practice.mjs';
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import {
@@ -207,7 +208,7 @@ export default function Practice({go}) {
         }
         const missingConfigured = Object.keys(configured).some(
           (key) => configured[key] && !current[key],
-        );
+        ) || (current.leetcode?.ok && !("topics" in current.leetcode));
         if (missingConfigured) {
           return api.cp.self().then((fresh) => {
             if (!alive) return;
@@ -313,6 +314,12 @@ export default function Practice({go}) {
     switchSource('smart');setTracks([topic]);choose('');setView('session');
     api.settings.set('practice.preferredTracks',JSON.stringify([topic])).catch(e=>setMessage(e.message));
   }
+  const topicMap=topicProgress(TRACKS,QUESTION_BANK,known,data?.leetcode?.topics,submissions).map(row=>{
+    const t=plan.topics.find(p=>p.topic===row.topic);
+    return {...row,waiting:t?t.retry+t.hint+t.cf+t.remote:0};
+  });
+  const activeDays=useMemo(()=>submissionDays([...ledger,...submissions],attempts.solved||[],data?.leetcode?.days,localIsoDate),[ledger,submissions,attempts,data]);
+  const totals=['leetcode','codeforces'].filter(k=>data?.[k]?.totalSolved!=null).map(k=>({name:PLATFORM_LABELS[k],solved:data[k].totalSolved,rating:data[k].rating&&Math.round(data[k].rating)}));
   const solvedToday=solvedCount(submissions,today,localIsoDate);
   const learning=notes[recommendation.slug]||'';
   function setLearning(value){
@@ -631,6 +638,7 @@ export default function Practice({go}) {
               <small>{result?'Review in '+({retry:1,hint:3,solved:7}[result])+(result==='retry'?' day':' days'):'Select a result to schedule a review.'}</small>
               {learning.trim()&&<button type="button" className="ghost small" disabled={savingLearning} onClick={async()=>{setSavingLearning(true);try{await api.notes.create({title:'Practice · '+recommendation.title,body:recommendation.url+'\n\n'+learning.trim()+'\n\n#practice'});setMessage('Copied to Notes.');}catch(e){setMessage(e.message);}finally{setSavingLearning(false);}}}>Copy to Notes</button>}</div>}
           </div>
+          <TopicMap topics={topicMap} active={source==='smart'?tracks:[]} onPick={drill}/>
         </section>
         <aside className="training-queue">
           <div className="block-between"><strong>Up next</strong></div>
@@ -639,7 +647,7 @@ export default function Practice({go}) {
             <small>{[q.topic,q.rating||q.difficulty,dueSlugs.has(q.slug)?'Review due':known.has(q.slug)?'Solved':''].filter(Boolean).join(' · ')}</small></div></button>)}
           {!upcoming.length&&<p>End of this set. Change topics or revisit a solve.</p>}
           <button onClick={()=>{setReviewView(due.length?'due':'history');setView('review');}}><strong>{due.length?due.length+' due for review':'Attempt history'}</strong> →</button>
-        </aside></div><section className="training-report">{(known.size>0||data?.leetcode?.rating||data?.codeforces?.rating)&&<div className="desk-row"><strong className="fill">So far</strong>{known.size>0&&<span>{known.size} solved</span>}{data?.leetcode?.rating&&<span>LeetCode {Math.round(data.leetcode.rating)}</span>}{data?.codeforces?.rating&&<span>Codeforces {data.codeforces.rating}</span>}</div>}{plan.topics.slice(0,3).map(t=><button className="ghost" key={t.topic} onClick={()=>drill(t.topic)}><strong>{t.topic}</strong><small>{[t.retry&&t.retry+" retries",t.hint&&t.hint+" with hints",t.cf&&t.cf+" pending on CF",t.remote&&t.remote+" pending on LC"].filter(Boolean).join(" · ")||"Practice again"}</small></button>)}</section></>}
+        </aside></div><div className="practice-grid practice-foot"><SolveWeeks days={activeDays} today={today} totals={totals}/><NextContests/></div></>}
       {view==='review'&&<section className="review-desk">
         <div className="desk-row">
           <SegmentedTabs label="Review list" items={[{key:'queue',label:'Scheduled'},{key:'due',label:'Due now ('+due.length+')'},{key:'history',label:'History'}]} value={reviewView} onChange={setReviewView}/>

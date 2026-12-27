@@ -5,12 +5,40 @@ export function solvedCount(submissions,today,localDate){
     .filter(row=>row.problem_id||row.title||row.url)
     .map(row=>row.platform+':'+(row.problem_id||row.title||row.url))).size;
 }
+/** The LeetCode tag that counts a topic. */
+export const lcTopics={
+  'Arrays & hashing':'array','Two pointers':'two-pointers','Sliding window':'sliding-window','Binary search':'binary-search',
+  'Linked lists':'linked-list',Trees:'tree',Graphs:'graph','Dynamic programming':'dynamic-programming',
+  Greedy:'greedy',Strings:'string','Bit manipulation':'bit-manipulation','Number theory':'math'
+};
 const cfTopics={
   dp:'Dynamic programming',greedy:'Greedy','binary search':'Binary search',
   'two pointers':'Two pointers',trees:'Trees',graphs:'Graphs',strings:'Strings',
   bitmasks:'Bit manipulation','number theory':'Number theory',hashing:'Arrays & hashing',
   'shortest paths':'Graphs','dfs and similar':'Graphs'
 };
+/** Solved problems per topic: LeetCode's own counts plus Codeforces solves. Without the
+ *  LeetCode counts it falls back to how much of the built-in set is done. */
+export function topicProgress(topics,bank,known,counts,submissions=[]){
+  const cf=new Map();
+  for(const r of submissions)if(r.platform==='codeforces'&&accepted(r))for(const t of new Set((r.tags||[]).map(x=>cfTopics[x]).filter(Boolean))){
+    if(!cf.has(t))cf.set(t,new Set());cf.get(t).add(r.problem_id||r.url);
+  }
+  const rows=topics.map(topic=>{
+    const set=bank.filter(q=>q.topic===topic);
+    return counts?{topic,label:topic==='Number theory'?'Math':topic,done:(counts[lcTopics[topic]]||0)+(cf.get(topic)?.size||0)}:{topic,done:set.filter(q=>known.has(q.slug)).length,total:set.length};
+  });
+  const top=Math.max(1,...rows.map(r=>r.done));
+  return rows.map(r=>({...r,share:r.done/(r.total||top)}));
+}
+/** Submissions per day. The LeetCode calendar covers every one, so its rows are not added again. */
+export function submissionDays(submissions,attempts,calendar,localDate){
+  const days=new Map(Object.entries(calendar||{})),seen=new Set();
+  const add=(day,id)=>{if(!day||seen.has(day+id))return;seen.add(day+id);days.set(day,(days.get(day)||0)+1);};
+  for(const r of submissions)if(r.submitted_at&&!(calendar&&r.platform==='leetcode'))add(localDate(new Date(r.submitted_at)),r.platform+(r.problem_id||r.title)+Date.parse(r.submitted_at));
+  if(!calendar)for(const a of attempts)add(a.day,'log'+a.slug);
+  return days;
+}
 const levels=['easy','medium','hard'];
 // Count distinct problems. Ten failed submissions on one problem are one signal.
 // A later solve removes the signal. Never treat missing public history as failure.

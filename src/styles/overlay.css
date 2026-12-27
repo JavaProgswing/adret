@@ -54,7 +54,39 @@
 .hud-buttons{display:flex;gap:6px}
 .hud .hud-buttons button{flex:1 1 auto;min-width:0;min-height:30px;padding:5px 6px;border-radius:9px;font:500 12.5px/1.3 var(--font-ui);white-space:nowrap}
 .hud .hud-buttons button.ghost{background:color-mix(in srgb,var(--text) 9%,transparent);border:1px solid transparent;color:var(--text)}
-@media(prefers-reduced-motion:no-preference){@keyframes hud-in{from{opacity:0;transform:translateY(-4px)}}.hud-detail{animation:hud-in .16s ease-out}}
+.hud time{display:inline-flex}
+.hud time span{display:inline-block;overflow:hidden;height:1em;white-space:pre}
+.hud time b{display:block;font-weight:inherit}
+.hud-fold{display:grid;grid-template-rows:1fr;min-height:0}
+.hud-fold>.hud-detail{min-height:0;overflow:hidden}
+.hud-scene{height:71px;margin:0 -4px 8px;border-radius:9px;overflow:hidden}
+.hud-scene>svg{display:block;width:100%;height:100%}
+.hud-burst{position:absolute;inset:0;pointer-events:none}
+.hud-burst i{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;opacity:0;background:hsl(calc(var(--i)*45) 85% 66%)}
+/* Movement plays when something changes, never in a loop, so it costs nothing in between.
+   The last minute and the opened scene are the exceptions. */
+@media(prefers-reduced-motion:no-preference){
+  @keyframes hud-roll{from{transform:translateY(-85%);opacity:0}}
+  @keyframes hud-fold{from{grid-template-rows:0fr;opacity:0}}
+  @keyframes hud-pop{0%{transform:scale(.3) rotate(-40deg);opacity:0}65%{transform:scale(1.18)}}
+  @keyframes hud-burst{0%{opacity:1;transform:rotate(calc(var(--i)*45deg)) translateX(8px)}100%{opacity:0;transform:rotate(calc(var(--i)*45deg)) translateX(34px) scale(.3)}}
+  @keyframes hud-cheer{30%{scale:1.06}60%{scale:.985}}
+  @keyframes hud-climb{from{transform:translate(712px,142px)}}
+  @keyframes hud-cloth{50%{transform:skewY(-8deg)}}
+  @keyframes hud-drift{to{transform:translateX(24px)}}
+  .hud[data-motion=full]{transition:opacity .22s ease-out,translate .34s cubic-bezier(.2,1.25,.4,1)}
+  .hud[data-motion=full]:not([data-shown]){translate:0 -14px;transition-timing-function:ease-in}
+  .hud[data-motion=full][data-corner^=bottom]:not([data-shown]){translate:0 14px}
+  .hud[data-motion=full] time b{animation:hud-roll .24s cubic-bezier(.2,.8,.3,1)}
+  .hud[data-motion=full] .hud-mark circle{transition:stroke-dashoffset .9s linear}
+  .hud[data-motion=full] .hud-mark>svg:not(:first-child:not(:last-child)){animation:hud-pop .42s cubic-bezier(.2,.9,.3,1)}
+  .hud[data-motion=full] .hud-fold{animation:hud-fold .26s cubic-bezier(.2,.8,.2,1)}
+  .hud[data-motion=full][data-done]{animation:hud-cheer .6s ease-out}
+  .hud[data-motion=full] .hud-burst i{animation:hud-burst 1.2s cubic-bezier(.1,.7,.3,1) .2s}
+  .hud[data-motion=full] .scene-climber{animation:hud-climb 1.1s cubic-bezier(.3,.1,.2,1) .12s backwards}
+  .hud[data-motion=full] .scene-climber path+path{animation:hud-cloth 1.8s ease-in-out infinite}
+  .hud[data-motion=full] .scene-clouds{animation:hud-drift 14s ease-in-out infinite alternate}
+}
 @media(prefers-reduced-motion:reduce){.hud,.hud *{transition:none!important}}
 
 /* Settings: the preview is also the position picker. */
@@ -196,7 +228,7 @@
 .app .settings-page .journal-lock-settings .focus-field input{flex:none;width:250px;min-height:32px;margin:0}
 .app .lock-actions{display:flex;flex-direction:row-reverse;gap:8px;padding:12px 0;border-top:1px solid var(--border)}
 /* One look for every switch. */
-.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]{flex:0 0 36px;width:36px;height:20px;background:var(--bg-elev-2);box-shadow:inset 0 0 0 1px var(--border)}
-.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]::before{background:var(--text-dim)}
-.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]:checked{box-shadow:none}
-.app :is(.preference-row,.notify-prefs .desk-row) input[role=switch]:checked::before{background:var(--bg);transform:translateX(16px)}
+.app :is(.preference-row,.notify-prefs .desk-row,.daily-limits) input[role=switch]{flex:0 0 36px;width:36px;height:20px;background:var(--bg-elev-2);box-shadow:inset 0 0 0 1px var(--border)}
+.app :is(.preference-row,.notify-prefs .desk-row,.daily-limits) input[role=switch]::before{background:var(--text-dim)}
+.app :is(.preference-row,.notify-prefs .desk-row,.daily-limits) input[role=switch]:checked{box-shadow:none}
+.app :is(.preference-row,.notify-prefs .desk-row,.daily-limits) input[role=switch]:checked::before{background:var(--bg);transform:translateX(16px)}

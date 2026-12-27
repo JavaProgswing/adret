@@ -43,7 +43,7 @@ function history(){
   const chats=database().prepare('SELECT * FROM assistant_history ORDER BY updated DESC,rowid DESC').all().map(row=>{
     try{
       const item=decode(row);
-      return {id:item.id,title:item.messages[0].content.slice(0,86),recap:item.messages.some(m=>m.scheduled||m.recap||m.role==='user'&&/^(?:Summarize my (?:day|week|month) using the Wrapped totals|Recap (?:today|my day)|Give me a grounded recap)/i.test(m.content)),updated:row.updated,provider:item.options.provider};
+      return {id:item.id,title:item.messages[0].content.slice(0,86),recap:item.messages.some(m=>m.scheduled||m.role==='user'&&/^(?:Summarize my (?:day|week|month) using the Wrapped totals|Recap (?:today|my day)|Give me a grounded recap)/i.test(m.content)),updated:row.updated,provider:item.options.provider};
     }catch{return {id:row.id,title:'Unavailable on this computer',unavailable:true,updated:row.updated};}
   });
   return {chats,enabled:db.getSetting('assistant.history')!=='0'};

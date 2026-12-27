@@ -2920,6 +2920,10 @@ function extendZenSession(byMinutes) {
   ).run(m, ends.toISOString(), row.id);
   return activeZenSession();
 }
+function updateZenRules(id, { allowed_apps = [], blocked_apps = [] }) {
+  db.prepare("UPDATE zen_sessions SET allowed_apps = ?, blocked_apps = ? WHERE id = ?").run(JSON.stringify(allowed_apps), JSON.stringify(blocked_apps), id);
+  return activeZenSession();
+}
 function stopZenSession(reason = "stopped") {
   const row = activeZenSession();
   if (!row) return null;
@@ -3538,6 +3542,7 @@ module.exports = {
   activeZenSession,
   startZenSession,
   extendZenSession,
+  updateZenRules,
   stopZenSession,
   recordZenViolation,
   zenViolationsFor,

@@ -1,4 +1,5 @@
-import {Spot} from '../ui/Art.jsx';
+import {duration,useSessionLog} from '../../hooks/useSessionLog.js';
+import {DayScene,Spot} from '../ui/Art.jsx';
 import JournalAssistant from '../workspace/JournalAssistant.jsx';
 import {Options} from '../ui/Options.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -113,6 +114,14 @@ function parseMoments(body) {
 function clockOf(seconds) {
   const s = Math.round(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Beside the lock: today, from the timer and tasks. Nothing from the journal is shown. */
+function GateScene(){
+  const {data}=useSessionLog(),now=new Date();
+  const facts=[data?.totals.productive>=60&&duration(data.totals.productive-data.totals.productive%60)+' focused',data?.completed.length>0&&data.completed.length+(data.completed.length===1?' task done':' tasks done')].filter(Boolean);
+  return <div className="gate-scene"><DayScene now={now} shape="tall"/><small>{now.toLocaleDateString([],{weekday:'long'})}</small>
+    <strong>{now.toLocaleDateString([],{day:'numeric',month:'long'})}</strong>{facts.length>0&&<p>{facts.join(' · ')}</p>}</div>;
 }
 
 export default function Journal({ go }) {
@@ -767,6 +776,8 @@ export default function Journal({ go }) {
     return <div className="product-page journal-page">
       <div className="journal-lock-wrap">
         <section className="journal-lock-card journal-gate">
+          <GateScene/>
+          <div className="gate-body">
           <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v4"/></svg>Journal locked</h2>
           {!quick?<form key="unlock" onSubmit={unlock}>
             <div className="gate-fields">
@@ -775,8 +786,8 @@ export default function Journal({ go }) {
               <button className="primary" type="submit" disabled={busy||!passcode}>{busy?'Unlocking…':'Unlock'}</button>
             </div>
             <div id="journal-error" role="alert">{lockError}</div>
-            <div className="block-between">
-              <button type="button" className="ghost small" disabled={busy} onClick={()=>{setPasscode('');setLockError('');setMessage('');setCaptureMode(true);}}>Quick entry</button>
+            <div className="block-between gate-more">
+              <button type="button" className="ghost" disabled={busy} onClick={()=>{setPasscode('');setLockError('');setMessage('');setCaptureMode(true);}}>Write without unlocking</button>
               <button type="button" className="link-button" onClick={()=>{sessionStorage.setItem('apex.settings.tab','assistant');go('settings');}}>Passcode recovery</button>
             </div>
           </form>:<form key="quick" onSubmit={saveCapture}>
@@ -791,6 +802,7 @@ export default function Journal({ go }) {
             </div>
             <div role="status">{captureMsg||message}</div>
           </form>}
+          </div>
         </section>
       </div>
     </div>;

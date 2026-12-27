@@ -17,15 +17,15 @@ function show(info){
   const {BrowserWindow,screen}=require('electron');
   const {bounds}=screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   shown=info;
-  win=new BrowserWindow({...bounds,frame:false,resizable:false,movable:false,minimizable:false,skipTaskbar:true,show:false,backgroundColor:'#0c0e12',
+  win=new BrowserWindow({...bounds,frame:false,resizable:false,movable:false,minimizable:false,skipTaskbar:true,show:false,backgroundColor:'#0b1330',
     title:'Apex limit',webPreferences:{preload:path.join(__dirname,'..','limits','preload.cjs'),contextIsolation:true,sandbox:true}});
   win.setAlwaysOnTop(true,'screen-saver');
   const w=win;
   w.loadFile(path.join(__dirname,'..','limits','block.html'));
   w.webContents.once('did-finish-load',()=>{
     if(w.isDestroyed())return;
-    let next=null;try{next=hooks.next?.();}catch{}
-    w.webContents.send('limit:show',{...info,next});
+    const ask=f=>{try{return f?.()||null;}catch{return null;}};
+    w.webContents.send('limit:show',{...info,next:ask(hooks.next),day:ask(hooks.day),quotes:require('../limits/quotes.json')});
     w.show();w.focus();
   });
   w.on('closed',()=>{if(win===w){win=null;shown=null;}});

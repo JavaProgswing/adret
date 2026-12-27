@@ -24,6 +24,7 @@ import "./styles/lively.css";
 import "./styles/overlay.css";
 import "./styles/quick.css";
 import "./styles/tasks.css";
+import "./styles/shield.css";
 import "./styles/controls.css";
 
 // The focus HUD runs in its own transparent BrowserWindow loaded at

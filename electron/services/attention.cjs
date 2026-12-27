@@ -308,10 +308,12 @@ function reminder(now,timer){
   const since=last?ms-Date.parse(last.at):Infinity;
   if(since<5*60000)return;
   const item=(type,title,message)=>({type,title,message,id:type+':'+Math.floor(ms/300000),data:{started_at:timer?.started_at||null,title}});
+  // With protection on, feeds and games are already handled. Only the screen check adds something.
+  const shielded=!!db.activeZenSession?.();
   if(prefs.drift&&timer&&rows[0].mode==='productive'&&rows[0].topic!=='Window title hidden'){
     const {app,topic}=rows[0];
     const vision=rows.find(r=>r.assessment&&r.start_ms>=Math.max(ms-120000,Date.parse(timer.started_at))&&r.app===app&&r.topic===topic);
-    if(!relevant(timer,app,topic)&&((drift>=driftAfter&&strayed(rows[0],timer)&&vision?.assessment!=='on_track')||vision?.assessment==='off_track')){
+    if(!relevant(timer,app,topic)&&((!shielded&&drift>=driftAfter&&strayed(rows[0],timer)&&vision?.assessment!=='on_track')||vision?.assessment==='off_track')){
       const ai=vision?.assessment==='off_track';
       const reason=ai?'A local screen check flagged a possible detour':(away.size>1?Math.floor(drift/60000)+' min off this block, now':Math.floor(drift/60000)+' min');
       const prompt=item('drift_prompt','Part of your task?',reason+' in '+app+(topic==='Other activity'?'':' · '+topic)+'. Is this for '+String(timer.title||'your current task').slice(0,100)+'?');

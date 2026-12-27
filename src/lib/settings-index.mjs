@@ -23,7 +23,6 @@ export const SETTINGS_INDEX = [
   { tab: "focus", label: "Planning reminders", find: "Planning reminders", keys: "planner drift nudge auto arm llm" },
   { tab: "focus", label: "Screen recaps", find: "Screen recaps", keys: "recall screen capture check-in recap ai gemini" },
   { tab: "tracking", label: "Activity tracking", find: "Track app use", keys: "tracker foreground apps idle nudge break work target" },
-  { tab: "tracking", label: "Bring Apex forward on distractions", find: "Bring Apex forward", keys: "strict guard distraction raise" },
   { tab: "tracking", label: "App categories (productive / distraction)", find: "App categories", keys: "category reclassify productive distraction app rules" },
   { tab: "mobile", label: "Phone pairing & sync", find: "Sync phone screen time", keys: "phone android pair sync cloud qr" },
   { tab: "integrations", label: "Obsidian daily notes & reviews", find: "Daily notes & reviews", keys: "obsidian vault daily notes weekly review markdown" },

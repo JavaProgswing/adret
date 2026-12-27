@@ -54,18 +54,18 @@ export default function AccountabilityPanel({go,onSettingsTab,showRoutine=false,
         <button className="ghost small" onClick={()=>{if(prefs.enabled&&!state.tracking)openSettings('tracking');else save(!prefs.enabled?{enabled:true}:{workPrompts:true});}}>{prefs.enabled&&!state.tracking?'Activity settings':'Turn on'}</button></Row>}
     </section>
     <section className="settings-panel set-group">
-      <h3>Scheduled recaps</h3>
-      <ToggleRow label="Save recaps in Chats" sub="Your totals, with a next step from local AI. Notes and journal stay out." disabled={busy} checked={prefs.nightly} onChange={nightly=>save({nightly})}/>
+      <h3>Recaps</h3>
+      <ToggleRow label="Tell me when a recap is ready" sub="Only when work went without a timer or tasks are still open." disabled={busy} checked={prefs.nightly} onChange={nightly=>save({nightly})}/>
       {prefs.nightly&&<>
-        <Row label="Daily" sub="A missed one runs the next morning.">
+        <Row label="Every evening">
           {prefs.daily&&<input type="time" aria-label="Recap time" disabled={busy} value={time||prefs.recapAt}
             onChange={e=>setTime(e.target.value)} onBlur={()=>{if(time&&time!==prefs.recapAt)save({recapAt:time}).then(()=>setTime(''));}}
             onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>}
           <Switch label="Daily recap" checked={prefs.daily} disabled={busy} onChange={daily=>save({daily})}/></Row>
-        <ToggleRow label="Weekly" checked={prefs.weekly} disabled={busy} onChange={weekly=>save({weekly})}/>
-        <ToggleRow label="Monthly" checked={prefs.monthly} disabled={busy} onChange={monthly=>save({monthly})}/>
-        {(!state.recapAccess||!state.recapNotify||!prefs.enabled)&&<Row label="Recaps are paused" sub={!state.recapAccess?'They need workspace access and saved chats.':'They need reminders and evening notifications.'}>
-          <button className="ghost small" onClick={()=>{if(!state.recapAccess)openSettings('assistant');else if(!prefs.enabled)save({enabled:true});else setTab('alerts');}}>{!state.recapAccess?'AI settings':!prefs.enabled?'Turn on':'Notifications'}</button></Row>}
+        <ToggleRow label="Every week" checked={prefs.weekly} disabled={busy} onChange={weekly=>save({weekly})}/>
+        <ToggleRow label="Every month" checked={prefs.monthly} disabled={busy} onChange={monthly=>save({monthly})}/>
+        {(!state.recapNotify||!prefs.enabled)&&<Row label="Recaps are paused" sub="They need reminders and evening notifications.">
+          <button className="ghost small" onClick={()=>{if(!prefs.enabled)save({enabled:true});else setTab('alerts');}}>{!prefs.enabled?'Turn on':'Notifications'}</button></Row>}
       </>}
     </section>
   </>}

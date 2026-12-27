@@ -37,6 +37,12 @@ test('starting from a card uses the task it named',async()=>{
   events({id:'a',type:'work_prompt',data:{title:'Lab',task_id:3,minutes:40}});const h=hands();
   await run('a','start',h);assert.equal(h.calls[0][1].planned_minutes,40);assert.equal(h.calls[0][1].task_id,3);assert.equal(h.calls[0][1].lane_id,undefined);
 });
+test('closing any card is an answer, so it is not asked again',async()=>{
+  for(const type of ['drift_prompt','focus_check','work_prompt','browse_prompt']){
+    const said=events({id:'a',type,data:{started_at:'x',title:'Lab'}}),h=hands();
+    await run('a','dismiss',h);assert.deepEqual(said,['dismiss']);assert.deepEqual(h.calls,[]);
+  }
+});
 test('card colours accept hex only',()=>{
   const c=paint(JSON.stringify({bg:'#123456',text:'red;}</style>',main:'#abc'}),true);
   assert.equal(c.bg,'#123456');assert.equal(c.main,'#abc');assert.equal(c.text,'#eef0f6');

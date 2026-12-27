@@ -34,9 +34,8 @@ function state(now=new Date(),fromNotification=false){
   const d=connection(),prefs=preferences();
   const events=d.prepare('SELECT * FROM accountability_events ORDER BY at DESC,rowid DESC LIMIT 40').all().map(row=>({...row,data:JSON.parse(row.data)}));
   const timer=db.getActiveTimer?.();
-  const pending=(prefs.popups||fromNotification)&&permitted(now)?events.find(row=>isCurrent(row,prefs,timer,now)):null;
+  const pending=(prefs.popups||fromNotification)&&permitted(now)?events.find(row=>(fromNotification||row.data.shown!=='card')&&isCurrent(row,prefs,timer,now)):null;
   return {actions:pending?require('./check-actions.cjs').list(pending):[],preferences:prefs,checksEnabled:checksEnabled(prefs),tracking:db.getSetting('activity.tracking')==='1',
-    recapAccess:db.getSetting('assistant.workspace')!=='0'&&db.getSetting('assistant.history')!=='0',
     recapNotify:!['notifications.enabled','notifications.kind.evening','notifications.kind.accountability'].some(k=>['0','false'].includes(db.getSetting(k))),
     exceptions:active(now),recent:events,pending:pending||null,snoozedUntil:db.getSetting('accountability.snoozeUntil')||null};
 }
@@ -133,7 +132,8 @@ function due(now=new Date(),context={}){
   return {id:`work:${day}:${Math.floor(ms/(pref.interval*60000))}`,type:'work_prompt',
     title:'Ready for a work block?',message:target.step?target.title+' — '+target.step:target.title,data:target};
 }
-function delivered(item,now=new Date()){const d=connection();if(d.prepare('SELECT 1 FROM accountability_events WHERE id=?').get(item.id))return false;clearPrompts(now);record(item.type,item.message,item.data,now,item.id);return true;}
+// `where` is the one place it was shown: 'app', or 'card' for a notification. A card is never repeated inside Apex.
+function delivered(item,now=new Date(),where='app'){const d=connection();if(d.prepare('SELECT 1 FROM accountability_events WHERE id=?').get(item.id))return false;clearPrompts(now);record(item.type,item.message,where==='card'?{...item.data,shown:'card'}:item.data,now,item.id);return true;}
 function respond({id,action}={},now=new Date()){const d=connection(),row=d.prepare('SELECT * FROM accountability_events WHERE id=?').get(String(id||''));if(!row||row.handled_at)return {ok:true};if(action==='relevant'){
   const {started_at,app,topic}=JSON.parse(row.data);
   if(row.type!=='drift_prompt'||!app||!topic||!started_at||db.getActiveTimer?.()?.started_at!==started_at)throw Error('This focus block has ended');

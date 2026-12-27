@@ -46,6 +46,8 @@ function popup({title,body,icon,actions=[],tag,colors},onClick){
     win.webContents.on('will-navigate',(event,url)=>{
       event.preventDefault();close();
       if(url==='https://apex.invalid/open')return onClick();
+      // Closing a question answers it, so it does not come back inside Apex.
+      if(asks&&url==='https://apex.invalid/dismiss')return onClick('dismiss');
       const picked=actions.find(a=>url==='https://apex.invalid/do/'+a.id);
       if(picked)onClick(picked.id);
     });

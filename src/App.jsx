@@ -101,7 +101,7 @@ export default function App() {
       else{sessionStorage.setItem('apex.settings.tab',item.tab);sessionStorage.setItem('apex.settings.find',item.find||'');navigate('settings');}
     }else if(kind==='chat'||kind==='ask'){
       const start=kind==='chat'?{chat:id}:{message:item.message};
-      if(page==='assistant')tell(kind==='chat'?'apex:recap':'apex:ask',kind==='chat'?{id}:start.message);
+      if(page==='assistant')tell(kind==='chat'?'apex:open-chat':'apex:ask',kind==='chat'?{id}:start.message);
       else{sessionStorage.setItem('apex.assistantStart',JSON.stringify(start));navigate('assistant');}
     }
   }
@@ -167,11 +167,8 @@ export default function App() {
     const off = api?.notifier?.onNavGoto?.((p) => {
       if(p?.reminders||p?.open||p?.setup){openLatest.current(p);return;}
       if(p?.recap){
-        if(document.querySelector('.assistant-page')){
-          window.dispatchEvent(new CustomEvent('apex:recap',{detail:p.recap}));
-          return;
-        }
-        sessionStorage.setItem('apex.assistantStart',JSON.stringify({mode:'overview',date:p.recap.date,period:p.recap.period,recap:p.recap.id}));
+        sessionStorage.setItem('apex.recap',JSON.stringify({date:p.recap.date,period:p.recap.period}));
+        window.dispatchEvent(new Event('apex:recap'));
       }
       if (p?.route) navigate(p.route);
     });

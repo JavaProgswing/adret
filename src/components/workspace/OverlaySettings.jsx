@@ -9,6 +9,7 @@ const LOOK=[
   ['meter','Progress',[['ring','Ring'],['bar','Bar'],['none','None']]],
   ['tone','Background',[['auto','Match Apex'],['dark','Dark'],['light','Light']]],
   ['color','Highlight',[['kind','By activity'],['accent','Accent'],['plain','Plain']]],
+  ['motion','Movement',[['full','On'],['calm','Off']]],
 ];
 
 export function SegPick({label,value,items,onChange,disabled}){

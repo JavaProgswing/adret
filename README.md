@@ -26,7 +26,7 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 - **Planner**: tasks, habits and a schedule that fits work around classes, events and coding contests.
 - **Time & focus**: focus timer with a floating pill, app activity by hour, daily limits, and a shield that brings you back when you drift.
 - **Notes and Journal**: works with an Obsidian vault or on its own. The journal can be locked with a passcode.
-- **Assistant**: plans your day, answers from your notes and writes recaps. It runs on your PC through [Ollama](https://ollama.com).
+- **Assistant**: plans your day, answers from your notes and changes your tasks. It runs on your PC through [Ollama](https://ollama.com).
 - **Practice and Progress**: LeetCode and Codeforces practice with spaced reviews, weekly numbers, points and streaks.
 - **Network**: follow what friends build and solve, and study a public repository section by section.
 

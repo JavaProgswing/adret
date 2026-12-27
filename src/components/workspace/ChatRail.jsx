@@ -37,7 +37,8 @@ export default function ChatRail({archive,current,busy,onOpen,onDelete,onClose})
       </button>
     </header>
     <div className="rail-list">
-      {recaps.length>0&&<Fold name="assistant.recaps" title="Recaps" summary={recaps.length} initial={!chats.length}>{recaps.map(row)}</Fold>}
+      {recaps.length>0&&<Fold name="assistant.recaps" title="Old recaps" summary={recaps.length} initial={!chats.length}>{recaps.map(row)}
+        <button type="button" className="ghost small danger" disabled={busy} onClick={()=>onDelete(recaps.map(c=>c.id))}>Delete all {recaps.length}</button></Fold>}
       {chats.map((c,i)=><React.Fragment key={c.id}>
         {(!i||group(chats[i-1].updated)!==group(c.updated))&&<h4>{group(c.updated)}</h4>}{row(c)}
       </React.Fragment>)}

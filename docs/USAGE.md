@@ -27,10 +27,13 @@ LeetCode and Codeforces contests are added for you with a **Register** link. Rou
 
 - **Timer** and **Session history**: what you timed today and before.
 - **App activity**: active time by hour, app and topic. After a few minutes without input, time counts as idle. **Settings > Activity > App categories** sets which apps count as work.
-- **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Apex covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day, each after a short puzzle. **Puzzle for extra time** turns the puzzle off.
-- **Protection > Distraction protection**: *Monitor* only records, *Shield* brings Apex forward when a distraction stays open, *Locked* cannot be stopped before the timer ends.
+- **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Apex covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day, each after a short puzzle you can turn off.
+- **Protection** applies to every focus timer. *Off* blocks nothing, *Remind* sends a notification, *Block* covers the app, and *Lock* also keeps the timer from being stopped. **Emergency stop** ends a locked timer.
+  - **Block distractions** covers social feeds, video, games and anything you add. **Allow only my apps** blocks everything else. Study videos and coursework stay open.
+  - Apex checks the app in front every two seconds, by program name and window title. AI does not decide what is blocked.
+  - The **Distractions** menu on the timer changes this for one block.
 - **Reminders**: your own reminders, contests, and when Apex may speak up.
-- **Check-ins**: if you stay in another app during a focus block, Apex asks whether you are still on it, on top of that app. On task, nothing appears. The phone asks the same with a notification.
+- **Check-ins**: if you stay in another app during a focus block, Apex asks whether you are still on it, on top of that app. While you are using Apex itself, the question appears inside it instead. On task, nothing appears. The phone asks the same with a notification.
 
 A small timer pill can stay on screen while you focus. It hides behind fullscreen apps and lets clicks through. Rest the mouse on it to add five minutes, take a break or finish. **Hide** puts it away until the next timer. **Settings > Focus > Focus overlay** sets its place, screen, layout, size, colours and what opens it.
 
@@ -40,7 +43,7 @@ With an Obsidian vault linked, Notes shows the files in that vault. **New note**
 
 - **Ask your notes** answers from them and shows which ones it used.
 - **Summarise**, **Quiz**, **Find gaps** and **Clean up** work on one note. **Add to this note** saves the result at the end of the file.
-- **Checklists** lists notes with open boxes.
+- **Checklists** shows the lists inside your notes. Open one to tick, rename, add or remove items: Apex changes only that line of the note, and **Undo** puts it back. **Choose lists** sets which ones show. A list untouched for two months stays hidden until you pick it.
 
 Without a vault, Notes has its own Markdown editor with `[[links]]` between notes.
 
@@ -52,7 +55,7 @@ One entry a day, saved as you type. You can add voice notes and files (25 MB eac
 
 ## Assistant
 
-Ask a question or say what to do, such as "remind me at six" or "start 45 minutes on the compiler assignment". The button beside **Actions** shows what it can read and lets you change the day, notes or model. **Recap** covers today, this week or this month.
+Ask a question or say what to do, such as "remind me at six" or "start 45 minutes on the compiler assignment". The button beside **Actions** shows what it can read and lets you change the day, notes or model.
 
 ## Practice
 
@@ -60,7 +63,7 @@ Pick a set or a topic, start the timer and log how it went. A solved problem ret
 
 ## Progress
 
-**This week** compares focus, work apps, phone time and tasks with the week before. **Wrapped** sums up a day, week or month. **Milestones** has your level, streaks and awards.
+**This week** compares focus, work apps, phone time and tasks with the week before. **Day** shows one day as a timeline, with work you did not time, tasks still open and plan areas not started. Save the time, finish or move the task, or start a timer from there. **Settings > Reminders** can tell you in the evening when something is left. **Wrapped** sums up a day, week or month. **Milestones** has your level, streaks and awards.
 
 | Action                         | Points                                                                 |
 | ------------------------------ | ---------------------------------------------------------------------- |
@@ -161,7 +164,16 @@ For students of SRM Institute. **Planner > Schedule > Sign in** opens Academia's
 
 ## Privacy
 
-Everything is stored in `Documents\Apex\apex.sqlite`. Apex contacts these services, and only for the reason shown:
+Everything is stored in `Documents\Apex\apex.sqlite`.
+
+- **That file is not encrypted.** Journal entries, voice notes, notes, tasks, app activity and screen recaps can be read by any program or person with access to your Windows account. The journal passcode locks the page in Apex, not the file. Backups are plain copies too.
+- Assistant chats, **About you** and your Gemini key are encrypted with your Windows account.
+- App activity keeps the app and a general label such as *YouTube*, not the page title, for 32 days.
+- Your sync server receives data over HTTPS and stores it unencrypted. The same Wi-Fi link is not encrypted, so use it on networks you trust.
+
+To protect the file if the PC is lost, turn on device encryption in Windows.
+
+Apex contacts these services, and only for the reason shown:
 
 | Service | When | What is sent |
 |---|---|---|

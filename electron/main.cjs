@@ -486,13 +486,16 @@ app.whenReady().then(async () => {
     power.on('resume',()=>{if(!isolatedPreview)logRoutineEvent('desktop_resume',{});});
   } catch (e) { console.warn("[routine] monitor skipped:", e.message); }
   try {
-    startTimerGuard();
-  } catch (e) { console.warn("[timer-guard] skipped:", e.message); }
-  try {
     // Daily limits for games, feeds, videos and movies.
     if (!isolatedPreview) limitsWindow.start({
       notify: ({ title, body }) => notifier.fire({ title, body, kind: "limits" }),
       next: () => { const list = require("./services/workspace.cjs").list(); return list.projects?.find((p) => !p.done)?.title || list.tasks.find((t) => !t.completed)?.title || null; },
+      // How far up the mountain the flag stands: today's focus against the daily goal.
+      day: () => {
+        const minutes = Math.round((focusAssist.history({ days: 1 }).totals.productive || 0) / 60), goal = Number(db.getSetting("home.focusGoal")) || 0;
+        const time = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
+        return { share: Math.min(1, minutes / (goal || 180)), text: `${time(minutes)}${goal ? ` of ${time(goal)}` : ""} focused today` };
+      },
       open: () => { mainWindow?.show(); mainWindow?.focus(); emit("nav:goto", { route: "today" }); },
       changed: () => emit("limits:changed"),
     });
@@ -633,7 +636,7 @@ app.whenReady().then(async () => {
         } else if (kind === "deadline" && payload?.taskId) {
           emit("nav:goto", { route: "tasks", taskId: payload.taskId });
         } else if (kind === "evening" && payload?.recap) {
-          emit("nav:goto", { route: "assistant", recap: payload.recap });
+          emit("nav:goto", { route: "progress", recap: payload.recap });
         } else if (kind === "accountability") {
           const current = accountability.state(new Date(), true).pending;
           if (current && current.id === payload?.eventId) emit("accountability:prompt", { ...current, actions: checkActions.list(current), fromNotification: true });
@@ -733,7 +736,7 @@ function emitTrackerEvent(channel, payload) {
 // Settings. Position is corner-anchored and remembered.
 // Room for the largest size, opened. The unused part is transparent and lets clicks through.
 const OVERLAY_W = 310;
-const OVERLAY_H = 260;
+const OVERLAY_H = 330;
 function overlayPosition() {
   const { screen } = require("electron");
   // A screen that has been unplugged falls back to the main one.
@@ -1261,6 +1264,12 @@ ipcMain.handle("notes:create", (_e, p) => { try { return notes.create(p || {}); 
 ipcMain.handle("notes:update", (_e, { id, patch }) => { try { return notes.update(id, patch || {}); } catch (e) { return { error: e.message }; } });
 ipcMain.handle("notes:delete", (_e, id) => { try { return notes.remove(id); } catch (e) { return { ok: false, error: e.message }; } });
 ipcMain.handle("notes:search", async (_e, { query, limit }) => { try { return await notes.search(query, { limit }); } catch (e) { return []; } });
+const noteLists = (run) => async (_e, input) => { try { return await run(require("./services/note-lists.cjs"), input); } catch (e) { return { error: e.message }; } };
+ipcMain.handle("notes:lists", noteLists((l) => l.overview()));
+ipcMain.handle("notes:list-show", noteLists((l, input) => l.show(input)));
+ipcMain.handle("notes:list-edit", noteLists((l, input) => l.edit(input)));
+ipcMain.handle("notes:list-undo", noteLists((l) => l.undo()));
+ipcMain.handle("notes:list-new", noteLists((l, title) => l.create(title)));
 ipcMain.handle("notes:tags", () => { try { return notes.tags(); } catch (e) { return []; } });
 ipcMain.handle("notes:reindex", async () => { try { return await notes.reindex(); } catch (e) { return { ok: false, error: e.message }; } });
 ipcMain.handle("notes:vaultStatus", () => { try { return notes.vaultStatus(); } catch (e) { return { enabled: false }; } });
@@ -1473,6 +1482,7 @@ ipcMain.handle("settings:all", () => db.allSettings());
 // --- routine guard ---
 ipcMain.handle('routine:times',(_e,p)=>routine.desktopTimes(p));
 ipcMain.handle('focus:wrapped',(_e,p)=>require('./services/wrapped.cjs').snapshot(p));
+ipcMain.handle('focus:day',(_e,date)=>require('./services/day-recap.cjs').state(date));
 ipcMain.handle("routine:state", () => routine.getState());
 ipcMain.handle("routine:saveConfig", async (_e, patch) => {
   const config = routine.saveConfig(patch || {});
@@ -1516,6 +1526,7 @@ ipcMain.handle("dialog:pickFile", async (_e, filters) => {
 // Workspace adds planning metadata around existing tasks; it never replaces them.
 const workspace = require("./services/workspace.cjs");
 const workspaceReflection = require("./services/workspace-reflection.cjs");
+ipcMain.handle('practice:contests',()=>require('./services/contests.cjs').upcoming().slice(0,3));
 ipcMain.handle('practice:catalog',(_e,p)=>require('./services/practice-catalog.cjs').catalog(p));
 for (const method of ['list','record','remove','accepted']) {
   ipcMain.handle('practice:'+method,(_e,value)=>require('./services/practice.cjs')[method](value));
@@ -2832,10 +2843,10 @@ async function startTimerFromUI(_e, p) {
       if (detected.category && !params.category) params.category = detected.category;
     }
   }
+  if (activeZen) dropShield("interrupted");
   const row = db.startTimer(params);
   broadcastTimer(row);
-  mirrorTimerFocus(row);
-  if (activeZen) broadcastZen(activeZen, { timer: row });
+  if (!armShield(row, params.shield)) mirrorTimerFocus(row);
   // Optional Spotify focus playlist auto-play. Defined later in the file
   // (after the spotify service is required); guarded with typeof so we
   // don't blow up if the helper hasn't loaded yet.
@@ -2884,19 +2895,17 @@ function startAccountability(){
       classes:timetable.today()?.classes||[],idleSeconds,idle:idleSeconds>120};
     const item=accountability.due(now,context);
     if(!item){
-      const recap=await require('./services/nightly.cjs').cycle(now,context);
-      if(recap){
-        emit('assistant:recap',recap.date);
-        if(require('electron').powerMonitor.getSystemIdleTime()<=120)
-          notifier.fire({kind:'evening',title:recap.title,body:'Open it in Assistant.',payload:{recap}});
-      }
+      const recap=require('./services/nightly.cjs').cycle(now,context);
+      if(recap)notifier.fire({kind:'evening',title:recap.title,body:recap.body,payload:{recap}});
       return;
     }
     // Over a full-screen game or film only a drift question is worth the interruption. The rest waits.
     if(foregroundProbe.isFullscreen()&&item.type!=='drift_prompt'&&!mainWindow?.isFocused())return;
-    if(!accountability.delivered(item,now))return;
-    if(accountability.preferences().popups)emit('accountability:prompt',{...item,actions:checkActions.list(item),at:now.toISOString()});
-    if(!mainWindow?.isFocused()||!accountability.preferences().popups)notifier.fire({kind:'accountability',title:item.title,body:item.message,actions:checkActions.list(item),tag:item.id,payload:{route:'focus-accountability',eventId:item.id}});
+    // In Apex while it is in front, otherwise a notification. Never both.
+    const inside=!!mainWindow?.isFocused()&&accountability.preferences().popups;
+    if(!accountability.delivered(item,now,inside?'app':'card'))return;
+    if(inside)emit('accountability:prompt',{...item,actions:checkActions.list(item),at:now.toISOString()});
+    else notifier.fire({kind:'accountability',title:item.title,body:item.message,actions:checkActions.list(item),tag:item.id,payload:{route:'focus-accountability',eventId:item.id}});
   }catch(error){console.warn('[accountability]',error.message);}};
   clearInterval(accountabilityPoll);accountabilityPoll=setInterval(tick,30000);accountabilityPoll.unref?.();setTimeout(tick,45000).unref?.();
 }
@@ -3040,81 +3049,24 @@ function finishTimerToActivity(timer, reason) {
   return saved;
 }
 
-// --- Task-timer distraction guard --------------------------------------------
-// Zen enforces its own allow/block lists; plain PRODUCTIVE timers get this
-// lighter strict guard: sitting on a distraction app while a task block runs
-// raises Apex and fires a nudge, once a minute at most. Off switch:
-// settings key timer.strictGuard = "1" (opt in).
-let timerGuardPoll = null;
-let timerGuardLastAt = 0;
-const TIMER_GUARD_MS = 5_000;
-const TIMER_GUARD_REPEAT_MS = 60_000;
-
-function startTimerGuard() {
-  if (timerGuardPoll) return;
-  timerGuardPoll = setInterval(() => {
-    timerGuardTick().catch(() => {});
-  }, TIMER_GUARD_MS);
-}
-
-async function timerGuardTick() {
-  // Cheap early-outs first — currentWindow() spawns a PowerShell probe, so
-  // never pay for it unless a productive timer is actually running.
-  if (db.getSetting("timer.strictGuard") !== "1" || !attention.options().drift ||
-      !accountability.preferences().enabled || accountability.active().length ||
-      new Date(db.getSetting('accountability.snoozeUntil')||0)>new Date()) return;
-  const t = db.getActiveTimer?.();
-  if (!t || t.category !== "productive") return;
-  if (db.activeZenSession?.()) return; // Zen already enforcing
-  const fg = await activityTracker.currentWindow?.();
-  if (!fg || fg.category !== "distraction" || isApexWindow(fg)||accountability.allowsApp(fg.app)) return;
-  if(db.getActiveTimer()?.started_at!==t.started_at)return;
-  const now = Date.now();
-  if (now - timerGuardLastAt < TIMER_GUARD_REPEAT_MS) return;
-  timerGuardLastAt = now;
-  flashFocusWindow();
-  emit("timer:guard", { app: fg.app, title: fg.title, task: t.title });
-  try {
-    notifier.fire({
-      title: "You are in a focus block",
-      body: `${fg.app} can wait. Back to ${t.title}.`,
-      kind: "timer-guard",
-      payload: { app: fg.app, task: t.title },
-    });
-  } catch { /* notifier may be disabled */ }
-}
-
 // --- Zen mode ---------------------------------------------------------------
 // Guarded focus lock. Strict mode raises Apex and emits a lock overlay when
 // the user moves into a blocked app; relaxed mode only records/nudges.
 let zenPoll = null;
+const shield = require("./services/shield.cjs");
+const shieldName = (app) => { const n = String(app || "This app").replace(/\.exe$/i, ""); return n.charAt(0).toUpperCase() + n.slice(1); };
 let zenLastViolationAt = 0;
 let zenLastViolationKey = "";
 let zenCandidate = null;
-const ZEN_POLL_MS = 4_000;
+const ZEN_POLL_MS = 2_000;
 const ZEN_REPEAT_VIOLATION_MS = 12_000;
 
 function broadcastZen(payload, extra = {}) {
   emit("zen:update", { session: payload, ...extra });
 }
 
-function normalizeZenToken(v) {
-  return String(v || "")
-    .toLowerCase()
-    .replace(/\.exe$/i, "")
-    .trim();
-}
-
-function zenTokenMatches(fg, token) {
-  const t = normalizeZenToken(token);
-  if (!t) return false;
-  const app = normalizeZenToken(fg?.app);
-  const title = String(fg?.title || "").toLowerCase();
-  return app.includes(t) || title.includes(t);
-}
-
 function isApexWindow(fg) {
-  const appName = normalizeZenToken(fg?.app);
+  const appName = String(fg?.app || "").toLowerCase().replace(/\.exe$/, "");
   return appName === "apex" || (appName === "electron" && /\bapex$/i.test(fg?.title || ""));
 }
 
@@ -3137,14 +3089,7 @@ function zenPuzzle(input) {
 function zenViolationReason(session, fg) {
   if (!session || !fg || isApexWindow(fg)) return null;
   if (session.mode !== "locked" && zenPass?.session === session.id && zenPass.app === fg.app && Date.now() < zenPass.until) return null;
-  const allowed = Array.isArray(session.allowed_apps) ? session.allowed_apps : [];
-  const blocked = Array.isArray(session.blocked_apps) ? session.blocked_apps : [];
-  if (blocked.some((token) => zenTokenMatches(fg, token))) return "blocked-app";
-  if (allowed.length && !allowed.some((token) => zenTokenMatches(fg, token))) {
-    return "outside-allowlist";
-  }
-  if (!allowed.length && fg.category === "distraction" && !accountability.allowsApp(fg.app)) return "distraction";
-  return null;
+  return shield.reason(session, fg, { skip: shield.config().skip, exempt: accountability.allowsApp });
 }
 
 function startZenMonitor() {
@@ -3173,6 +3118,9 @@ async function zenTick() {
   }
 
   if (session.remaining_seconds <= 0) {
+    // The timer ends in the same second. Its own ending also tells the user.
+    const timer = db.getActiveTimer();
+    if (timer && timerIsComplete(timer)) return;
     finishZenSession("completed", { stopTimer: true });
     return;
   }
@@ -3227,7 +3175,7 @@ async function zenTick() {
         }, 4500);
       } catch {}
     } catch {}
-  } else notifier.fire({ title: "Outside this focus block", body: `${fg.app || "This app"} is not on the list for it.`, kind: "timer-guard" });
+  } else notifier.fire({ title: `Back to ${updated?.title || "your task"}?`, body: `${shieldName(fg.app)}${reason === "distraction" && topic !== "Other activity" ? " is on " + topic.toLowerCase() : ""}${reason === "distraction" && topic !== "Other activity" ? "." : " is not part of this block."}`, kind: "timer-guard" });
 }
 
 function finishZenSession(reason = "stopped", { stopTimer = true, force = false } = {}) {
@@ -3258,83 +3206,56 @@ function finishZenSession(reason = "stopped", { stopTimer = true, force = false 
 
 ipcMain.handle("zen:puzzle", (_e, input) => zenPuzzle(input));
 ipcMain.handle("zen:active", () => db.activeZenSession?.() || null);
-ipcMain.handle("zen:history", (_e, limit) => db.recentZenSessions?.(limit || 12) || []);
-ipcMain.handle("zen:start", async (_e, p) => {
-  const existing = db.getActiveTimer();
-  const activeZen = db.activeZenSession?.();
-  if (activeZen?.mode === "locked" && !zenCanEnd(activeZen, "stopped")) {
-    return lockedZenStopError(activeZen);
-  }
-
-  const payload = { ...(p || {}) };
-  if (payload.bind_existing_timer && (!existing || (payload.timer_id != null && payload.timer_id !== existing.id))) return {ok:false,error:"The timer changed. Check it before starting protection."};
-  if (existing && ["rest","leisure"].includes(existing.category)) return {ok:false,error:"Finish your break or leisure timer before starting focus protection."};
-  if (existing) {
-    const remainingMinutes = Math.max(1, Math.ceil(Math.max(0, timerRemainingSeconds(existing)) / 60));
-    payload.title = payload.title || existing.title || "Focus timer";
-    // Binding protects only the time left. A separate protection request can extend it.
-    payload.planned_minutes = payload.bind_existing_timer ? remainingMinutes : Math.max(remainingMinutes, +payload.planned_minutes || 0);
-    payload.note = payload.note || `Wrapped live timer: ${existing.title || existing.kind || "timer"}`;
-  }
-
-  const session = db.startZenSession(payload);
-  if (existing && !payload.bind_existing_timer) {
-    // Keep the visible clock aligned with a longer protection window.
-    const extra=Math.max(0,payload.planned_minutes-Math.ceil(timerRemainingSeconds(existing)/60));
-    if(extra>0)db.extendTimer(extra);
-  }
-  const timerRow = (existing && db.getActiveTimer()) || db.startTimer({
-    kind: "study",
-    category: "productive",
-    title: session.title,
-    description: `Zen mode: ${session.mode}`,
-    planned_minutes: session.planned_minutes,
-  });
-  broadcastTimer(timerRow);
+/** Publishes a protected block, so the phone blocks for as long and as strictly. */
+function pushShield(session) {
+  routine.pushFocus?.({ active: true, title: session.title, mode: session.mode, intensity: session.mode, endsAt: session.ends_at }).catch?.(() => {});
+}
+/** Puts the saved rules on a running focus timer. Returns the session, or null when none apply. */
+function armShield(timer, mode = shield.config().mode) {
+  if (!timer || timer.category !== "productive" || !["relaxed", "strict", "locked"].includes(mode)) return null;
+  if (timerIsComplete(timer)) return null;
+  // Same start and length as the timer, so both end together.
+  const session = db.startZenSession({ mode, title: timer.title || "Focus", started_at: timer.started_at,
+    planned_minutes: (+timer.planned_minutes || 0) + (+timer.extended_minutes || 0), ...shield.lists() });
   startZenMonitor();
-  broadcastZen(session, { timer: timerRow });
-
-  // Mirror the focus block to the phone (mobile distraction blocker).
-  // Intensity escalates with the Zen mode: relaxed < strict < locked.
-  routine.pushFocus?.({
-    active: true,
-    title: session.title,
-    mode: session.mode,
-    intensity: session.mode, // relaxed | strict | locked
-    endsAt: session.ends_at,
-  }).catch?.(() => {});
-
-  if (session.playlist_uri && spotify?.play) {
-    startZenPlaylist(session.playlist_uri).then((playlist) => {
-      const live = db.activeZenSession?.();
-      if (live?.id === session.id) broadcastZen(live, { playlist });
-    }).catch(() => {});
-  } else if (typeof _maybeStartFocusMusic === "function") {
-    _maybeStartFocusMusic(timerRow);
-  }
+  broadcastZen(session, { timer });
+  pushShield(session);
   return session;
-});
-ipcMain.handle("zen:extend", (_e, mins) => {
-  const session = db.extendZenSession?.(+mins || 10);
-  const timer = db.extendTimer(+mins || 10);
-  broadcastTimer(timer);
-  broadcastZen(session);
-  // Keep the Zen-owned Recall check-in window in lockstep with the new deadline.
-  try { if (recall.status()?.active) recall.extendSession(+mins || 10); } catch {}
-  // Re-publish so the phone's blocker learns the new deadline — without this
-  // the phone stands down at the OLD ends_at while the desktop keeps enforcing.
-  if (session) {
-    routine.pushFocus?.({
-      active: true,
-      title: session.title,
-      mode: session.mode,
-      intensity: session.mode,
-      endsAt: session.ends_at,
-    }).catch?.(() => {});
+}
+/** Takes the rules off and leaves the timer running. The caller tells the phone what comes next. */
+function dropShield(reason) {
+  const ended = db.stopZenSession(reason);
+  broadcastZen(null, { ended });
+  stopZenMonitorIfIdle();
+}
+ipcMain.handle("shield:state", () => shield.state());
+ipcMain.handle("shield:save", (_e, input = {}) => attempt(() => {
+  const session = db.activeZenSession?.(), timer = db.getActiveTimer?.();
+  if (session?.mode === "locked" && !zenCanEnd(session)) return { ok: false, error: "The rules are fixed until this block ends." };
+  const saved = shield.save(input);
+  // A running timer follows the change at once. Locking it needs its own yes.
+  if (timer?.category === "productive") {
+    const now = session?.mode || "off", mode = input.mode === undefined || (saved.mode === "locked" && input.lockNow !== true) ? now : saved.mode;
+    if (mode === "off") {
+      if (session) { dropShield("stopped"); mirrorTimerFocus(timer); }
+    } else if (!session || session.mode !== mode) armShield(timer, mode);
+    else broadcastZen(db.updateZenRules(session.id, shield.lists()));
   }
-  return session;
+  return { ok: true, ...shield.state() };
+}));
+// Programs to choose from: open now first, then the ones used lately.
+ipcMain.handle("shield:apps", async () => {
+  const from = new Date(Date.now() - 21 * 86400000), day = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(from.getDate()).padStart(2, "0")}`;
+  const open = await listOpenApps(), used = db.topAppsRange(day, today(), 50).filter((a) => !/phone|mobile|android/i.test(a.sources || ""));
+  const seen = new Set(["apex", "electron", "explorer", "applicationframehost", "textinputhost", "systemsettings", "idle (away)"]), rows = [];
+  for (const [items, isOpen] of [[open, true], [used, false]]) for (const { app } of items) {
+    const key = String(app || "").toLowerCase().replace(/\.exe$/, "");
+    if (!key || seen.has(key) || /^com\.|[\\/]/.test(key)) continue;
+    seen.add(key);
+    rows.push({ app: key, open: isOpen });
+  }
+  return rows.slice(0, 40);
 });
-ipcMain.handle("zen:stop", (_e, reason) => finishZenSession(reason || "stopped", { stopTimer: true }));
 
 // ── Emergency stop ─────────────────────────────────────────────────────────
 // Kill whatever focus is running — plain timer AND/OR Zen, bypassing even a
@@ -3386,40 +3307,12 @@ function focusStopTick() {
 }
 setInterval(focusStopTick, 6000);
 
-async function startZenPlaylist(uri) {
-  let r = await spotify.play(uri);
-  let woke = false;
-  if (!r?.ok && (r?.code === "NO_DEVICES" || r?.code === "NO_ACTIVE_DEVICE")) {
-    woke = true;
-    try { await shell.openExternal("spotify:"); } catch {}
-    await new Promise((res) => setTimeout(res, 2500));
-    r = await spotify.play(uri);
-  }
-  if (!r?.ok) {
-    const reason =
-      r?.code === "PREMIUM_REQUIRED"
-        ? "Spotify Premium is required for remote playback."
-        : r?.code === "NO_DEVICES" || r?.code === "NO_ACTIVE_DEVICE"
-          ? "Open Spotify on desktop or phone, then start Zen again."
-          : (r?.error || "Could not start the focus playlist.");
-    try {
-      notifier.fire({
-        title: "Focus music did not start",
-        body: reason,
-        kind: "spotify",
-      });
-    } catch {}
-    return { ok: false, error: reason, code: r?.code || null, woke };
-  }
-  return { ok: true, device: r.device || null, woke };
-}
-
 // live_timer persists through restarts. Expire it here even with no renderer.
 setInterval(() => {
   try {
     if (!app.isReady() || !db._db()) return;
     const row=db.getActiveTimer();
-    if (!row || !timerIsComplete(row) || db.activeZenSession?.()) return;
+    if (!row || !timerIsComplete(row)) return;
     try { if (timerRemainingSeconds(row)>-90) notifier.notifyTimerEnd(); } catch (e) { console.warn('[timer.notify]',e.message); }
     stopCurrentTimer(row.started_at);
   } catch (e) { console.warn('[timer.expiry]',e.message); }

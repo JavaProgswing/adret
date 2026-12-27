@@ -30,7 +30,7 @@ function fixture() {
   };
   const filename=require.resolve('../electron/services/db.cjs');
   require.cache[filename]={id:filename,filename,loaded:true,exports:db};
-  for(const mod of ['contests','insights','study','practice-catalog','assistant-actions','assistant-recap','notifier','reminders','patterns','nightly','coaching','wrapped','routine','attention','notes-vault','cp','chat-history','practice','session-log','accountability','assistant','workspace','workspace-reflection','workspace-schedule','workspace-coach','focus-assist','srm','timetable','ollama'])delete require.cache[require.resolve(`../electron/services/${mod}.cjs`)];
+  for(const mod of ['contests','insights','study','practice-catalog','assistant-actions','assistant-recap','notifier','reminders','patterns','nightly','day-recap','coaching','wrapped','routine','attention','notes-vault','cp','chat-history','practice','session-log','accountability','assistant','workspace','workspace-reflection','workspace-schedule','workspace-coach','focus-assist','srm','timetable','ollama'])delete require.cache[require.resolve(`../electron/services/${mod}.cjs`)];
   return {connection,d,db,settings,workspace:require('../electron/services/workspace.cjs'),reflection:require('../electron/services/workspace-reflection.cjs')};
 }
 
@@ -545,6 +545,13 @@ test('accountability nudges honor hours, rest, observed work, cooldown and globa
  settings['notifications.enabled']='0';assert.equal(a.due(new Date(now.getTime()+31*60000)),null);settings['notifications.enabled']='1';a.snooze(15,now);assert.equal(a.due(new Date(now.getTime()+5*60000)),null);assert.throws(()=>a.snooze(999),/supported/);
  a.savePreferences({enabled:false});assert.equal(a.due(new Date(now.getTime()+31*60000)),null);
 });
+test('a check-in sent as a notification is not shown again inside Apex',()=>{
+ const {workspace}=fixture();workspace.starterPlan();const a=require('../electron/services/accountability.cjs'),now=new Date('2026-12-10T18:15:00');
+ const item=a.due(now);assert.equal(a.delivered(item,now,'card'),true);
+ assert.equal(a.state(now).pending,null);
+ assert.equal(a.state(now,true).pending.id,item.id);
+ a.respond({id:item.id,action:'dismiss'},now);assert.equal(a.state(now,true).pending,null);
+});
 test('focus checks do not restart timers, suppress duplicates and acknowledge the live intention',()=>{
  const {db,d}=fixture();let timer={started_at:'2026-12-10T18:00:00Z',title:'Study',category:'productive',planned_minutes:45};db.getActiveTimer=()=>timer;const f=require('../electron/services/focus-assist.cjs');f.state();
  d.prepare('INSERT INTO focus_intentions(started_at,title,outcome,checked_at,checkin_minutes) VALUES(?,?,?,?,10)').run(timer.started_at,'Study','One lesson',timer.started_at);
@@ -849,7 +856,35 @@ test('automatic local chat streams only public response text and keeps the selec
   assert.deepEqual(await reflection.models(),{names:['llama3',model],recommended:model});
   const reply=await reflection.request({system:'Help',evidence:{question:'Plan'},fast:true,onToken:t=>parts.push(t)});
   assert.equal(reply.content,'Start small.');assert.deepEqual(parts,['Start','Start small.']);
-  assert.equal(input.model,model);assert.equal(input.think,false);assert.equal(input.keep_alive,'10m');
+  assert.equal(input.model,model);assert.equal(input.think,false);assert.equal(input.keep_alive,'20m');assert.equal(input.options.num_ctx,8192,'same size as notes and study, or the model reloads');
+});
+
+test('a reply that repeats the data is turned into words, greetings need no model and phone questions stay short',async t=>{
+  const {plain,isData,smallTalk}=require('../electron/services/plain-reply.cjs');
+  assert.equal(plain('{"next_step":"Set the practice rule and test it","area":"DSA and contests","target_minutes":45}'),'**DSA and contests**: Set the practice rule and test it.');
+  assert.equal(plain('```json\n{"response":"Start with graphs."}\n```'),'Start with graphs.');
+  assert.equal(plain('{"answer":"Read chapter two and then'),'Read chapter two and then');
+  assert.equal(plain('[{"title":"Lab report","due":"Friday"},{"title":"Quiz"}]'),'- Lab report, due Friday.\n- Quiz.');
+  assert.doesNotMatch(plain('{"a":{'),/[{}"]/);
+  assert.equal(plain('{"a":1}','give me json'),'{"a":1}');assert.equal(plain('Use {braces} here.'),'Use {braces} here.');assert.equal(isData('[link](x)'),false);
+  assert.equal(smallTalk('hello world program in C'),null);assert.equal(smallTalk('thanks!'),'Any time.');
+  const {db,d}=fixture();db.getActiveTimer=()=>null;
+  d.prepare("INSERT INTO tasks(title,completed,created_at,updated_at) VALUES('Lab report',0,?,?)").run(new Date().toISOString(),new Date().toISOString());
+  const assistant=require('../electron/services/assistant.cjs');assistant.savePreferences({workspace:true});
+  const sent=[];let reply='{"next_step":"Read chapter two","area":"Track"}';
+  t.mock.method(global,'fetch',async(url,o)=>{
+    if(url.endsWith('/tags'))return Response.json({models:[{name:'qwen3:4b'}]});
+    sent.push(JSON.parse(o.body));return Response.json({message:{content:reply}});
+  });
+  const access={owner:'phone:1',canReadDiary:()=>false,quick:true},input={mode:'work',provider:'local',workspace:true};
+  const hi=await assistant.chat({...input,message:'hello'},access);
+  assert.equal(hi.ok,true);assert.equal(sent.length,0);assert.match(hi.content,/^Hi\. Next up:\n\n\*\*Lab report/);
+  const next=await assistant.chat({...input,message:'explain two pointers',threadId:hi.threadId},access);
+  assert.equal(next.content,'**Track**: Read chapter two.');
+  const [system,...turns]=sent[0].messages;
+  assert.ok(system.content.length<3500);assert.match(system.content,/- Lab report, no date/);assert.doesNotMatch(system.content,/next_step|target_minutes/);
+  assert.deepEqual(turns.map(m=>m.role),['user','assistant','user']);assert.equal(turns.at(-1).content,'explain two pointers');
+  assert.equal(sent[0].options.num_ctx,8192);assert.equal(sent[0].options.num_predict,260);
 });
 
 test('profile breakdown counts distinct solves, groups topics and prioritizes retries near the personal rating',async t=>{
@@ -1336,60 +1371,58 @@ test('a local vision correction is specific to the app, topic and current focus 
  sample(+now+960000,4,{...fg,category:'distraction'},live);
  assert.equal(c.due(new Date(+now+1200000)).type,'drift_prompt');
 });
-test('evening recap runs locally once, survives restart, and can be continued and deleted',async t=>{
- const {c,now,reflection,db,settings}=coachingFixture(t,'21:31');
+test('evening recap is announced once, names what is left, and saves no chat',t=>{
+ const {now,db,reflection}=coachingFixture(t,'21:31');
  const nightly=require('../electron/services/nightly.cjs');
- const assistant=require('../electron/services/assistant.cjs');
- const calls=[];
  db.getDayNote=()=>{throw Error('journal access forbidden');};
- settings['assistant.cloud']='1';settings['assistant.model']='local-model';
- reflection.request=async payload=>{calls.push(payload);return {ok:true,content:'Check the parser first tomorrow.',model:'local-model',provider:'local'};};
- const [item,duplicate]=await Promise.all([nightly.tick(now),nightly.tick(now)]);
- assert.equal(duplicate,undefined);assert.equal(item.ai,true);assert.equal(calls.length,1);
- assert.equal(calls[0].provider,'local');assert.equal(calls[0].model,'local-model');
- assert.equal(calls[0].evidence.open_now[0].pinned,true);assert.equal(calls[0].evidence.start_here,'Check the parser');
- assert.equal(calls[0].evidence.logged.top_apps_seconds,undefined);
- assert.equal(calls[0].evidence.following_day.date,'2026-12-11');
- assert(!JSON.stringify(calls[0].evidence).includes('journal'));
+ reflection.request=async()=>{throw Error('No model is needed');};
+ const item=nightly.tick(now);
+ assert.deepEqual(item,{date:'2026-12-10',period:'day',title:'Close the day',body:'1 task still open.'});
  delete require.cache[require.resolve('../electron/services/nightly.cjs')];
- assert.equal(await require('../electron/services/nightly.cjs').tick(now),undefined);
- const restored=assistant.restore(item.id,2);
- assert.equal(restored.messages.length,2);
- const follow=await assistant.chat({...restored.options,threadId:item.id,message:'How?'},{owner:2});
- assert(follow.ok,follow.error);assert.equal(calls[1].evidence.conversation.length,3);
- assistant.forget(item.id,2);assert.equal(assistant.history().chats.length,0);
- assert.equal(await nightly.tick(now),undefined);
+ assert.equal(require('../electron/services/nightly.cjs').tick(now),undefined);
+ assert.equal(require('../electron/services/assistant.cjs').history().chats.length,0);
 });
-test('evening review is deferred while busy or snoozed and falls back to recorded facts without a model',async t=>{
- const {c,now,db,reflection,settings}=coachingFixture(t,'21:30');
+test('a day with nothing left over is not announced',t=>{
+ const {now,db,task,workspace}=coachingFixture(t,'21:31');
+ workspace.pick(task.id,false);
+ const nightly=require('../electron/services/nightly.cjs');
+ assert.equal(nightly.due(now),'2026-12-10');assert.equal(nightly.tick(now),undefined);
+ assert.equal(nightly.due(now),undefined);assert.equal(db.listTasks().length,1);
+});
+test('evening recap is deferred while busy or snoozed, and a missed one comes the next morning',t=>{
+ const {c,now,db,settings}=coachingFixture(t,'21:30');
  const service=require('../electron/services/nightly.cjs');
  assert.equal(service.due(new Date(+now-60000)),undefined);
  db.getActiveTimer=()=>({category:'leisure'});assert.equal(service.due(now),undefined);db.getActiveTimer=()=>null;
- for(const key of ['assistant.history','assistant.workspace','notifications.enabled','notifications.kind.evening']){
+ for(const key of ['notifications.enabled','notifications.kind.evening']){
    settings[key]='0';assert.equal(service.due(now),undefined);settings[key]='1';
  }
  assert.equal(service.due(now,{idleSeconds:200}),undefined);
  assert.equal(service.due(now,{classes:[{start_time:'21:00',end_time:'22:00'}]}),undefined);
  c.snooze(15,now);assert.equal(service.due(now),undefined);c.resume();
  c.savePreferences({nightly:false});assert.equal(service.due(now),undefined);c.savePreferences({nightly:true});
- reflection.request=async()=>({ok:false,error:'No model'});
- const item=await service.tick(now);
- assert.equal(item.ai,false);
- const chat=require('../electron/services/chat-history.cjs').read(item.id);
- assert.match(chat.messages[1].content,/Check the parser/);
- assert.match(chat.messages[1].content,/unavailable/);
+ assert.equal(service.due(new Date('2026-12-11T09:00:00')),'2026-12-10');
 });
-test('missed recap runs next morning and revoking activity sharing discards the in-flight answer',async t=>{
- const {now,a,reflection}=coachingFixture(t,'09:00');
- const service=require('../electron/services/nightly.cjs');
- assert.equal(service.due(now),'2026-12-09');a.configure({share:true});
- reflection.request=async ({evidence})=>{
-   assert.ok(evidence.logged.sampled_seconds);a.configure({share:false});return {ok:true,content:'Discard me'};
- };
- assert.equal(await service.tick(now),undefined);
- assert.equal(require('../electron/services/chat-history.cjs').history().chats.length,0);
+test('a day recap finds work no timer covered, saves it once and offers open tasks a new date',t=>{
+ const {now,a,sample,db,workspace,task}=coachingFixture(t,'21:00');
+ const code={exe:'Code.exe',title:'main.py',category:'productive'};
+ sample(new Date('2026-12-10T10:00:00'),40,code);
+ sample(new Date('2026-12-10T14:00:00'),30,code,{category:'productive',started_at:new Date('2026-12-10T14:00:00').toISOString()});
+ logExample('2026-12-10T14:00:00',30);
+ sample(new Date('2026-12-10T16:00:00'),8,code);
+ sample(new Date('2026-12-10T18:00:00'),40);
+ const dated=(title,day)=>{const row=db.createTask({title});db._db().prepare('UPDATE tasks SET deadline=? WHERE id=?').run(day,row.id);return row;};
+ const late=dated('Lab report','2026-12-08');dated('Next week','2026-12-17');
+ const recap=require('../electron/services/day-recap.cjs'),s=recap.state('2026-12-10',now);
+ assert.equal(s.untimed.length,1);assert.equal(s.untimed[0].minutes,40);assert.equal(s.untimed[0].from,+new Date('2026-12-10T10:00:00'));
+ assert.deepEqual(s.open.map(x=>x.title).sort(),['Check the parser','Lab report']);
+ assert.equal(s.open.find(x=>x.id===late.id).patch.deadline,'2026-12-11');assert.equal(s.to,'tomorrow');
+ assert.equal(recap.line(s),'40m of work without a timer and 2 tasks still open.');
+ assert(s.strip.some(x=>x.kind==='work')&&s.strip.some(x=>x.kind==='play'));
+ require('../electron/services/focus-assist.cjs').manual({mode:'focus',title:'Editor',outcome:'Editor',planned_minutes:40,end:new Date(s.untimed[0].to).toISOString()});
+ assert.equal(recap.state('2026-12-10',now).untimed.length,0);
+ assert.throws(()=>recap.state('2026-12-11',now),/earlier/);
 });
-
 test('the scheduled review never follows immediately after a coaching prompt',t=>{
  const {c,now}=coachingFixture(t,'21:31');
  const service=require('../electron/services/nightly.cjs');
@@ -1398,17 +1431,13 @@ test('the scheduled review never follows immediately after a coaching prompt',t=
  assert.equal(service.due(new Date(+now+30000)),undefined);
  assert.equal(service.due(new Date(+now+300000)),'2026-12-10');
 });
-test('a planned day off keeps the recap factual and skips the suggested work block',async t=>{
- const {now,reflection}=coachingFixture(t,'21:31');
+test('a planned day off is never announced or listed as missed',t=>{
+ const {now}=coachingFixture(t,'21:31');
  const schedule=require('../electron/services/workspace-schedule.cjs');
- schedule.saveBreak({title:'Holiday',kind:'holiday',scope:'all',start_date:'2026-12-11',end_date:'2026-12-11'});
- reflection.request=async()=>{throw Error('Did not expect a model call');};
- const saved=await require('../electron/services/nightly.cjs').tick(now);
- const reply=require('../electron/services/chat-history.cjs').read(saved.id).messages.at(-1);
- assert.match(reply.content,/Time off is scheduled/);
- assert.doesNotMatch(reply.content,/Suggested first step|AI was unavailable/);
+ schedule.saveBreak({title:'Holiday',kind:'holiday',scope:'all',start_date:'2026-12-10',end_date:'2026-12-10'});
+ assert.equal(require('../electron/services/nightly.cjs').tick(now),undefined);
+ assert.deepEqual(require('../electron/services/day-recap.cjs').state('2026-12-10',now).missed,[]);
 });
-
 function logExample(date,minutes=25,overrides={},reason='completed'){
  const start=new Date(date);
  return require('../electron/services/session-log.cjs').record({category:'productive',title:'Test focus',started_at:start.toISOString(),planned_minutes:minutes,...overrides},reason,+start+minutes*60000);
@@ -1459,33 +1488,20 @@ test('saved guidance is scoped to local work with workspace enabled and can be e
  assert.throws(()=>assistant.guidance('x'.repeat(601)),/600/);
  assert.equal(assistant.guidance(''),'');assert.equal(read({}).user_preferences,undefined);
 });
-test('completed calendar recaps handle a month closing on Sunday, compare previous periods and send one bundled notice',async t=>{
+test('calendar recaps handle a month closing on Sunday, compare the period before and send one notice',t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-06-01T09:15:00')});
- const {reflection,settings}=fixture();
- const c=require('../electron/services/accountability.cjs');c.initialize();
- const nightly=require('../electron/services/nightly.cjs'),assistant=require('../electron/services/assistant.cjs');
- assistant.guidance('Short examples');
- const calls=[];
- reflection.request=async args=>{calls.push(args);return {ok:true,model:'local',content:'Run the test.'};};
+ const {settings}=fixture();
+ require('../electron/services/accountability.cjs').initialize();
+ const nightly=require('../electron/services/nightly.cjs');
  logExample('2026-04-03T18:00:00',55);
  logExample('2026-05-20T16:00:00',30);
  logExample('2026-05-31T19:00:00',25);
  logExample('2026-06-01T07:00:00',20);
- const notice=await nightly.cycle();
- assert.equal(notice.title,'3 recaps saved in Chats');assert.equal(calls.length,3);
- const [d,w,m]=calls.map(call=>call.evidence);
- assert.equal(w.logged.from,'2026-05-25');assert.equal(m.logged.from,'2026-05-01');
- assert.equal(w.logged.to,'2026-05-31');assert.equal(m.logged.to,'2026-05-31');
- assert.equal(w.logged.seconds_including_live.productive,1500);assert.equal(m.logged.seconds_including_live.productive,3300);
- assert.equal(w.previous.focus_seconds,1800);assert.equal(m.previous.focus_seconds,3300);
- assert.equal(d.user_preferences,'Short examples');
- assert(calls.every(call=>call.provider==='local'&&!call.evidence.logged.top_apps_seconds));
- assert.equal(assistant.history().chats.length,3);
- const saved=assistant.restore('weekly:2026-05-31',1);
- assert.equal(saved.options.period,'week');assert.match(saved.messages.at(-1).content,/5m less focus/);
- assert.equal(await nightly.cycle(),undefined);
- assistant.forget('all',1);
- assert.equal(await nightly.cycle(),undefined);
+ const week=nightly.tick(new Date(),{},'week');
+ assert.equal(week.date,'2026-05-31');assert.equal(week.body,'25m focused. 5m less focus than the week before.');
+ const notice=nightly.cycle();
+ assert.equal(notice.period,'month');assert.equal(notice.title,'Your month');assert.equal(notice.body,'55m focused.');
+ assert.equal(nightly.cycle(),undefined);
  assert.equal(settings['accountability.lastRecap.month'],'2026-05-31');
 });
 test('weekly/monthly catch-up spans three mornings and respects opt-out, blocked hours and saved chat settings',t=>{
@@ -1501,16 +1517,7 @@ test('weekly/monthly catch-up spans three mornings and respects opt-out, blocked
  c.savePreferences({weekly:false});assert.equal(due('week'),undefined);assert.ok(due('month'));
  c.savePreferences({nightly:false});assert.equal(due('month'),undefined);
  c.savePreferences({nightly:true});assert.ok(due('month'));
- settings['assistant.history']='0';assert.equal(due('month'),undefined);
- settings['assistant.history']='1';c.snooze(15);assert.equal(due('month'),undefined);
-});
-test('personal context change during automatic generation prevents saving outdated suggestions',async t=>{
- const {reflection,now}=coachingFixture(t,'21:35');
- const assistant=require('../electron/services/assistant.cjs');
- assistant.guidance('Old preference');
- reflection.request=async()=>{assistant.guidance('');return {ok:true,content:'Ignored'};};
- assert.equal(await require('../electron/services/nightly.cjs').tick(now),undefined);
- assert.equal(assistant.history().chats.length,0);
+ c.snooze(15);assert.equal(due('month'),undefined);
 });
 test('project milestone history derives effort from task ids, completion is explicit and idempotent',()=>{
  const {workspace,db,d}=fixture();
@@ -1692,7 +1699,7 @@ test('recap and app answers use the requested calendar window, preserve idle and
   db.getActiveTimer=()=>({category:'rest',started_at:new Date(+now-120000).toISOString(),planned_minutes:5});
   const recap=await ask('Recap my day');
   assert.match(recap.content,/2m on breaks/);assert.doesNotMatch(recap.content,/LeetCode/);
-  assert(a.history().chats.some(c=>c.recap));
+  assert.doesNotMatch(recap.content,/\b0m? /);
 });
 test('sheet order, saved acceptances and solved rotation work across both platforms',async()=>{
   const {parseSheet,solvedSlugs,cfLevel,acceptedBank,nextInSheet,revisitOrder}=await import('../src/lib/sheets.mjs');
@@ -1835,10 +1842,11 @@ test('LeetCode refresh retains previous practice only for the same profile',asyn
   const {settings}=fixture();
   const cp=require('../electron/services/cp.cjs');
   settings['cp.leetcode']='test';
-  settings['cp.self.cache']=JSON.stringify({leetcode:{ok:true,handle:'test',submissions:[{title:'Stock prices'}]}});
+  settings['cp.self.cache']=JSON.stringify({leetcode:{ok:true,handle:'test',topics:{array:7},submissions:[{title:'Stock prices'}]}});
   const mock=t.mock.method(global,'fetch',async()=>({ok:true,json:async()=>({data:{matchedUser:{submitStats:{acSubmissionNum:[{difficulty:'All',count:90}]}},recentAcSubmissionList:[]}})}));
   const [left,right]=await Promise.all([cp.fetchSelf(),cp.fetchSelf()]);
-  assert.equal(left,right);assert.equal(mock.mock.callCount(),2);
+  assert.equal(left,right);assert.equal(mock.mock.callCount(),3); // profile, contests, topics
+  assert.deepEqual(left.results.leetcode.topics,{array:7});
   assert.equal(left.results.leetcode.savedSubmissions,true);
   assert.equal(left.results.leetcode.totalSolved,90);
   assert.equal(left.results.leetcode.submissions[0].title,'Stock prices');
@@ -1964,7 +1972,7 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   let fg={app:'brave',title:'A private detail - YouTube',category:'distraction'},exempt=false;
   const puzzle=require('../electron/services/puzzle.cjs');
   const {zenTick:tick,zenPuzzle:solve}=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';({zenTick,zenPuzzle})',{
-    require:()=>puzzle,Date,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
+    require:n=>/shield/.test(n)?require('../electron/services/shield.cjs'):puzzle,Date,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
     accountability:{allowsApp:()=>exempt},emit(){},notifier:{fire(){}},mainWindow:null,
     db:{activeZenSession:()=>session,recordZenViolation:e=>{log.push(e);return session;}}
   });

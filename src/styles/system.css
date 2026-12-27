@@ -113,7 +113,7 @@ body {
 .task-stat-value, .product-metric > strong, .insights-metric > strong,
 .activity-summary-title strong, .activity-summary-chip strong, .bucket-total, .bucket-time,
 .focus-blocks-head > span, .focus-block-min, .day-summary-stat strong, .insight-app-row b,
-.live-timer-clock, .timer-away-stat, .zen-clock strong, .upcoming-class-time,
+.live-timer-clock, .timer-away-stat, .upcoming-class-time,
 .goal-row-count, .points-chip-num, .streak-chip b, .pill.mono, .class-row .pill {
   font-family: var(--font-ui) !important;
   font-variant-numeric: tabular-nums;
