@@ -18,7 +18,7 @@ npm run check
 
 For the Android app run `.\gradlew.bat assembleDebug` in `mobile_android`.
 
-To make a plugin for your college, read [docs/PLUGINS.md](docs/PLUGINS.md).
+To make a plugin for your college, read [docs/PLUGINS.md](docs/PLUGINS.md). To draw a landscape, read [docs/SCENES.md](docs/SCENES.md).
 
 ## Code
 

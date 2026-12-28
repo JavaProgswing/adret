@@ -195,14 +195,13 @@ class TasksTab(private val a: MainActivity) {
         }
         fun section(key: String, title: String, items: List<AdretTask>, opened: Boolean, late: Boolean = false) {
             if (items.isEmpty()) return
-            val f = fold("tasks.$key", title, opened)
+            val f = fold("tasks.$key", title, opened, list = true)
             f.summary.text = "${items.size}"
             if (late) f.summary.setTextColor(red)
-            f.body.setPadding(dp(2), dp(4), dp(14), dp(4))
             rowsInto(f.body, items, only == null, key != "today")
             if (late && items.size > 1 && !picking) f.body.addView(linkText("Move all to today") {
                 changeTasks(items.map { it to it.copy(dueAt = today + it.dueAt.orEmpty().drop(10)) }, "Moved to today", "${items.size} tasks")
-            }.apply { setPadding(dp(48), dp(10), 0, dp(10)) })
+            }.apply { setPadding(dp(16), dp(10), 0, 0) })
             box.addView(f.view)
         }
         if (showDone) {
@@ -385,7 +384,11 @@ internal fun MainActivity.taskRow(t: AdretTask, list: Boolean = true, day: Boole
                 "High priority".takeIf { t.priority == 1 && !isDone }, t.courseCode,
                 t.category?.takeIf { list && it.isNotBlank() }, t.recurrence?.let { repeatLabel(it) },
             ).joinToString("  ·  ")
-            if (detail.isNotBlank()) addView(label(detail, 13f, if (isOverdue) red else muted, false).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+            // Only the part that is late is red.
+            if (detail.isNotBlank()) addView(label(detail, 13f, muted, false).apply {
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+                if (isOverdue) text = android.text.SpannableString(detail).apply { setSpan(android.text.style.ForegroundColorSpan(red), 0, detail.indexOf("  ·  ").let { if (it < 0) length else it }, 0) }
+            })
         })
         // Only an icon someone chose is worth the room.
         if (t.icon != null && !isDone) addView(tile(t.icon, false, t.hue ?: listHue(t.category)).apply { layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).also { it.marginStart = dp(12) } })
@@ -576,8 +579,7 @@ internal fun MainActivity.logTime(title: String, minutes: Int, end: Long = Syste
 /** The colour someone gave a list, if any. */
 internal fun MainActivity.listInk(name: String): Int? = listHue(name)?.let { Kinds.ink(it, paper) }
 
-/** Tasks under each other with a line between them that starts where the words do. */
-internal fun MainActivity.rowsInto(box: LinearLayout, tasks: List<AdretTask>, list: Boolean = true, day: Boolean = true) = tasks.forEachIndexed { i, t ->
-    if (i > 0) box.addView(hairline().apply { (layoutParams as LinearLayout.LayoutParams).marginStart = dp(48) })
-    box.addView(taskRow(t, list, day))
+/** Tasks as one group. The rings sit a little closer to the edge, as their touch area is wider than they are. */
+internal fun MainActivity.rowsInto(box: LinearLayout, tasks: List<AdretTask>, list: Boolean = true, day: Boolean = true) {
+    if (tasks.isNotEmpty()) box.addView(group(0) { setPadding(dp(4), 0, dp(14), 0); tasks.forEach { addView(taskRow(it, list, day)) } })
 }

@@ -73,14 +73,6 @@ internal fun MainActivity.openEditor(title: String, base: String, hint: String =
     focusAndType(field)
 }
 
-/** Said under a list when the PC could not be asked. */
-internal fun MainActivity.awayRow(problem: String, again: () -> Unit): View = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL
-    setPadding(0, dp(10), 0, 0)
-    addView(label(problem, 13f, muted, false))
-    addView(linkText("Try again") { LanLink.moved(); again() })
-}
-
 /** Notes of this phone and every note on the PC. */
 class NotesTab(private val a: MainActivity) {
     private var list: LinearLayout? = null
@@ -163,22 +155,21 @@ class NotesTab(private val a: MainActivity) {
             }
             val q = search.text.toString().trim()
             search.visibility = if (rows.size > 5 || q.isNotBlank() || pc != null) View.VISIBLE else View.GONE
+            if (lanLink.joined && problem.isNotBlank()) box.addView(awayRow(problem) { problem = ""; draw(); load(0) })
             if (pc != null && (pc?.optInt("total") ?: 0) > 0) box.addView(linkRow(if (q.isBlank()) "Ask your notes" else "Ask “${q.take(28)}”", label("", 13f, muted, false), "spark") { ask(null, null, q) })
             if (rows.isEmpty()) box.addView(emptyState(if (q.isBlank()) "No notes yet" else "No notes match", if (q.isBlank()) R.drawable.spot_note else 0))
-            rows.take(limit).forEach { box.addView(row(it)) }
+            if (rows.isNotEmpty()) box.addView(group { rows.take(limit).forEach { addView(row(it)) } })
             if (rows.size > limit) box.addView(linkText("Show more") { limit += 40; draw() })
-            if (lanLink.joined && problem.isNotBlank()) box.addView(awayRow(problem) { problem = ""; draw(); load(0) })
         } }
     }
 
     private fun row(r: Row): View = with(a) {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rippleRounded(panel, dp(18), edge)
-            layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).also { it.bottomMargin = dp(10) }
+            background = rippleRounded(Color.TRANSPARENT, dp(10), Color.TRANSPARENT)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setPadding(0, dp(12), 0, dp(12))
                 addView(LinearLayout(context).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     addView(label(r.title, 15f, textColor, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))

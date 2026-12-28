@@ -1,13 +1,14 @@
 // The models Ollama keeps on this PC: what is there, taking one away, and moving them all to
 // another folder. A move copies first, checks the copy with Ollama itself, and only then
 // removes the old files, so stopping halfway never loses a model.
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path');
 const fsp=fs.promises;
 const {execFile}=require('node:child_process');
 const ollama=require('./ollama.cjs');
+const own=require('./ollama-own.cjs');
 
 const PARTS=['blobs','manifests'];
-const folder=()=>process.env.OLLAMA_MODELS||path.join(os.homedir(),'.ollama','models');
+const folder=names=>own.folder(names);
 /** GB free on the drive of a folder that may not exist yet. */
 function free(at=folder()){
   while(!fs.existsSync(at)&&path.dirname(at)!==at)at=path.dirname(at);
@@ -98,17 +99,50 @@ async function prune(dir){
   for(const f of rows)if(f.isDirectory())await prune(path.join(dir,f.name));
   await fsp.rmdir(dir).catch(()=>{/* still holds something of someone else's */});
 }
-/** Tells Windows, and the Ollama that Adret starts, where the models are. */
+/** Tells Windows, Ollama's own window and the Ollama that Adret starts, where the models are. Ollama must be closed. */
 async function remember(at){
+  own.save(at);
   if(process.platform==='win32'){const r=await run('setx',['OLLAMA_MODELS',at]);if(!r.ok)throw Error('Windows did not save the new folder.');}
   process.env.OLLAMA_MODELS=at;
 }
-const parts={halt,remember,start:()=>ollama.ensureRunning({timeoutMs:40000,now:true}),names:async()=>(await list()).map(m=>m.name).sort().join()};
+/** Which settings name another folder than the one in use: that is where Ollama looks after a restart. */
+async function astray(at){
+  let env=process.env.OLLAMA_MODELS;
+  // A program keeps the value from when it was opened; Windows has the one of now.
+  if(process.platform==='win32')env=/OLLAMA_MODELS\s+REG_(?:EXPAND_)?SZ\s+(.+)/.exec((await run('reg.exe',['query','HKCU\\Environment','/v','OLLAMA_MODELS'],5000)).out)?.[1].trim();
+  return own.distinct([own.saved(),env]).filter(p=>!own.same(p,at));
+}
+/** Makes both settings name the folder that is in use. */
+async function settle(steps=parts){
+  const names=await steps.names(),at=steps.folder(names.split(',').filter(Boolean));
+  await steps.halt();await steps.remember(at);
+  const up=await steps.start();
+  if(!up.ok)throw Error(up.error||'Ollama did not start.');
+  return at;
+}
+/** Other folders with models in them that this Ollama does not read. */
+async function spare(at,among=own.distinct([...own.places(),...own.earlier()])){
+  const out=[],have=own.held(at);
+  for(const p of among){
+    if(own.same(p,at)||inside(at,p)||inside(p,at))continue;
+    let bytes=0;try{bytes=(await files(p)).reduce((n,f)=>n+f.size,0);}catch{continue;}
+    if(bytes>1e6)out.push({at:p,gb:Math.round(bytes/1e8)/10,only:own.held(p).filter(n=>!have.includes(n))});
+  }
+  return out;
+}
+/** Deletes the models of a spare folder and nothing else in it. */
+async function clear(picked,at,among){
+  const row=(await spare(at,among)).find(p=>p.at===picked);
+  if(!row)throw Error('Ollama uses that folder now, or it is empty already.');
+  await drop((await files(picked)).map(f=>path.join(picked,f.at)),picked);
+}
+// `folder` is one of the steps, so a test has to name the folder it moves and can never reach the real one.
+const parts={folder,halt,remember,start:()=>ollama.ensureRunning({timeoutMs:40000,now:true}),names:async()=>(await list()).map(m=>m.name).sort().join()};
 /** Moves every model to `picked`. `steps` is only replaced by tests. */
 async function move(picked,{signal,seen,step=()=>{}}={},steps=parts){
   if(!local())throw Error('Ollama runs on another computer, so its models are moved there.');
-  const from=folder(),to=target(picked),had=process.env.OLLAMA_MODELS;
-  const before=await steps.names();
+  const before=await steps.names(),had=process.env.OLLAMA_MODELS;
+  const from=steps.folder(before.split(',').filter(Boolean)),to=target(picked);
   step('move');
   const {rows,made}=await copy(from,to,{signal,seen});
   step('switch');
@@ -137,4 +171,4 @@ async function program(what){
   if(!r.ok&&!same)throw Error(what==='remove'?'Windows could not remove Ollama. Remove it in Settings > Apps.':'Windows could not update Ollama. Get the new version from ollama.com.');
   return same?'You have the newest version.':what==='remove'?'Ollama is removed. The models are still in their folder.':'Ollama is up to date.';
 }
-module.exports={list,version,remove,rest,halt,move,copy,target,folder,free,program,local};
+module.exports={astray,settle,spare,clear,list,version,remove,rest,halt,move,copy,target,folder,free,program,local};

@@ -42,9 +42,10 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 The Android app works on its own or with your PC. It handles tasks, notes, journal and focus, rings real alarms and adds phone screen time. It finds the PC over Wi-Fi, a hotspot or USB tethering, and on any other network through your own [sync server](sync_api/README.md).
 
 <p>
-  <img src="docs/screenshots/phone-today.webp" width="240" alt="Today on the phone">
-  <img src="docs/screenshots/phone-tasks.webp" width="240" alt="Tasks on the phone">
-  <img src="docs/screenshots/phone-focus.webp" width="240" alt="A focus block on the phone">
+  <img src="docs/screenshots/phone-today.webp" width="200" alt="Today on the phone">
+  <img src="docs/screenshots/phone-tasks.webp" width="200" alt="Tasks on the phone">
+  <img src="docs/screenshots/phone-focus.webp" width="200" alt="A focus block on the phone">
+  <img src="docs/screenshots/phone-journal.webp" width="200" alt="Journal on the phone">
 </p>
 
 Screenshots use sample data.
@@ -102,7 +103,7 @@ npm test
 
 `npm run check` runs the code checks, the build and the tests. [CONTRIBUTING.md](CONTRIBUTING.md) has the guidelines.
 
-Classes can come from a college's own site through a plugin. SRM Academia is included, and [this guide](docs/PLUGINS.md) shows how to make one for yours. Issues and pull requests are welcome.
+Classes can come from a college's own site through a plugin. SRM Academia is included, and [this guide](docs/PLUGINS.md) shows how to make one for yours. You can also [draw your own landscapes](docs/SCENES.md). Issues and pull requests are welcome.
 
 ## License
 

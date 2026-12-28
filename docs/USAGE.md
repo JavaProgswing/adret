@@ -143,7 +143,7 @@ Right-click the tray icon to see the current timer or next class, start focus on
 
 The same page starts, stops, updates or removes Ollama. **Power saver** turns on by itself on battery and over full-screen apps, or by hand there, in the tray menu or in search. While it is on, models leave memory about 20 seconds after an answer, screen checks stop, recaps look at the screen once a minute and moving pictures stand still.
 
-**Models** lists every model with its size and what Adret uses it for. Delete the ones you do not need, get another by name, or press **Move** to keep them all in a different folder. Adret checks the copies before it removes the old files.
+**Models** lists every model with its size and what Adret uses it for. Delete the ones you do not need, get another by name, or press **Move** to keep them all in a different folder. Adret checks the copies before it removes the old files. The folder shown is the one Ollama really reads. If a setting in Windows or in Ollama's own window names another one, a **Fix it** button corrects it. Models left behind in a folder Ollama no longer reads are listed too, so you can delete them.
 
 - Leave the model on **Automatic** to use the best one you have for each job: chat, pictures, code and search.
 - **About you** tells it your course, interests and goals.
@@ -180,11 +180,13 @@ Hold the picture on Today to choose the scenery. Hold a task to select several, 
 While the PC is in reach, nearby or through your server, the phone also opens:
 
 - **Notes**: read, edit, tick and ask your PC's notes. A note written on the phone is saved in a **Phone** folder.
-- **Journal on your PC**: read and edit past days after you enter the journal passcode. It locks again when you leave the app.
+- **Journal on your PC**: read and edit past days after you enter the journal passcode. One **Unlock** opens these and what you wrote on the phone. It locks again when you leave the app.
 - **Your days**: focus sessions of any day, time you did not track, and tasks left open. **Add past time** logs work you forgot to time.
 - **Protection on your PC**: what a focus block blocks there.
 
 When the PC is off, the phone says so and keeps showing the last list of notes and days.
+
+**Journal** starts an empty day with a question you can answer by typing or talking. Once unlocked it shows the month, what you wrote on this day before, and every earlier day.
 
 **Activity > Focus** starts a block on the phone or, while it is in reach, on your PC. Add five minutes, take a break, go back to work or finish from there, from Today or from the notification. A **Focus** tile can be added to Android's quick settings. During a strict block, a short puzzle opens a blocked app for five minutes. Locked blocks stay shut.
 
@@ -250,7 +252,7 @@ tests/                   node:test
 tools/                   build, install and check scripts
 ```
 
-The pictures live in `src/lib/scenes.mjs`. After a change, run `node tools/export-scenes.mjs` so the phone gets the same ones.
+To draw a landscape of your own, read [SCENES.md](SCENES.md).
 
 ```powershell
 npm install

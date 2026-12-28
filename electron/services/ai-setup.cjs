@@ -53,6 +53,7 @@ function used(rows){
   return rows.map(m=>({...m,jobs:jobs.filter(([,n])=>n===m.name).map(([task])=>task)}));
 }
 
+let spares=null;
 let job=null,failed='',said='';
 const listeners=new Set();
 const tell=()=>{for(const f of listeners)state().then(f).catch(()=>{});};
@@ -61,8 +62,11 @@ async function state({again=false}={}){
   if(again)known=null;
   const hw=await hardware(),running=await ollama.ping(),{models:installed}=running?await ollama.listModels():{models:[]};
   const [rows,version]=running?await Promise.all([store.list().catch(()=>[]),store.version()]):[[],''];
+  const at=store.folder(rows.filter(m=>!m.cloud).map(m=>m.name)),near=store.local();
+  // Walking the folders is slow on a slow drive, so what was found holds until something changes here.
+  if(near&&running&&(again||spares?.at!==at||Date.now()-spares.when>300000))spares={at,when:Date.now(),rows:await store.spare(at).catch(()=>[])};
   return {...hw,running,found:running||ollama.installed(),plan:review(hw,installed),installed:used(rows),version,
-    folder:store.folder(),free:store.free(),local:store.local(),
+    folder:at,free:store.free(at),local:near,astray:near&&running?await store.astray(at):[],spare:near&&running?spares.rows:[],
     job:job&&{step:job.step,name:job.name,done:job.done,total:job.total},error:failed,said};
 }
 
@@ -135,7 +139,7 @@ async function work(step,fn){
   const stop=new AbortController();job={step,name:'',done:0,total:0,stop};failed=said='';tell();
   try{said=await fn(stop.signal)||'';}
   catch(e){failed=stop.signal.aborted?'':e.message;}
-  finally{job=null;tell();}
+  finally{job=null;spares=null;tell();}
   return state();
 }
 const start=()=>get([]);
@@ -144,7 +148,9 @@ const update=()=>work('update',async()=>{const r=await store.program('update');a
 const uninstall=()=>work('uninstall',()=>store.program('remove'));
 const remove=name=>work('remove',()=>store.remove(String(name)));
 const rest=name=>work('rest',()=>store.rest(String(name)).then(()=>''));
+const settle=()=>work('switch',async()=>'Ollama looks in '+await store.settle()+' from now on.');
+const clear=at=>work('clear',async()=>{await store.clear(String(at),store.folder((await store.list()).filter(m=>!m.cloud).map(m=>m.name)));return 'The spare models are deleted.';});
 let last=0;
 const move=to=>work('move',async signal=>'The models are now in '+await store.move(to,{signal,step:s=>{job.step=s;tell();},seen:p=>{Object.assign(job,p);if(Date.now()-last>500){last=Date.now();tell();}}}));
 const stop=()=>{job?.stop.abort();return state();};
-module.exports={state,hardware,get,stop,start,halt,update,uninstall,remove,rest,move,used,real,onChange,review,readNvidia,readRegistry,progress,DOWNLOAD};
+module.exports={state,hardware,get,stop,start,halt,update,uninstall,remove,rest,move,settle,clear,used,real,onChange,review,readNvidia,readRegistry,progress,DOWNLOAD};

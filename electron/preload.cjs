@@ -444,6 +444,8 @@ contextBridge.exposeInMainWorld("adret", {
     remove: (name) => invoke("ai:remove", name),
     rest: (name) => invoke("ai:rest", name),
     move: () => invoke("ai:move"),
+    settle: () => invoke("ai:settle"),
+    clear: (at) => invoke("ai:clear", at),
     openFolder: () => invoke("ai:folder"),
     onChanged: (h) => on("ai:changed", h),
   },

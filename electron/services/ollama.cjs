@@ -25,13 +25,13 @@ async function cachedModels() {
 }
 
 // ───────────────────────────────────────────────────────────────────────────
-// ping — tiny health probe used during auto-start
+// ping — is it up? Asks for the version, because the list of models is slow on a slow drive
 // ───────────────────────────────────────────────────────────────────────────
 async function ping(ms = 1500) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
-    const r = await fetch(`${host()}/api/tags`, { signal: ctl.signal });
+    const r = await fetch(`${host()}/api/version`, { signal: ctl.signal });
     return r.ok;
   } catch { return false; }
   finally { clearTimeout(t); }
@@ -105,7 +105,9 @@ function launchHiddenWindows(exe, args = []) {
     execFile(
       'powershell.exe',
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', command],
-      { windowsHide: true, timeout: 15000 },
+      // The server reads OLLAMA_MODELS; without this it could miss models that
+      // Ollama's own window put somewhere else. Adret's own copy stays as Windows gave it.
+      { windowsHide: true, timeout: 15000, env: { ...process.env, OLLAMA_MODELS: require('./ollama-own.cjs').folder() } },
       (error, _stdout, stderr) => {
         if (error) resolve({ ok: false, error: new Error(String(stderr || error.message).trim().slice(0, 240)) });
         else resolve({ ok: true });
@@ -179,7 +181,7 @@ async function _ensureRunning({ timeoutMs = 20000, now = false } = {}) {
   }
   if (!recentlyLaunched) lastLaunchAt = Date.now();
 
-  // Poll until /api/tags answers.
+  // Wait until it answers.
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await ping()) return { ok: true, started: true, tried };

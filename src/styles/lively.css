@@ -146,9 +146,13 @@
   .scene-flick{transform-box:fill-box;transform-origin:50% 100%!important;animation:scene-flick 1.7s ease-in-out infinite}
   .scene-wave{transform-box:fill-box;animation:wave 1.8s ease-in-out infinite}
   .scene-burst{animation:scene-burst 3s ease-out infinite}
+  .scene-turn{animation:scene-turn 14s linear infinite}
+  .scene-sway{animation:scene-sway 6s ease-in-out infinite}
   .scene-weather>*{animation:scene-fall linear infinite}
   .scene-weather[data-kind=petals]>*{animation-name:scene-drift}
   .scene-lit{transition:opacity .7s,fill .7s}
+  @keyframes scene-turn{to{transform:rotate(360deg)}}
+  @keyframes scene-sway{0%,100%{transform:rotate(-1.4deg)}50%{transform:rotate(1.6deg)}}
   @keyframes scene-flick{30%{transform:scale(.94,1.08)}60%{transform:scale(1.05,.93)}}
   @keyframes scene-burst{0%{transform:scale(.15);opacity:0}14%{opacity:1}55%{transform:scale(1);opacity:.95}100%{transform:scale(1.1) translateY(5px);opacity:0}}
   @keyframes scene-fall{to{transform:translate(-14px,var(--fall))}}

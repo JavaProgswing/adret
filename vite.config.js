@@ -12,6 +12,8 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
+  // The app and the scene preview (npm run scenes). Nothing else is a page.
+  optimizeDeps: { entries: ["index.html", "tools/scenes/index.html"] },
   server: {
     port: 5173,
     strictPort: true,

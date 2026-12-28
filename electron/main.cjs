@@ -2662,8 +2662,8 @@ aiSetup.onChange((state) => emit("ai:changed", state));
 ipcMain.handle("ai:state", (_e, again) => aiSetup.state({ again: again === true }));
 ipcMain.handle("ai:get", (_e, names) => aiSetup.get(names));
 ipcMain.handle("ai:stop", () => aiSetup.stop());
-for (const name of ["start", "halt", "update", "uninstall", "remove", "rest"]) ipcMain.handle(`ai:${name}`, (_e, value) => aiSetup[name](value));
-ipcMain.handle("ai:folder", () => shell.openPath(require("./services/model-store.cjs").folder()));
+for (const name of ["start", "halt", "update", "uninstall", "remove", "rest", "settle", "clear"]) ipcMain.handle(`ai:${name}`, (_e, value) => aiSetup[name](value));
+ipcMain.handle("ai:folder", async () => shell.openPath((await aiSetup.state()).folder));
 ipcMain.handle("ai:move", async () => {
   const r = await dialog.showOpenDialog(mainWindow, { title: "Pick a folder for the AI models", properties: ["openDirectory", "createDirectory"] });
   return r.canceled || !r.filePaths[0] ? aiSetup.state() : aiSetup.move(r.filePaths[0]);

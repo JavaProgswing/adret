@@ -261,7 +261,7 @@ function Connections({ all, setAll, save, setMsg }) {
 }
 
 // Focus lock — import roadmap goals as Adret tasks, then lock folders (e.g.
-// D:\Games) until enough of those goals are done. Soft + reversible: apps
+// a games folder) until enough of those goals are done. Soft + reversible: apps
 // launched from a locked folder are closed while the lock is on; nothing is
 // deleted. Enforcement is Windows-only and resumes on app restart.
 function FocusLockTab() {

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
@@ -28,13 +29,17 @@ import kotlin.math.sin
 
 /** The landscapes, shared with the desktop (assets/scenes.json, written by tools/export-scenes.mjs), and which one to show. */
 object Scenes {
-    class Layer(val color: String, val path: Path, val alpha: Float, val line: Float, val at: Float, val dark: Boolean, val move: String?, val delay: Float, midX: Float?, midY: Float?) {
+    class Layer(val color: String, val path: Path, val alpha: Float, val line: Float, val at: Float, val `when`: String, val soft: Float, val move: String?, val delay: Float, midX: Float?, midY: Float?) {
         val bounds = RectF().also { @Suppress("DEPRECATION") path.computeBounds(it, true) }
         val midX = midX ?: bounds.centerX()
         val midY = midY ?: bounds.centerY()
+        private var light: Shader? = null
+        private var lightOf = 0
+        /** Light that fades out from the middle. */
+        fun glow(color: Int): Shader = light?.takeIf { lightOf == color } ?: RadialGradient(this.midX, this.midY, soft, color, color and 0xFFFFFF, Shader.TileMode.CLAMP).also { light = it; lightOf = color }
     }
     class Mover(val from: FloatArray, val to: FloatArray, val move: String?, val layers: List<Layer>)
-    class Scene(val key: String, val name: String, val night: Boolean, val crescent: Boolean, val noMoon: Boolean, val weather: String, val parts: List<Any>)
+    class Scene(val key: String, val name: String, val night: Boolean, val noMoon: Boolean, val weather: String, val parts: List<Any>)
 
     private var data: JSONObject? = null
     private val built = HashMap<String, Scene>()
@@ -51,7 +56,7 @@ object Scenes {
         val list = root(c).getJSONArray("scenes")
         val o = (0 until list.length()).map { list.getJSONObject(it) }.let { all -> all.firstOrNull { it.getString("key") == key } ?: all.first() }
         val rows = o.getJSONArray("layers")
-        Scene(key, o.getString("name"), o.optInt("night") == 1, o.optString("moon") == "crescent", o.optInt("noMoon") == 1, o.optString("weather"), List(rows.length()) { i ->
+        Scene(key, o.getString("name"), o.optInt("night") == 1, o.optInt("noMoon") == 1, o.optString("weather"), List(rows.length()) { i ->
             rows.optJSONArray(i)?.let(::layer) ?: rows.getJSONObject(i).let { m ->
                 val inner = m.getJSONArray("layers")
                 Mover(m.getJSONArray("from").floats(), m.getJSONArray("to").floats(), m.optJSONArray("move")?.getString(0), List(inner.length()) { layer(inner.getJSONArray(it)) })
@@ -66,7 +71,7 @@ object Scenes {
         val path = PathParser.createPathFromPathData(row.getString(1)) ?: Path()
         if (o.optInt("e") == 1) path.fillType = Path.FillType.EVEN_ODD
         return Layer(row.getString(0), path, o.optDouble("o", 1.0).toFloat(), o.optDouble("s", 0.0).toFloat(), o.optDouble("at", -1.0).toFloat(),
-            o.optInt("dark") == 1, move?.optString(0), move?.optDouble(1, 0.0)?.toFloat() ?: 0f, mid?.get(0), mid?.get(1))
+            o.optString("when"), o.optDouble("soft", 0.0).toFloat(), move?.optString(0), move?.optDouble(1, 0.0)?.toFloat() ?: 0f, mid?.get(0), mid?.get(1))
     }
 
     fun color(c: Context, name: String, phase: String): Int = shades.getOrPut("$name $phase") {
@@ -133,21 +138,25 @@ object Scenes {
     }
 
     fun weather(c: Context, date: LocalDate, scene: Scene): String = when {
-        scene.key == "desk" || scene.key == "plain" -> ""
+        scene.weather == "none" -> ""
         scene.weather.isNotEmpty() -> scene.weather
-        scene.key == "cabin" -> "snow"
-        scene.key == "desert" || scene.key in festive(c) -> ""
+        scene.key in festive(c) -> ""
         else -> (date.toEpochDay() * 7919 % 100).let {
             val wet = if (date.monthValue in 6..9) 45 else 10
             if (it < wet) "rain" else if (it < wet + if (date.monthValue in 2..4) 25 else 6) "petals" else ""
         }
     }
 
-    /** The lit part of the moon around 0,0. */
-    fun moon(date: LocalDate, r: Float, crescent: Boolean): Path {
+    /** Share of the moon that is lit, and whether it is growing. */
+    fun moonOn(date: LocalDate): Pair<Double, Boolean> {
         val age = ((date.toEpochDay() + .75 - 10962.76) % 29.530588 + 29.530588) % 29.530588
-        val lit = if (crescent) .16 else (1 - cos(2 * PI * age / 29.530588)) / 2
-        val growing = crescent || age < 14.77
+        return (1 - cos(2 * PI * age / 29.530588)) / 2 to (age < 14.77)
+    }
+
+    /** The lit part of the moon around 0,0. A new moon is drawn as the thinnest crescent. */
+    fun moon(date: LocalDate, r: Float): Path {
+        val (now, growing) = moonOn(date)
+        val lit = max(.07, now)
         val x = (abs(1 - 2 * lit) * r).toFloat()
         val half = Path().apply { addArc(RectF(-r, -r, r, r), -90f, if (growing) 180f else -180f); close() }
         val oval = Path().apply { addOval(RectF(-x, -r, x, r), Path.Direction.CW) }
@@ -242,25 +251,32 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
 
-        // The drawing: 150 units high on the ground, right edge near 1000, as much sky as fits.
-        val unit = max(w / 430f, h / 480f)
-        val right = if (s.key == "desk") 1022f else if (w / unit < 400) 960f else 1000f
-        if (phase == "night") stars.forEachIndexed { i, p ->
+        // The drawing: 150 units high on the ground, right edge near 1000, as much sky as fits. Small ones come closer.
+        val small = w < 170 * d
+        val unit = max(w / if (small) 330f else 430f, h / 480f)
+        val right = if (s.key == "desk") 1022f else if (small) 1000f else if (w / unit < 400) 960f else 1000f
+        // Rain hides the sun, the moon and the stars.
+        val rain = scene == null && peek == null && Scenes.weather(context, today, s) == "rain"
+        if (rain) { set(if (phase == "night") 0xFF141D38.toInt() else 0xFF4A5875.toInt(), .6f); canvas.drawRect(0f, 0f, w, h, paint) }
+        if (phase == "night" && !rain) stars.forEachIndexed { i, p ->
             set(Color.WHITE, .45f + .4f * sin(t * 1.7f + i))
             canvas.drawCircle(p[0] * w, p[1] * h, p[2] * d, paint)
         }
         val sunX = w * (.42f + way * .5f)
-        val sunY = h * (.60f - sin(way * PI).toFloat() * .38f)
+        val sunY = h * (.44f - sin(way * PI).toFloat() * .24f)
         val size = min(14 * d, h * .09f)
-        if (phase != "night") {
-            set(0xFFFFD27A.toInt(), .18f); canvas.drawCircle(sunX, sunY, size * 1.75f, paint)
-            set(0xFFFFD27A.toInt(), 1f); canvas.drawCircle(sunX, sunY, size, paint)
-            cloud(canvas, w * .50f + drift(t), h * .24f, h * .0065f, .5f)
-            cloud(canvas, w * .86f - drift(t), h * .13f, h * .0048f, .36f)
+        if (phase != "night" || rain) {
+            if (!rain) { halo(canvas, sunX, sunY, size * 3f, 0xFFFFD98A.toInt(), .6f); set(0xFFFFD27A.toInt(), 1f); canvas.drawCircle(sunX, sunY, size, paint) }
+            val gray = if (!rain) Color.WHITE else if (phase == "night") 0xFF33405F.toInt() else 0xFFAEBCD6.toInt()
+            val apart = (s.key.hashCode() and 15) / 100f
+            cloud(canvas, w * (.44f + apart) + drift(t), h * .24f, h * .0065f, .5f, gray)
+            cloud(canvas, w * (.92f - apart / 2) - drift(t), h * .13f, h * .0048f, .36f, gray)
+            if (rain) cloud(canvas, w * .7f + drift(t), h * .10f, h * .008f, .55f, gray)
         } else if (!s.noMoon) {
-            set(0xFFE8EDFF.toInt(), .12f); canvas.drawCircle(sunX, sunY, size, paint)
+            halo(canvas, sunX, sunY, size * 3.2f, 0xFFDFE7FF.toInt(), .08f + .26f * Scenes.moonOn(today).first.toFloat())
             canvas.save(); canvas.translate(sunX, sunY); canvas.rotate(-18f)
-            set(0xFFE8EDFF.toInt(), 1f); canvas.drawPath(Scenes.moon(today, size, s.crescent), paint)
+            set(0xFF8B9ACB.toInt(), .75f); canvas.drawCircle(0f, 0f, size, paint)
+            set(0xFFE8EDFF.toInt(), 1f); canvas.drawPath(Scenes.moon(today, size), paint)
             canvas.restore()
         }
 
@@ -270,11 +286,11 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
         canvas.translate(w - right * unit, h - 150 * unit - lift * d)
         canvas.scale(unit, unit)
         s.parts.forEach { part ->
-            if (part is Scenes.Layer) draw(canvas, part, phase, t) else if (part is Scenes.Mover) {
+            if (part is Scenes.Layer) draw(canvas, part, phase, rain, t) else if (part is Scenes.Mover) {
                 canvas.save()
                 canvas.translate(part.from[0] + (part.to[0] - part.from[0]) * share, part.from[1] + (part.to[1] - part.from[1]) * share)
                 if (part.move == "bob") canvas.translate(0f, bob(t))
-                part.layers.forEach { draw(canvas, it, phase, t) }
+                part.layers.forEach { draw(canvas, it, phase, rain, t) }
                 canvas.restore()
             }
         }
@@ -296,8 +312,8 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
     private fun bob(t: Float, delay: Float = 0f) = -3f * wave(t, 4.5f, delay)
     private fun drift(t: Float) = sin(t / 9f) * 9 * d
 
-    private fun draw(c: Canvas, l: Scenes.Layer, phase: String, t: Float) {
-        if (l.dark && phase == "day") return
+    private fun draw(c: Canvas, l: Scenes.Layer, phase: String, rain: Boolean, t: Float) {
+        if (when (l.`when`) { "dark" -> phase == "day"; "night" -> phase != "night"; "day" -> phase != "day" || rain; else -> false }) return
         val lit = l.at < 0 || share >= l.at
         val glow = l.alpha < 1f || l.line > 0 || l.move == "burst" || l.move == "flick"
         if (!lit && glow) return
@@ -309,6 +325,8 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
                 "bob" -> c.translate(0f, bob(t, l.delay))
                 "wave" -> { c.translate(l.bounds.left, l.midY); c.skew(0f, -.14f * wave(t, 1.8f, l.delay)); c.translate(-l.bounds.left, -l.midY) }
                 "flick" -> { val k = wave(t, 1.1f, l.delay); c.scale(1f - .07f * k, .95f + .13f * k, l.midX, l.bounds.bottom) }
+                "turn" -> c.rotate((t / 14f + l.delay) % 1f * 360f, l.midX, l.midY)
+                "sway" -> c.rotate(3f * wave(t, 6f, l.delay) - 1.4f, l.midX, l.midY)
                 "beam" -> { val k = wave(t, 9f, 0f); c.rotate(-9f * k, l.midX, l.midY); alpha *= 1f - .45f * k }
                 "star" -> alpha *= .35f + .65f * wave(t, 3.6f, l.delay)
                 "steam" -> { val k = (t / 2.6f + l.delay) % 1f; c.translate(4 - 34 * k, 2 - 14 * k); val z = .6f + .65f * k; c.scale(z, z, l.midX, l.midY); alpha *= 1 - k }
@@ -320,9 +338,12 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
                 }
             }
         }
-        set(if (lit) Scenes.color(context, l.color, phase) else Scenes.dim(context), alpha)
+        val color = if (lit) Scenes.color(context, l.color, phase) else Scenes.dim(context)
+        set(color, alpha)
+        if (l.soft > 0) paint.shader = l.glow(color)
         if (l.line > 0) { paint.style = Paint.Style.STROKE; paint.strokeWidth = l.line; paint.strokeCap = Paint.Cap.ROUND }
         c.drawPath(l.path, paint)
+        paint.shader = null
         if (moved) c.restore()
     }
 
@@ -339,10 +360,17 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
         }
     }
 
-    private fun cloud(c: Canvas, x: Float, y: Float, u: Float, alpha: Float) {
+    private fun halo(c: Canvas, x: Float, y: Float, r: Float, color: Int, alpha: Float) {
+        set(color, alpha)
+        paint.shader = RadialGradient(x, y, r, intArrayOf(color, color, color and 0xFFFFFF), floatArrayOf(0f, .25f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(x, y, r, paint)
+        paint.shader = null
+    }
+
+    private fun cloud(c: Canvas, x: Float, y: Float, u: Float, alpha: Float, color: Int) {
         val shape = Path().apply { addRoundRect(x - 22 * u, y, x + 22 * u, y + 9 * u, 5 * u, 5 * u, Path.Direction.CW) }
         shape.op(Path().apply { addCircle(x - 6 * u, y, 9 * u, Path.Direction.CW) }, Path.Op.UNION)
         shape.op(Path().apply { addCircle(x + 8 * u, y + u, 7 * u, Path.Direction.CW) }, Path.Op.UNION)
-        set(Color.WHITE, alpha); c.drawPath(shape, paint)
+        set(color, alpha); c.drawPath(shape, paint)
     }
 }

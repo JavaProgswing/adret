@@ -12,7 +12,7 @@ const PAGE=names('window document navigator location localStorage sessionStorage
 
 /** What is wrong in one file. */
 function lint(file,code=read(file)){
-  const out=[],page=file.startsWith('src/')||/preload|electron\/(?:lens|limits)\//.test(file),node=!file.startsWith('src/');
+  const out=[],page=file.startsWith('src/')||/preload|electron\/(?:lens|limits)\/|\.jsx$/.test(file),node=!file.startsWith('src/');
   let tree;
   try{tree=parse(code,{sourceType:'unambiguous',allowReturnOutsideFunction:true,errorRecovery:false,plugins:['jsx']});}
   catch(e){return [`${file}:${e.loc?.line||1} ${e.message}`];}

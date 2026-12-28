@@ -23,7 +23,7 @@ internal fun MainActivity.sceneTile(key: String?, on: Boolean, width: Int, heigh
         setPadding(dp(3), dp(3), dp(3), dp(3))
         if (on) background = rounded(Color.TRANSPARENT, dp(17), Color.TRANSPARENT).apply { setStroke(dp(2), accent) }
         addView(DayScene(context, 14, false).apply { scene = key ?: Scenes.automatic(context, LocalDate.now()); this.hour = hour; lively = false; climbTo(.7f, false) }, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (key == null) addView(label("↻", 22f, Color.WHITE, true).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (key == null) addView(label("↻", 16f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(0x990A1230.toInt(), dp(12), Color.TRANSPARENT) }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(5), dp(5), 0) })
     }, LinearLayout.LayoutParams(width, height))
     addView(label(name, 12.5f, if (on) accent else muted, on).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(4), 0, 0) }, LinearLayout.LayoutParams(width, WRAP))
     contentDescription = name

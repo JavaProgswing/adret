@@ -38,7 +38,10 @@
 .app .end-card footer{display:flex;flex-wrap:wrap;gap:8px}
 .app .main .end-card footer button{flex:1 1 auto;margin:0;justify-content:center}
 .app .block-go{display:grid;gap:4px}
-.app .main .block-go .quiet{justify-self:center;min-height:32px;padding:4px 12px;border:0;background:none;box-shadow:none;font-size:13px;font-weight:450;color:var(--text-dim)}
+.app .block-more{display:flex;justify-content:center;gap:4px 18px;min-width:0}
+.app .main .block-go .quiet{flex:0 1 auto;min-width:0;min-height:32px;padding:4px 8px;border:0;background:none;box-shadow:none;font-size:13px;font-weight:450;color:var(--text-dim)}
+.app .main .block-go .quiet:last-child{flex-shrink:0}
+.app .block-more span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app .main .block-go .quiet:hover{color:var(--text)}
 .app .main .block-go .block-start{margin:0;min-height:43px}
 .app .main .block-go .quiet{margin:0}
@@ -300,7 +303,11 @@
 .app .study-layout aside>button[aria-current=true]{border-color:transparent}
 
 /* What to work on: type it, or take one from the list. */
-.app .block-what{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:8px}
+.app .block-what{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px}
+/* A typed title and a picked task fill the same field. */
+.app .main .block-what:not([data-picked]){gap:0}
+.app .main .block-what:not([data-picked])>input{border-right:0;border-radius:9px 0 0 9px}
+.app .main .block-what:not([data-picked])>select{border-left:1px solid var(--border);border-radius:0 9px 9px 0}
 .app .block-what[data-picked]{grid-template-columns:minmax(0,1fr)}
 .app .main .block-what :is(input,select){width:100%;margin:0}
 .app .block-options{display:grid;gap:12px}

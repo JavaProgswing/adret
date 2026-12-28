@@ -88,9 +88,11 @@ function day({ date }) {
 }
 function time({ date }) {
   const s = require("./focus-assist.cjs").history({ days: 1, ...(date ? { date } : {}) });
-  const week = require("./focus-assist.cjs").history({ days: 7, ...(date ? { date } : {}) });
-  const days = {};
-  for (const r of week.rows) if (r.category === "productive") days[r.date] = (days[r.date] || 0) + (Number(r.seconds) || 0) / 60;
+  const week = require("./focus-assist.cjs").history({ days: 30, ...(date ? { date } : {}) });
+  // Two weeks with their empty days, so the phone can say how this one compares.
+  const now = new Date(), last = new Date(date ? `${date}T12:00:00Z` : now - now.getTimezoneOffset() * 60000);
+  const days = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [new Date(last - i * 86400000).toISOString().slice(0, 10), 0]));
+  for (const r of week.rows) if (r.category === "productive" && r.date in days) days[r.date] += (Number(r.seconds) || 0) / 60;
   return {
     rows: s.rows.map((r) => ({ id: r.id, title: r.title, kind: r.category, from: r.started_at, to: r.ended_at, minutes: Math.max(1, Math.round((Number(r.seconds) || 0) / 60)) })),
     done: s.completed.map((t) => ({ title: t.title, at: t.completed_at })),

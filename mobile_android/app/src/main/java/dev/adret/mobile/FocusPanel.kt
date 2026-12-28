@@ -101,7 +101,7 @@ class FocusPanel(private val a: MainActivity) {
         card?.let { box ->
             box.removeAllViews()
             if (block != null) drawRunning(box, block) else drawIdle(box)
-            a.drawFocusPicks(block == null)
+            a.activityTab.drawNumbers()
             if (fresh && Motion.on && box.isAttachedToWindow) { box.alpha = 0f; box.animate().alpha(1f).setDuration(220).start() }
         }
         banner?.let { box ->
@@ -211,58 +211,80 @@ class FocusPanel(private val a: MainActivity) {
         }
     }
 
+    /** Tasks a block could be about, the nearest first. */
+    private fun nextTasks(): List<AdretTask> {
+        val soon = "${java.time.LocalDate.now().plusDays(7)}"
+        return a.tasks.filter { it.open() && (it.dueAt?.take(10) ?: soon) <= soon }.sortedWith(compareBy({ it.dueAt ?: "9999" }, { it.priority ?: 3 })).take(8)
+    }
+
     private fun drawIdle(box: LinearLayout) = with(a) {
-        val ring = RingView(this, tint(accent, 34), accent, 8f, Kinds.ink(262f, paper))
-        val dial = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(104), dp(104)).also { it.marginEnd = dp(18) }
-            addView(ring, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                addView(label("$minutes", 30f, textColor, true).apply { gravity = Gravity.CENTER; includeFontPadding = false }.fits(1.2f))
-                addView(label("min", 12f, muted, false).apply { gravity = Gravity.CENTER; includeFontPadding = false }.fits(1.2f))
-            }, FrameLayout.LayoutParams(MATCH, MATCH))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
-        ring.setProgress(ringAt, animate = false)
-        ringAt = minutes / 60f
-        ring.post { ring.setProgress(ringAt) }
-        val today = maxOf(phone.todayMinutes(), days.minutesToday)
         val paused = phone.paused?.let { it to false } ?: pc.paused?.let { it to true }
         if (paused != null) {
             box.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; drawPaused(this, paused.first, paused.second) })
-            box.addView(space(8))
+            box.addView(space(12))
         }
+        val ring = RingView(this, tint(accent, 34), accent, 10f, Kinds.ink(262f, paper))
+        val number = label("", 46f, textColor, true).apply { gravity = Gravity.CENTER; includeFontPadding = false; letterSpacing = -0.03f }.fits(1.2f)
+        val lengths = LinearLayout(this)
+        // Changing the length changes only the dial, so what is being typed stays.
+        fun length(m: Int) {
+            minutes = m.coerceIn(5, 120)
+            number.text = "$minutes"
+            ringAt = (minutes / 60f).coerceAtMost(1f)
+            ring.post { ring.setProgress(ringAt) }
+            lengths.removeAllViews()
+            listOf(15, 25, 45, 60).forEach { n -> lengths.addView(segment("$n", minutes == n) { length(n) }.apply { contentDescription = "$n minutes" }) }
+        }
+        fun step(text: String, by: Int, says: String) = label(text, 26f, textColor, false).apply {
+            gravity = Gravity.CENTER; includeFontPadding = false
+            background = rippleRounded(panel2, dp(26), Color.TRANSPARENT)
+            contentDescription = says; role()
+            setOnClickListener { hapticTap(this); length((minutes / 5 + by) * 5) }
+        }.fits(1.1f)
+        ring.setProgress(ringAt, animate = false)
         box.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(12))
+            addView(step("\u2212", -1, "5 minutes less"), LinearLayout.LayoutParams(dp(52), dp(52)))
+            addView(FrameLayout(context).apply {
+                addView(ring, FrameLayout.LayoutParams(MATCH, MATCH))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    addView(number)
+                    addView(label("min", 14f, muted, false).apply { gravity = Gravity.CENTER; includeFontPadding = false; setPadding(0, dp(4), 0, 0) }.fits(1.2f))
+                }, FrameLayout.LayoutParams(MATCH, MATCH))
+            }, LinearLayout.LayoutParams(dp(164), dp(164)).also { it.marginStart = dp(22); it.marginEnd = dp(22) })
+            addView(step("+", 1, "5 minutes more"), LinearLayout.LayoutParams(dp(52), dp(52)))
+        })
+        box.addView(lengths)
+        length(minutes)
+        box.addView(space(8))
+        // Typing a name and picking a task are one field.
+        val next = nextTasks()
+        box.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
-            addView(dial)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(input("What are you working on?").apply {
-                    setText(draft)
-                    onText { typed -> if (typed != draft) forTask = null; draft = typed }
-                })
-                addView(label(if (today > 0) "${fmtMins(today)} focused today" else "Nothing focused yet today", 13f, if (today > 0) green else muted, false)
-                    .apply { setPadding(dp(2), dp(10), 0, 0) })
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            background = rounded(panel2, dp(14), Color.TRANSPARENT)
+            val field = input("What are you working on?").apply {
+                setText(draft)
+                background = null
+                setOnFocusChangeListener { _, has -> (parent as? View)?.background = rounded(panel2, dp(14), if (has) accent else Color.TRANSPARENT) }
+                onText { typed -> if (typed != draft) forTask = null; draft = typed }
+            }
+            addView(field, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (next.isNotEmpty()) addView(iconImage(R.drawable.ic_chevron, "Pick a task") { at ->
+                hideKeyboard()
+                menu(at, next.map { t -> Pick(t.title, t.dueAt?.let { midLine(dueLabel(it)) }.orEmpty(), on = t.id == forTask) { prepare(t.title, t.minutes ?: minutes, t.id); draw() } })
+            }.apply { background = rippleRounded(Color.TRANSPARENT, dp(14), Color.TRANSPARENT); imageTintList = android.content.res.ColorStateList.valueOf(muted) })
         })
-        box.addView(space(12))
+        box.addView(space(10))
         box.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            listOf(15, 25, 45, 60).forEach { m -> addView(segment("$m min", minutes == m) { minutes = m; draw() }) }
+            gravity = Gravity.CENTER_VERTICAL
+            if (lanLink.joined) addView(chooser(if (phone.onPc) "PC" else "Phone") { at ->
+                menu(at, listOf(Pick("This phone", on = !phone.onPc) { phone.onPc = false; draw() }, Pick("Your PC", on = phone.onPc) { phone.onPc = true; draw() }))
+            }.apply { minimumHeight = dp(48); background = rippleRounded(panel2, dp(14), Color.TRANSPARENT); contentDescription = if (phone.onPc) "Runs on your PC" else "Runs on this phone" })
+            addView(wideButton("Start focus") { start() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         })
-        if (lanLink.joined) {
-            box.addView(space(4))
-            box.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(segment("On this phone", !phone.onPc) { phone.onPc = false; draw() })
-                addView(segment("On your PC", phone.onPc) { phone.onPc = true; draw() })
-            })
-        }
-        box.addView(space(12))
-        box.addView(wideButton("Start focus") { start() })
     }
 
     // ── doing ────────────────────────────────────────────────────────────────

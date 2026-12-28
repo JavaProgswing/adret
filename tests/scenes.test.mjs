@@ -2,10 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {file,text} from '../tools/export-scenes.mjs';
-import {COLORS,EVERYDAY,FESTIVE,SCENES,cleanPrefs,layersOf,moonOn,nextOccasion,occasionOn,sceneFor,smartScene,weatherFor,FOR_TASK,SMART} from '../src/lib/scenes.mjs';
+import * as art from '../src/lib/scene-art.mjs';
+import {faults} from '../tools/scenes/faults.mjs';
+import {COLORS,DRAW,EVERYDAY,FESTIVE,GROUPS,MOVES,SCENES,cleanPrefs,moonOn,moonPath,nextOccasion,occasionOn,sceneFor,smartScene,weatherFor,FOR_TASK,SMART} from '../src/lib/scenes.mjs';
 const day=(y,m,d)=>new Date(y,m-1,d,12);
-test('the phone draws the same pictures',()=>assert.equal(readFileSync(file,'utf8'),text(),'run node tools/export-scenes.mjs'));
-test('every scene can be drawn',()=>{for(const {key} of SCENES)for(const l of layersOf(key))for(const [c,d] of Array.isArray(l)?[l]:l.layers){assert.ok(COLORS[c]||/^#[\da-f]{3,6}$/i.test(c),key+' '+c);assert.ok(d.startsWith('M')&&!/NaN|undefined/.test(d),key);}});
+test('the phone draws the same pictures',()=>assert.equal(readFileSync(file,'utf8'),text(),'run npm run scenes:export'));
+test('every scene is drawn without a mistake',()=>{for(const [key,entry] of Object.entries(DRAW))assert.deepEqual(faults(entry),[],key);});
+test('mistakes are named',()=>{
+  const wrong=faults({name:'X',fits:'calm sunday',on:{'13-40':'Never'},draw:()=>[['sand','M0 0h9',{glow:1}],['#fff','0 0',{move:['turn',0]}],{from:[0,0],layers:[]}]});
+  for(const word of ['"sunday"','"13-40"','"sand"','"glow"','start with M','needs mid','to:[x,y]'])assert.ok(wrong.some(w=>w.includes(word)),word);
+  assert.match(faults({name:'X',draw:()=>nope()})[0],/nope/);
+});
+test('the example in the guide works',()=>{
+  const code=readFileSync(new URL('../docs/SCENES.md',import.meta.url),'utf8').match(/```js\n(windmill:\{[\s\S]+?)```/)[1];
+  const {windmill}=new Function(...Object.keys(art),'return {'+code+'}')(...Object.values(art));
+  assert.deepEqual(faults(windmill),[]);assert.ok(windmill.draw().length>6);
+});
+test('the guide names every word you can use',()=>{
+  const guide=readFileSync(new URL('../docs/SCENES.md',import.meta.url),'utf8');
+  for(const word of [...GROUPS,...MOVES,...new Set(Object.keys(COLORS).map(c=>c.replace(/\d$/,'')))])assert.ok(guide.includes('`'+word),word);
+});
 test('occasions, own days and choices',()=>{
   assert.equal(sceneFor(day(2027,10,29)),'diwali');assert.equal(occasionOn(day(2026,12,31)).name,"New Year's Eve");
   const own=[{name:'Asha',date:'12-31',scene:'birthday'}];
@@ -36,3 +52,5 @@ test('every pool and colour names a real picture',()=>{
 });
 test('bad saved choices are repaired',()=>{const p=cleanPrefs({mode:'x',one:'nope',week:['a'],own:[{date:'1',scene:'sea'},{date:'02-03',scene:'sea',name:'ok'}],weather:'lava'});assert.deepEqual([p.mode,p.one,p.week.length,p.own.length,p.weather],['daily','peak',7,1,'auto']);});
 test('the moon is right',()=>{assert.ok(moonOn(day(2026,12,24)).lit>.97);assert.ok(moonOn(day(2027,1,7)).lit<.04);});
+test('a new moon is still a thin crescent',()=>assert.ok(!moonPath(day(2027,1,7)).includes('NaN')&&moonPath(day(2027,1,7))!==moonPath(day(2026,12,24))));
+test('a festival shows on its day, moving ones too',()=>{for(const [d,k] of [[day(2027,3,22),'holi'],[day(2028,2,27),'eid'],[day(2027,10,31),'halloween'],[day(2027,8,23),'rocket']])assert.equal(occasionOn(d).scene,k);assert.ok(!EVERYDAY.some(k=>FESTIVE.includes(k)));});

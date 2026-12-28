@@ -1,6 +1,7 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import api from '../lib/api.js';
 import {sure} from '../lib/ask.js';
+import {watchOllama} from '../lib/ollama-watch.mjs';
 import {Card,Row} from './ui/Rows.jsx';
 import {Options} from './ui/Options.jsx';
 
@@ -9,13 +10,19 @@ const size=gb=>gb<1?Math.round(gb*1000)+' MB':gb+' GB';
 
 /** What this PC can run, and what is being fetched. Shared by Settings and getting started. */
 export function useAiSetup(on=true){
-  const [ai,setAi]=useState(null);
+  const [ai,setAi]=useState(null),now=useRef(null);
+  now.current=ai;
   useEffect(()=>{
     if(!on)return undefined;
     let live=true;const take=s=>{if(live&&s)setAi(s);};
     api.ai.state().then(take).catch(()=>{});
     const off=api.ai.onChanged(take);
-    return()=>{live=false;off?.();};
+    const unwatch=watchOllama({ping:async()=>!!(await api.ollama.ping())?.ok,shown:()=>!!now.current?.running,load:async changed=>{
+      if(now.current?.job)return;
+      take(await api.ai.state());
+      if(live&&changed)window.dispatchEvent(new Event('adret:ollama'));
+    }});
+    return()=>{live=false;off?.();unwatch();};
   },[on]);
   const get=async names=>{
     const s=await api.ai.get(names);
@@ -26,7 +33,7 @@ export function useAiSetup(on=true){
   const act=async(what,name)=>{const s=await api.ai[what](name);if(s?.plan)setAi(s);window.dispatchEvent(new Event('adret:ollama'));};
   return {ai,get,act,stop:()=>api.ai.stop()};
 }
-const STEP={install:'Installing Ollama',start:'Starting Ollama',halt:'Stopping Ollama',update:'Updating Ollama',uninstall:'Removing Ollama',remove:'Deleting the model',rest:'Freeing memory',switch:'Checking the new folder'};
+const STEP={install:'Installing Ollama',start:'Starting Ollama',halt:'Stopping Ollama',update:'Updating Ollama',uninstall:'Removing Ollama',remove:'Deleting the model',rest:'Freeing memory',clear:'Deleting the spare models',switch:'Checking the new folder'};
 export const stepText=job=>STEP[job.step]||`${job.step==='move'?'Moving models':job.name}, ${(job.done/1e9).toFixed(1)} of ${(job.total/1e9).toFixed(1)} GB`;
 export function Progress({job,stop}){
   const known=['download','move'].includes(job.step)&&job.total>0;
@@ -70,6 +77,11 @@ export function Models(){
     <Row label="Folder" sub={[ai.folder,`${Math.round(taken)} GB of models`,ai.free!=null&&ai.free+' GB free'].filter(Boolean).join(' · ')}>
       <button type="button" className="ghost small" onClick={()=>api.ai.openFolder()}>Open</button>
       {ai.local&&<button type="button" className="ghost small" disabled={busy||!rows.length} onClick={()=>act('move')}>Move</button>}</Row>
+    {ai.astray?.length>0&&<Row label="A setting names another folder" sub={`${ai.astray.join(', ')} · after a restart Ollama may not find these models`}>
+      <button type="button" className="ghost small" disabled={busy} onClick={()=>act('settle')}>Fix it</button></Row>}
+    {ai.spare?.map(p=><Row key={p.at} label="Models that are not used" sub={`${p.at} · ${size(p.gb)}`}>
+      <button type="button" className="ghost small set-danger" disabled={busy} onClick={async()=>{
+        if(await sure(`Delete the models in ${p.at}? ${p.only.length?`Only that folder has ${p.only.join(', ')}. `:'Ollama has all of them in the folder it uses. '}Other files there stay.`))act('clear',p.at);}}>Delete</button></Row>)}
     {rows.map(m=><Row key={m.name} label={m.name} sub={about(m)}>
       {m.awake&&<button type="button" className="ghost small" disabled={busy} onClick={()=>act('rest',m.name)}>Free memory</button>}
       <button type="button" className="ghost small set-danger" disabled={busy} onClick={async()=>{

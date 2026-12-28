@@ -11,7 +11,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** One day on this phone: every app with its time, and minutes by hour for each kind. */
+class PhoneDay(val date: LocalDate, val apps: List<WellbeingSession>, val hours: Map<String, IntArray>) {
+    val minutes get() = Math.round(apps.sumOf { it.minutes }).toInt()
+}
+
 object WellbeingReader {
+    private const val HOUR = 3_600_000L
     fun hasUsageAccess(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -37,9 +43,18 @@ object WellbeingReader {
         var firstMs: Long = Long.MAX_VALUE
         var lastMs: Long = 0
         var launches: Int = 0
-        fun credit(start: Long, end: Long) {
+        val hours = LongArray(24)
+        fun credit(start: Long, end: Long, midnight: Long) {
             if (end <= start) return
             totalMs += end - start
+            // Shared out over the hours it touched, for the chart of the day.
+            var at = start
+            while (at < end) {
+                val hour = ((at - midnight) / HOUR).toInt().coerceIn(0, 23)
+                val until = minOf(end, if (hour == 23) end else midnight + (hour + 1) * HOUR)
+                hours[hour] += until - at
+                at = until
+            }
             if (start < firstMs) firstMs = start
             if (end > lastMs) lastMs = end
         }
@@ -78,12 +93,15 @@ object WellbeingReader {
         } catch (_: Exception) { true }
     }
 
-    fun readToday(context: Context): List<WellbeingSession> {
+    fun readToday(context: Context): List<WellbeingSession> = readDay(context, LocalDate.now()).apps
+
+    /** Android keeps the events behind this for about a week, so an older day comes back empty. */
+    fun readDay(context: Context, day: LocalDate): PhoneDay {
         val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val zone = ZoneId.systemDefault()
-        val start = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
-        val now = Instant.now().toEpochMilli()
-        val date = LocalDate.now().toString()
+        val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val now = minOf(Instant.now().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+        val date = day.toString()
         val packageManager = context.packageManager
         // User-hidden apps (long-press a usage bar) vanish from the dashboard
         // AND uploads — hiding means hiding.
@@ -106,19 +124,19 @@ object WellbeingReader {
                         // A second foreground without a pause: close the prior
                         // interval at this point so its time isn't lost.
                         firstEventSeen.add(pkg)
-                        active.remove(pkg)?.let { s -> agg.getOrPut(pkg) { Agg() }.credit(s, ev.timeStamp) }
+                        active.remove(pkg)?.let { s -> agg.getOrPut(pkg) { Agg() }.credit(s, ev.timeStamp, start) }
                         active[pkg] = ev.timeStamp
                         agg.getOrPut(pkg) { Agg() }.launches += 1
                     }
                     UsageEvents.Event.MOVE_TO_BACKGROUND -> {
                         val s = active.remove(pkg)
                         if (s != null) {
-                            agg.getOrPut(pkg) { Agg() }.credit(s, ev.timeStamp)
+                            agg.getOrPut(pkg) { Agg() }.credit(s, ev.timeStamp, start)
                         } else if (firstEventSeen.add(pkg) && ev.timeStamp - start < 6 * 60 * 60_000L) {
                             // First thing we see for this app today is it LEAVING the
                             // foreground → it was open across midnight. Credit from
                             // 00:00 so the day starts complete (capped at 6h sanity).
-                            agg.getOrPut(pkg) { Agg() }.credit(start, ev.timeStamp)
+                            agg.getOrPut(pkg) { Agg() }.credit(start, ev.timeStamp, start)
                         }
                     }
                     // Screen off / keyguard / shutdown: nothing is "in use"
@@ -129,17 +147,18 @@ object WellbeingReader {
                     UsageEvents.Event.SCREEN_NON_INTERACTIVE,
                     UsageEvents.Event.KEYGUARD_SHOWN,
                     UsageEvents.Event.DEVICE_SHUTDOWN -> {
-                        for ((p, s) in active) agg.getOrPut(p) { Agg() }.credit(s, ev.timeStamp)
+                        for ((p, s) in active) agg.getOrPut(p) { Agg() }.credit(s, ev.timeStamp, start)
                         active.clear()
                     }
                 }
             }
         }
         // Apps still foregrounded at "now" - close them at the current time.
-        for ((pkg, s) in active) agg.getOrPut(pkg) { Agg() }.credit(s, now)
+        for ((pkg, s) in active) agg.getOrPut(pkg) { Agg() }.credit(s, now, start)
 
-        val fromEvents = agg.entries
-            .filter { it.value.totalMs >= 60_000 && it.key !in ignored && isRealApp(packageManager, it.key) }
+        val used = agg.entries.filter { it.value.totalMs >= 60_000 && it.key !in ignored && isRealApp(packageManager, it.key) }
+        val hours = used.groupBy { inferCategory(it.key) }.mapValues { (_, apps) -> IntArray(24) { h -> (apps.sumOf { it.value.hours[h] } / 60_000).toInt() } }
+        val fromEvents = used
             .sortedByDescending { it.value.totalMs }
             .take(120)
             .map { (pkg, a) ->
@@ -154,12 +173,12 @@ object WellbeingReader {
                     launches = a.launches,
                 )
             }
-        if (fromEvents.isNotEmpty()) return fromEvents
+        if (fromEvents.isNotEmpty() || day != LocalDate.now()) return PhoneDay(day, fromEvents, hours)
 
         // Fallback: some OEMs return an empty event stream. Use the coarse
         // daily totals so we still report something.
         val stats = usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now) ?: emptyList()
-        return stats
+        return PhoneDay(day, stats
             .asSequence()
             // lastTimeUsed >= start: OEM rolling buckets return YESTERDAY's
             // totals after midnight — without this, "today" starts stale.
@@ -177,7 +196,7 @@ object WellbeingReader {
                     minutes = stat.totalTimeInForeground / 60_000.0,
                 )
             }
-            .toList()
+            .toList(), emptyMap())
     }
 
     private fun resolveAppName(packageManager: PackageManager, packageName: String): String {

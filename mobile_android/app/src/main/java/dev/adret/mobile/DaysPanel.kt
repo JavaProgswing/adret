@@ -34,30 +34,30 @@ private const val HOUR = 3_600_000L
 private class Piece(val from: Long, val to: Long, val kind: String)
 private class Session(val title: String, val kind: String, val from: Long, val to: Long, val minutes: Int)
 
-/** The day drawn on one line, with its hours. */
+/** The day on a line: what the PC saw, what the timers say, and the hours under both. */
 @SuppressLint("ViewConstructor")
-private class DayLine(context: Context, private val top: List<Piece>, private val low: List<Piece>, private val color: (String) -> Int, private val ink: Int, private val track: Int) : View(context) {
+private class DayLine(context: Context, private val rows: List<Pair<String, List<Piece>>>, private val color: (String) -> Int, private val ink: Int, private val track: Int) : View(context) {
     private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 11 * resources.displayMetrics.scaledDensity.coerceAtMost(d * 1.3f) }
-    private val all = top + low
+    private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 12.5f * resources.displayMetrics.scaledDensity.coerceAtMost(d * 1.3f) }
+    private val all = rows.flatMap { it.second }
     private fun hour(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).truncatedTo(java.time.temporal.ChronoUnit.HOURS).toInstant().toEpochMilli()
     private val from = hour(all.minOf { it.from })
     private val to = maxOf(from + 4 * HOUR, hour(all.maxOf { it.to } + HOUR - 1))
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ((if (top.isNotEmpty() && low.isNotEmpty()) 52 else 34) * d).toInt())
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), ((rows.size * 46 + 18) * d).toInt())
     override fun onDraw(c: Canvas) {
         fun x(ms: Long) = (ms - from).toFloat() / (to - from) * width
-        var y = 0f
-        for (row in listOf(top, low)) {
-            if (row.isEmpty()) continue
+        rows.forEachIndexed { i, (name, pieces) ->
+            val y = i * 46 * d
+            c.drawText(name, 0f, y + 13 * d, words)
+            val top = y + 20 * d; val foot = top + 14 * d
             paint.color = track
-            c.drawRoundRect(0f, y, width.toFloat(), y + 12 * d, 4 * d, 4 * d, paint)
-            row.forEach { paint.color = color(it.kind); c.drawRoundRect(x(it.from), y, maxOf(x(it.to) - d, x(it.from) + 2 * d), y + 12 * d, 3 * d, 3 * d, paint) }
-            y += 18 * d
+            c.drawRoundRect(0f, top, width.toFloat(), foot, 4 * d, 4 * d, paint)
+            pieces.forEach { paint.color = color(it.kind); c.drawRoundRect(x(it.from), top, maxOf(x(it.to) - d, x(it.from) + 2 * d), foot, 3 * d, 3 * d, paint) }
         }
         val hours = ((to - from) / HOUR).toInt()
-        val step = maxOf(1, (hours + 5) / 6)
+        val step = maxOf(1, (hours + 4) / 5)
         for (i in 0 until hours step step) c.drawText(Instant.ofEpochMilli(from + i * HOUR).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), x(from + i * HOUR), height - 3 * d, words)
     }
 }
@@ -65,7 +65,6 @@ private class DayLine(context: Context, private val top: List<Piece>, private va
 /** Focus by day: how the week went, what is left of a day, and every saved session. */
 class DaysPanel(private val a: MainActivity) {
     private var box: LinearLayout? = null
-    private var summary: TextView? = null
     private var date: LocalDate = LocalDate.now()
     private var weekEnd: LocalDate = LocalDate.now()
     private var week: Map<String, Int> = emptyMap()
@@ -73,15 +72,19 @@ class DaysPanel(private val a: MainActivity) {
     private var day: JSONObject? = null
     private var error: String? = null
     private var all = false
-    private var told = 0
     private var job: Job? = null
     private val kept by lazy { Kept(a) }
     private fun weekOf(json: JSONObject): Map<String, Int> = json.optJSONObject("days").let { o -> o?.keys()?.asSequence()?.associateWith { k -> o.optInt(k) }.orEmpty() }
 
-    fun attach(body: LinearLayout, says: TextView) { box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it) }; summary = says; load() }
+    // An answer covers two weeks up to its day; what is known about other days stays.
+    private fun learn(json: JSONObject) { week = week + weekOf(json) }
 
-    /** Focus of today on every device, once it is known. */
+    fun attach(body: LinearLayout) { box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it) }; load() }
+
+    private fun sum(end: LocalDate) = (0..6L).sumOf { week["${end.minusDays(it)}"] ?: 0 }
+    /** Focus on every device, once it is known. */
     val minutesToday get() = week["${LocalDate.now()}"] ?: 0
+    val minutesWeek get() = sum(LocalDate.now())
 
     fun load() {
         box ?: return
@@ -93,7 +96,7 @@ class DaysPanel(private val a: MainActivity) {
         if (!a.unlinked) {
             if (time == null) time = kept.get("time:$date")
             if (day == null) day = kept.get("day:$date")
-            if (week.isEmpty()) kept.get("time:$weekEnd")?.let { week = weekOf(it) }
+            if (week.isEmpty()) kept.get("time:$weekEnd")?.let { learn(it) }
         }
         job?.cancel()
         job = a.scope.launch {
@@ -104,13 +107,13 @@ class DaysPanel(private val a: MainActivity) {
                     val now = a.pc("time", at)
                     val ends = if (weekEnd == asked) now else a.pc("time", JSONObject().put("date", "$weekEnd"))
                     val said = a.pc("day", at)
-                    time = now; day = said; week = weekOf(ends)
+                    time = now; day = said; learn(ends)
                     kept.put("time:$asked", now); kept.put("day:$asked", said)
                     if (weekEnd != asked) kept.put("time:$weekEnd", ends)
                     kept.trim("time:", 21); kept.trim("day:", 21)
                 }
                 error = null
-                if (minutesToday != told) { told = minutesToday; a.focus.draw() }
+                a.activityTab.drawNumbers()
             } catch (stop: CancellationException) { throw stop } catch (e: Throwable) { error = a.away(e) }
             draw()
         }
@@ -131,57 +134,23 @@ class DaysPanel(private val a: MainActivity) {
 
     private fun ms(iso: String) = runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull() ?: runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrDefault(0L)
     private fun clock(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-    private fun hue(kind: String) = when (kind) { "work", "productive", "focus" -> a.green; "play", "leisure" -> a.amber; "rest", "break" -> a.sky; else -> a.border2 }
+    private fun went(kind: String) = when (kind) { "work", "productive", "focus" -> Went.PRODUCTIVE; "play", "leisure" -> Went.LEISURE; "rest", "break" -> Went.REST; else -> Went.OTHER }
+    private fun hue(kind: String) = went(kind).color(a.paper)
     private fun go(d: LocalDate) { date = d; all = false; time = null; day = null; load() }
 
     fun draw(): Unit = with(a) {
         val out = box ?: return@with
         out.removeAllViews()
         val today = LocalDate.now()
-        val name = when (date) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM")) }
-        summary?.text = week["$today"]?.takeIf { it > 0 }?.let { fmtMins(it) }.orEmpty()
-
-        fun arrow(back: Boolean) = ImageView(this).apply {
-            setImageResource(R.drawable.ic_chevron); imageTintList = ColorStateList.valueOf(muted); rotation = if (back) 90f else -90f
-            contentDescription = if (back) "Day before" else "Day after"
-            setPadding(dp(13), dp(13), dp(13), dp(13)); role()
-            isEnabled = back || date < today; alpha = if (isEnabled) 1f else .3f
-            setOnClickListener { hapticTap(this); go(if (back) date.minusDays(1) else date.plusDays(1)) }
-        }
-        out.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(label(name, 15.5f, textColor, true).apply {
-                minHeight = dp(46); gravity = Gravity.CENTER_VERTICAL
-                role(tap = "pick a day")
-                setOnClickListener { hapticTap(this); DatePickerDialog(a, { _, y, m, d -> go(LocalDate.of(y, m + 1, d)) }, date.year, date.monthValue - 1, date.dayOfMonth).apply { datePicker.maxDate = System.currentTimeMillis() }.show() }
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(arrow(true)); addView(arrow(false))
-        })
-        // The week, as a way to get to a day.
-        val most = maxOf(30, (0..6).maxOf { week["${weekEnd.minusDays(it.toLong())}"] ?: 0 })
-        out.addView(LinearLayout(this).apply {
-            gravity = Gravity.BOTTOM
-            for (i in 6 downTo 0) {
-                val d = weekEnd.minusDays(i.toLong())
-                val on = d == date
-                val n = week["$d"] ?: 0
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-                    setPadding(0, dp(4), 0, dp(4))
-                    background = rippleRounded(Color.TRANSPARENT, dp(10), Color.TRANSPARENT)
-                    addView(View(context).apply { background = rounded(if (n == 0) panel2 else if (on) accent else tint(accent, 90), dp(5), Color.TRANSPARENT) }, LinearLayout.LayoutParams(MATCH, dp(4) + dp(48) * n / most).also { it.setMargins(dp(5), 0, dp(5), 0) })
-                    addView(label(d.format(DateTimeFormatter.ofPattern("EEE")).take(3), 12f, if (on) accent else faint, on).apply { gravity = Gravity.CENTER; maxLines = 1; setPadding(0, dp(5), 0, 0) }.fits(1.1f))
-                    contentDescription = "${dayName(d)}, ${if (n == 0) "no focus" else fmtMins(n)}"
-                    role(selected = on)
-                    setOnClickListener { hapticTap(this); go(d) }
-                }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            }
-        }, LinearLayout.LayoutParams(MATCH, WRAP).also { it.bottomMargin = dp(10) })
+        val now = sum(weekEnd); val then = sum(weekEnd.minusDays(7))
+        val compared = when { now == 0 -> ""; then == 0 -> "${fmtMins(now)} in 7 days"; now == then -> "${fmtMins(now)} in 7 days, same as before"; else -> "${fmtMins(now)} in 7 days, ${fmtMins(kotlin.math.abs(now - then))} ${if (now > then) "more" else "less"} than before" }
+        out.addView(weekCard(weekEnd, date, { week["$it"] ?: 0 }, compared, true, {
+            DatePickerDialog(a, { _, y, m, d -> go(LocalDate.of(y, m + 1, d)) }, date.year, date.monthValue - 1, date.dayOfMonth).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
+        }) { go(it) })
 
         val saved = time
         if (saved == null) {
-            out.addView(if (error != null) awayRow(error!!) { error = null; load() } else label("Loading…", 14f, faint, false).apply { setPadding(0, dp(12), 0, dp(12)) })
+            out.addView(if (error != null) awayRow(error!!) { error = null; load() } else label("Loading…", 14f, faint, false).apply { setPadding(dp(4), dp(12), 0, dp(12)) })
             return@with
         }
         error?.let { out.addView(awayRow(it) { error = null; load() }) }
@@ -189,31 +158,30 @@ class DaysPanel(private val a: MainActivity) {
         fun pieces(key: String) = day?.optJSONArray(key).rows().map { Piece(it.optLong("from"), it.optLong("to"), it.optString("kind")) }
         val seen = pieces("strip")
         val timers = pieces("timers").ifEmpty { rows.map { Piece(it.from, it.to, it.kind) } }
-        if (seen.isNotEmpty() || timers.isNotEmpty()) out.addView(DayLine(this, seen, timers, ::hue, faint, panel2), LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = dp(4) })
-        val sum = { k: String -> rows.filter { it.kind == k }.sumOf { it.minutes } }
-        val said = listOfNotNull(sum("productive").takeIf { it > 0 }?.let { "Focus ${fmtMins(it)}" to green }, day?.optInt("work")?.takeIf { it > 0 }?.let { "Work on PC ${fmtMins(it)}" to muted }, day?.optInt("play")?.takeIf { it > 0 }?.let { "Leisure ${fmtMins(it)}" to amber })
-        if (said.isNotEmpty()) out.addView(LinearLayout(this).apply { said.forEach { (t, c) -> addView(label(t, 13f, c, false).apply { setPadding(0, 0, dp(14), 0) }) } }, LinearLayout.LayoutParams(WRAP, WRAP).also { it.topMargin = dp(6) })
-
-        fun head(text: String, action: String? = null, run: () -> Unit = {}) = out.addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(46)
-            setPadding(0, dp(8), 0, 0)
-            addView(label(text, 13.5f, muted, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-            if (action != null) addView(linkText(action) { run() })
+        val lines = listOf("On your PC" to seen, "Timers" to timers).filter { it.second.isNotEmpty() }
+        if (lines.isNotEmpty()) out.addView(card {
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(10)
+            addView(DayLine(context, lines, ::hue, muted, panel2), LinearLayout.LayoutParams(MATCH, WRAP))
+            val known = if (seen.isNotEmpty()) mapOf(Went.PRODUCTIVE to (day?.optInt("work") ?: 0), Went.LEISURE to (day?.optInt("play") ?: 0)) else rows.groupBy { went(it.kind) }.mapValues { (_, r) -> r.sumOf { it.minutes } }
+            addView(legend((seen + timers).map { went(it.kind) }.distinct().sorted().map { Triple(it.title, it.color(paper), known[it]?.takeIf { m -> m > 0 }?.let { m -> fmtMins(m) }.orEmpty()) }).apply { setPadding(0, dp(12), 0, 0) })
         })
+
+        // Each question about the day is its own list.
+        fun head(text: String, action: String? = null, run: () -> Unit = {}) = out.addView(sectionTitle(text, action, run).apply { setPadding(dp(4), dp(8), dp(4), dp(2)) })
         day?.let { d ->
             val running = d.optBoolean("running")
             val lost = d.optJSONArray("untimed").rows()
             if (lost.isNotEmpty() && !running) {
                 head("Work without a timer")
-                lost.forEach { b ->
+                out.addView(group { lost.forEach { b ->
                     val app = b.optString("app").replaceFirstChar { it.uppercase() }
                     val topic = b.optString("topic").takeIf { it.isNotBlank() && it != "null" }
                     val from = b.optLong("from"); val to = b.optLong("to")
-                    out.addView(planRow(topic ?: app, "${clock(from)} to ${clock(to)}" + if (topic != null) " in $app" else "", "Save ${fmtMins(b.optInt("minutes"))}", Kinds.of(topic ?: app) ?: "laptop") {
+                    addView(planRow(topic ?: app, "${clock(from)} to ${clock(to)}" + if (topic != null) " in $app" else "", "Save ${fmtMins(b.optInt("minutes"))}", Kinds.of(topic ?: app) ?: "laptop") {
                         logTime(topic ?: app, b.optInt("minutes"), to) { e -> cheers.show(e ?: "Saved as focus", "", topic ?: app, if (e == null) green else red); if (e == null) load() }
                     })
-                }
+                } })
             }
             // On the day itself the plan already lists these; in the evening they need a decision.
             val left = if (date == today && LocalTime.now().hour < 18) emptyList() else d.optJSONArray("open").rows()
@@ -221,38 +189,37 @@ class DaysPanel(private val a: MainActivity) {
             if (known.isNotEmpty()) {
                 val to = d.optString("to")
                 head("Still open", if (known.size > 1) "Move all to $to" else null) { changeTasks(known.map { (t, due) -> t to t.copy(dueAt = due) }, "Moved to $to", "${known.size} tasks"); draw() }
-                known.forEach { (t, _) -> out.addView(taskRow(t)) }
+                rowsInto(out, known.map { it.first })
             }
             val missed = d.optJSONArray("missed").rows()
             if (missed.isNotEmpty() && !running && date == today) {
                 head("Not started yet")
-                missed.forEach { m -> out.addView(planRow(m.optString("title"), m.optString("next"), "Start ${m.optInt("minutes")} min") { startFocusOn(m.optString("title"), m.optInt("minutes")) }) }
+                out.addView(group { missed.forEach { m -> addView(planRow(m.optString("title"), m.optString("next"), "Start ${m.optInt("minutes")} min") { startFocusOn(m.optString("title"), m.optInt("minutes")) }) } })
             }
         }
-        head(if (rows.isEmpty()) "No saved sessions" else if (rows.size == 1) "1 session" else "${rows.size} sessions", "Add past time") { logSheet(date) { load() } }
-        rows.take(if (all) rows.size else 6).forEach { s ->
-            out.addView(LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(48)
-                addView(View(context).apply { background = rounded(hue(s.kind), dp(2), Color.TRANSPARENT) }, LinearLayout.LayoutParams(dp(4), dp(30)).also { it.marginEnd = dp(14) })
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(label(s.title, 14.5f, textColor, false).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                    addView(label("${clock(s.from)} to ${clock(s.to)}", 12f, muted, false))
-                }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                addView(label(fmtMins(s.minutes), 13.5f, muted, false))
-            })
-        }
-        if (rows.size > 6 && !all) out.addView(linkText("${rows.size - 6} more") { all = true; draw() })
+        head(if (rows.isEmpty()) "No sessions" else if (rows.size == 1) "1 session" else "${rows.size} sessions", "Add past time") { logSheet(date) { load() } }
+        if (rows.isNotEmpty()) out.addView(group { rows.take(if (all) rows.size else 6).forEach { s -> addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(58)
+            addView(View(context).apply { background = rounded(hue(s.kind), dp(2), Color.TRANSPARENT) }, LinearLayout.LayoutParams(dp(4), dp(32)).also { it.marginEnd = dp(14) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label(s.title, 14.5f, textColor, false).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                addView(label("${clock(s.from)} to ${clock(s.to)}", 13f, muted, false))
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            addView(label(fmtMins(s.minutes), 14f, textColor, true))
+            oneVoice(this); contentDescription = "${went(s.kind).title}: ${s.title}, ${fmtMins(s.minutes)}, ${clock(s.from)} to ${clock(s.to)}"
+        }) } })
+        if (rows.size > 6 && !all) out.addView(linkText("${rows.size - 6} more") { all = true; draw() }.apply { setPadding(dp(4), dp(12), 0, dp(4)) })
         val done = saved.optJSONArray("done").rows()
         if (done.isNotEmpty()) {
             head(if (done.size == 1) "1 task finished" else "${done.size} tasks finished")
-            done.take(12).forEach { t -> out.addView(LinearLayout(this).apply {
+            out.addView(group { done.take(12).forEach { t -> addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(36)
-                addView(CheckRing(context, faint, green, bg, 0f, true), LinearLayout.LayoutParams(dp(18), dp(18)).also { it.marginEnd = dp(12) })
-                addView(label(t.optString("title"), 14f, muted, false).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            }) }
+                minimumHeight = dp(48)
+                addView(CheckRing(context, faint, green, bg, 0f, true), LinearLayout.LayoutParams(dp(20), dp(20)).also { it.marginEnd = dp(14) })
+                addView(label(t.optString("title"), 14.5f, textColor, false).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            }) } })
         }
     }
 }

@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
     private val navMeta = LinkedHashMap<String, Pair<Int, String>>() // key -> icon drawable, title
     private lateinit var settingsButton: android.widget.ImageView
     private var navBar: View? = null
+    private var navShade: View? = null
     private lateinit var navRow: LinearLayout
     internal lateinit var stage: FrameLayout
     private var sheet: Sheet? = null
@@ -117,16 +118,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var alarmSummary: TextView
     private var comingFold: Fold? = null
     private var journalWriting = false
-    private lateinit var progressBox: LinearLayout
+    /** The question being answered, if writing started from one. It becomes the first line. */
+    private var journalAsked: String? = null
+    internal val journalBusy get() = journalWriting || journalDraft.isNotBlank() || journalAudio != null || recorder.isRecording
     private lateinit var notifPrompt: LinearLayout
     private lateinit var screenTitle: TextView
     private lateinit var screenNote: TextView
 
     // ── Activity tab ─────────────────────────────────────────────────────────
-    private lateinit var usageTotalText: TextView
-    private lateinit var recallBox: LinearLayout
-    private lateinit var recallLiveText: TextView
-    private lateinit var usageBarsBox: LinearLayout
 
     // Pull-to-refresh wrappers (one per tab) so any async completion can stop
     // all the spinners at once.
@@ -159,14 +158,11 @@ class MainActivity : ComponentActivity() {
     /** Whether the theme is a light one. */
     internal val paper get() = look.light
     private var tasksLoaded = false
-    private var clearRecaps: View? = null
-    private var usageGroup = ""
-    private var sortByOpens = false
-    private var usageLimit = 7
-    private var usageDrawn = false
     internal val bg get() = look.bg
-    internal val panel get() = look.card
-    internal val panel2 get() = look.control
+    // On black a phone card has no edge line, so it is a step lighter than on the desktop.
+    private val black get() = look.bg == Color.BLACK
+    internal val panel get() = if (black) 0xFF151518.toInt() else look.card
+    internal val panel2 get() = if (black) 0xFF232327.toInt() else look.control
     internal val border get() = look.line
     internal val border2 get() = look.strong
     internal val textColor get() = look.text
@@ -178,8 +174,8 @@ class MainActivity : ComponentActivity() {
     internal val sky get() = look.accent
     private val pink get() = look.rose
     internal val red get() = look.bad
-    /** Cards on black need an edge; elsewhere their own shade is enough. */
-    internal val edge get() = if (look.bg == Color.BLACK) border else Color.TRANSPARENT
+    /** Cards stand out by their shade alone. */
+    internal val edge get() = Color.TRANSPARENT
     internal val accentSoft get() = tint(accent, 38)
     internal fun tint(color: Int, alpha: Int = 34) = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 
@@ -512,7 +508,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshLensButton()
-        if (::usageTotalText.isInitialized) renderLocalUsage()
+        renderLocalUsage()
         renderReadiness()
         renderNotifPrompt()
         maybeShowRingingOverlay()
@@ -630,6 +626,7 @@ class MainActivity : ComponentActivity() {
             val ime = if (sheet != null) 0 else insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime))
             navBar?.visibility = if (ime > 0) View.GONE else View.VISIBLE
+            navShade?.visibility = navBar?.visibility ?: View.GONE
             insets
         }
 
@@ -669,6 +666,9 @@ class MainActivity : ComponentActivity() {
         root.addView(FrameLayout(this).apply {
             clipChildren = false
             addView(contentFrame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            // What scrolls under the bar fades out first, so nothing is read through it.
+            addView(View(this@MainActivity).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(bg, tint(bg, 225), tint(bg, 0))); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                .also { navShade = it }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(104), Gravity.BOTTOM))
             addView(navBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58), Gravity.BOTTOM).also { it.bottomMargin = dp(12) })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // Confetti and cheers float above everything without catching touches.
@@ -727,7 +727,7 @@ class MainActivity : ComponentActivity() {
         navRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            background = rounded(panel2, dp(29), border)
+            background = rounded(panel2, dp(29), Color.TRANSPARENT)
             elevation = dp(8).toFloat()
         }
         navMeta["today"] = R.drawable.ic_nav_today to "Today"
@@ -755,7 +755,8 @@ class MainActivity : ComponentActivity() {
             setImageResource(R.drawable.ic_add)
             imageTintList = ColorStateList.valueOf(bg)
             setPadding(dp(17), dp(17), dp(17), dp(17))
-            background = rippleRounded(accent, dp(29), Color.TRANSPARENT)
+            // A rounded square beside the round bar: it is an action, not one more page.
+            background = rippleRounded(accent, dp(18), Color.TRANSPARENT)
             elevation = dp(8).toFloat()
             role()
             pressable(.94f)
@@ -775,7 +776,7 @@ class MainActivity : ComponentActivity() {
     private val addWords = mapOf("today" to "Add a task for today", "tasks" to "Add a task", "journal" to "Write an entry", "notes" to "New note", "activity" to "Add past time")
     private fun addHere() = when (currentTab) {
         "today" -> tasksTab.quickAdd("${java.time.LocalDate.now()}")
-        "journal" -> { journalWriting = true; renderJournal(); focusAndType(contentFrame.findViewWithTag("journal")) }
+        "journal" -> writeJournal(journalAsked)
         "notes" -> notesTab.create()
         "activity" -> logSheet(java.time.LocalDate.now()) { days.load() }
         else -> tasksTab.quickAdd()
@@ -793,6 +794,7 @@ class MainActivity : ComponentActivity() {
         if (::addButton.isInitialized) {
             addButton.visibility = if (currentTab in addWords) View.VISIBLE else View.GONE
             addWords[currentTab]?.let { addButton.contentDescription = it }
+            addButton.setImageResource(if (currentTab == "journal") R.drawable.ic_kind_pen else R.drawable.ic_add)
         }
         if (::settingsButton.isInitialized) {
             settingsButton.imageTintList = ColorStateList.valueOf(if (currentTab == "settings") accent else muted)
@@ -800,27 +802,28 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun selectTab(key: String) {
-        if (key == currentTab) return
+        if (key == currentTab) { tabColumnOf(tabViews[key] ?: return)?.getChildAt(0)?.pageTop(); return }
         // An untouched form folds away when you leave its page.
         hideKeyboard()
-        if (journalDraft.isBlank() && journalAudio == null && !recorder.isRecording) journalWriting = false
+        if (journalDraft.isBlank() && journalAudio == null && !recorder.isRecording) { journalWriting = false; journalAsked = null }
         val from = currentTab
         currentTab = key
         tasksTab.clearPicks()
         renderTitle()
         renderNav()
+        popAddButton()
         val view = tabViews.getOrPut(key) {
             scrollWrap(when (key) {
                 "today" -> buildTodayTab()
                 "tasks" -> tasksTab.build()
                 "journal" -> journalTab.build()
                 "notes" -> notesTab.build()
-                "activity" -> buildActivityTab()
+                "activity" -> activityTab.build()
                 else -> buildSettingsTab()
             })
         }
         slideTo(view, from, key)
-        if (key == "activity") { loadRecall(); if (!seenTabs.contains(key)) Unit else days.load() }
+        if (key == "activity") { activityTab.loadRecaps(); if (!seenTabs.contains(key)) Unit else days.load() }
         // The first visit assembles the page; after that it is simply there.
         if (seenTabs.add(key)) tabColumnOf(view)?.let { column -> column.post { staggerChildren(column) } }
         when (key) {
@@ -830,6 +833,14 @@ class MainActivity : ComponentActivity() {
             "activity" -> { renderReadiness(); renderLocalUsage() }
             "settings" -> { renderStoredState(); loadDevices() }
         }
+    }
+
+    // It belongs to the page, not to the bar, so it goes with the old page and comes back for the new one.
+    private fun popAddButton() {
+        if (!Motion.on || !::addButton.isInitialized) return
+        addButton.animate().cancel()
+        addButton.scaleX = .4f; addButton.scaleY = .4f; addButton.alpha = 0f
+        addButton.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(110).setDuration(200).setInterpolator(Motion.ease).start()
     }
 
     // The new page comes in from the side its tab is on, and pushes the old one a little.
@@ -922,17 +933,15 @@ class MainActivity : ComponentActivity() {
         tipBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
         addView(tipBox)
 
-        val plan = fold("today.plan", "Plan", open = true)
+        val plan = fold("today.plan", "Plan", open = true, list = true)
         planLeftText = plan.summary
         routineTiles = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
         planBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-        plan.body.setPadding(dp(2), dp(4), dp(14), dp(4))
-        routineTiles.setPadding(dp(12), 0, 0, 0)
         plan.body.addView(routineTiles)
         plan.body.addView(planBox)
         addView(plan.view)
 
-        val next = fold("today.next", "Coming up")
+        val next = fold("today.next", "Coming up", list = true)
         comingFold = next
         addView(next.view)
 
@@ -1021,18 +1030,44 @@ class MainActivity : ComponentActivity() {
         journalTab.draw()
     }
 
+    internal fun writeJournal(question: String?, record: Boolean = false) {
+        journalAsked = question
+        journalWriting = true
+        renderJournal()
+        if (record) startRecording() else focusAndType(contentFrame.findViewWithTag("journal"))
+    }
+
+    /** A recording: play or stop at the front, its length beside it. */
+    internal fun voiceRow(file: java.io.File, seconds: Int): LinearLayout = LinearLayout(this).apply {
+        val on = playingFile == file.absolutePath
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(52)
+        addView(android.widget.ImageView(context).apply {
+            setImageResource(if (on) R.drawable.ic_close else R.drawable.ic_kind_play)
+            imageTintList = ColorStateList.valueOf(accent)
+            background = rounded(accentSoft, dp(20), Color.TRANSPARENT)
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.marginEnd = dp(12) })
+        addView(label("Voice note", 14.5f, textColor, false), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(label(clock(seconds), 13.5f, muted, false))
+        oneVoice(this); contentDescription = "${if (on) "Stop" else "Play"} voice note, ${clock(seconds)}"
+        role()
+        setOnClickListener { hapticTap(this); togglePlayback(file) }
+    }
+
     internal fun composeJournal(day: java.time.LocalDate): View {
         if (journalAudio != null || recorder.isRecording) journalWriting = true
 
         if (!journalWriting) {
             // Today is what the add button is for; a draft or another day needs a way in of its own.
-            if (journalDraft.isBlank() && day == java.time.LocalDate.now()) return space(4)
+            if (journalDraft.isBlank() && day == java.time.LocalDate.now()) return space(1)
             return composerRow(if (journalDraft.isNotBlank()) "Continue your draft" else "Write about ${midLine(prettyDay("$day"))}") {
                 journalWriting = true
                 renderJournal()
                 focusAndType(contentFrame.findViewWithTag("journal"))
             }
         } else return card {
+            journalAsked?.let { addView(label(it, 16f, textColor, true).apply { setPadding(0, 0, 0, dp(6)) }) }
             addView(input("Write anything").apply {
                 tag = "journal"
                 setText(journalDraft)
@@ -1056,10 +1091,7 @@ class MainActivity : ComponentActivity() {
                 addView(LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(label("Voice note, ${clock(journalAudioSeconds)}", 14f, textColor, false).apply {
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    })
-                    addView(linkText(if (playingFile == clip.absolutePath) "Stop" else "Play") { togglePlayback(clip) })
+                    addView(voiceRow(clip, journalAudioSeconds), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(linkText("Remove", red) {
                         stopPlayback(); clip.delete(); journalAudio = null; journalAudioSeconds = 0; renderJournal()
                     }.apply { setPadding(dp(16), dp(12), 0, dp(12)) })
@@ -1074,7 +1106,7 @@ class MainActivity : ComponentActivity() {
             row.addView(record)
             row.addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
             if (!recorder.isRecording && journalAudio == null) row.addView(linkText("Close", muted) {
-                hideKeyboard(); journalWriting = false; renderJournal()
+                hideKeyboard(); journalWriting = false; if (journalDraft.isBlank()) journalAsked = null; renderJournal()
             }.apply { setPadding(0, dp(12), dp(16), dp(12)) })
             row.addView(actionButton("Save") { saveJournalEntry() })
             addView(row)
@@ -1270,7 +1302,7 @@ class MainActivity : ComponentActivity() {
     // ═══════════════════════════════════════════════════════════════════════
     // Progress - the desktop's points: level, streaks, achievements
     // ═══════════════════════════════════════════════════════════════════════
-    private val progressPrefs by lazy { getSharedPreferences("adret_progress", Context.MODE_PRIVATE) }
+    internal val progressPrefs by lazy { getSharedPreferences("adret_progress", Context.MODE_PRIVATE) }
     private val badgeEmoji = mapOf(
         "first-steps" to "🌱", "journal-7" to "✍️", "journal-30" to "📖", "practice-7" to "💪",
         "solves-50" to "🧩", "tasks-100" to "✅", "focus-10h" to "🎯", "focus-50h" to "🌊",
@@ -1314,73 +1346,10 @@ class MainActivity : ComponentActivity() {
 
     private fun renderProgress() {
         renderScene()
-        if (!::progressBox.isInitialized) return
-        progressBox.removeAllViews()
-        val json = progressPrefs.getString("json", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
-        if (json == null) {
-            progressBox.addView(emptyState("Shows after the first sync"))
-            return
-        }
-        val lvl = json.optJSONObject("level") ?: JSONObject()
-        val level = lvl.optInt("level", 1)
-        val into = lvl.optInt("into", 0)
-        val span = lvl.optInt("span", 100).coerceAtLeast(1)
-        val today = json.optJSONObject("today")?.optInt("total", 0) ?: 0
-        val goal = json.optInt("goal", 80).coerceAtLeast(1)
-
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val ringBox = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)) }
-        val ring = RingView(this, tint(accent, 46), accent, 7f)
-        ringBox.addView(ring, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        ringBox.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            addView(label("$level", 24f, textColor, true).apply { gravity = Gravity.CENTER })
-        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        ring.post { ring.setProgress(into.toFloat() / span) }
-        top.addView(ringBox)
-        top.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(16), 1) })
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        col.addView(label("${json.optInt("total")} XP", 20f, textColor, true).apply { countTo(json.optInt("total"), " XP") })
-        col.addView(label("${span - into} XP to level ${level + 1}", 12f, muted, false))
-        col.addView(space(10))
-        col.addView(label("$today of $goal today", 12f, muted, false))
-        col.addView(space(5))
-        col.addView(thinBar(today.toFloat() / goal, amber))
-        top.addView(col)
-        progressBox.addView(top)
-
-        val streaks = json.optJSONObject("streaks")
-        val running = listOf("active" to "Active", "journal" to "Journal", "focus" to "Focus", "practice" to "Practice").mapNotNull { (key, name) ->
-            streaks?.optJSONObject(key)?.optInt("current", 0)?.takeIf { it > 0 }?.let { "$name $it" }
-        }
-        if (running.isNotEmpty()) progressBox.addView(planRow("Days in a row", running.joinToString("  ·  "), null, "flame").apply { setPadding(0, dp(14), 0, 0) })
-
-        json.optJSONArray("achievements")?.let { arr ->
-            val all = (0 until arr.length()).map { arr.getJSONObject(it) }
-            all.firstOrNull { !it.optBoolean("earned") }?.let {
-                progressBox.addView(planRow("Next: ${it.optString("label")}", it.optString("detail"), null, "medal"))
-            }
-        }
-
-        json.optJSONArray("days")?.let { arr ->
-            val values = (0 until arr.length()).map { arr.getJSONObject(it).optInt("total") }
-            if (values.any { it > 0 }) {
-                progressBox.addView(space(16))
-                progressBox.addView(MiniBars(this, accent, tint(accent, 70)).apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38))
-                    post { setValues(values) }
-                })
-                progressBox.addView(space(4))
-                progressBox.addView(label("Last 14 days, ${json.optInt("week")} points this week", 12f, muted, false))
-            }
-        }
+        activityTab.drawPoints()
     }
 
-    private fun thinBar(fraction: Float, color: Int): View {
+    internal fun thinBar(fraction: Float, color: Int): View {
         val f = fraction.coerceIn(0f, 1f)
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1461,11 +1430,11 @@ class MainActivity : ComponentActivity() {
 
     private fun saveJournalEntry() {
         if (recorder.isRecording) stopRecording()
-        val text = journalDraft.trim()
-        if (text.isEmpty() && journalAudio == null) { statusText.text = "Write something or record a voice note first."; return }
+        val text = listOfNotNull(journalAsked, journalDraft.trim().ifEmpty { null }).joinToString("\n\n")
+        if (journalDraft.isBlank() && journalAudio == null) { statusText.text = "Write something or record a voice note first."; return }
         journal.add(text, null, journalAudio, journalAudioSeconds, journalTab.date)
         hapticConfirm()
-        journalDraft = ""; journalAudio = null; journalAudioSeconds = 0; journalWriting = false
+        journalDraft = ""; journalAudio = null; journalAudioSeconds = 0; journalWriting = false; journalAsked = null
         currentFocus?.let { v ->
             (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                 .hideSoftInputFromWindow(v.windowToken, 0)
@@ -1486,7 +1455,7 @@ class MainActivity : ComponentActivity() {
             val r = JournalSync.run(journal, client())
             // Re-render only on change, so a sync never yanks focus mid-typing.
             if (journal.all() != before) renderJournal()
-            if (!quiet || r.sent > 0) statusText.text = when {
+            if (!quiet) statusText.text = when {
                 r.failed > 0 -> "Journal: ${r.failed} entr${if (r.failed == 1) "y" else "ies"} waiting to upload."
                 r.sent > 0 -> "Journal: sent ${r.sent} to the desktop."
                 else -> "Journal is up to date."
@@ -2015,16 +1984,18 @@ class MainActivity : ComponentActivity() {
         fun contestRow(c: AdretContest) = planRow(c.title, contestTime(c.start), "Register") {
             if (c.url.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(c.url))) }
         }
+        val soonRows = group()
         currentRoutine?.let { r ->
             r.objective?.takeIf { it.isNotBlank() }?.let { goal ->
-                routineTiles.addView(planRow(goal, "Goal for today", "Done", "sun") { markObjectiveDone() })
+                soonRows.addView(planRow(goal, "Goal for today", "Done", "sun") { markObjectiveDone() })
             }
-            contests.filter { it.second <= 86_400_000L }.forEach { routineTiles.addView(contestRow(it.first)) }
-            r.study.forEach { routineTiles.addView(planRow(it.title, it.detail, null)) }
+            contests.filter { it.second <= 86_400_000L }.forEach { soonRows.addView(contestRow(it.first)) }
+            r.study.forEach { soonRows.addView(planRow(it.title, it.detail, null)) }
         }
+        if (soonRows.childCount > 0) routineTiles.addView(soonRows.apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(8) })
         rowsInto(planBox, planned.take(5))
-        if (planned.size > 5) planBox.addView(linkText("${planned.size - 5} more in Tasks") { selectTab("tasks") }.apply { setPadding(dp(48), dp(10), 0, dp(10)) })
-        val count = planned.size + routineTiles.childCount
+        if (planned.size > 5) planBox.addView(linkText("${planned.size - 5} more in Tasks") { selectTab("tasks") }.apply { setPadding(dp(16), dp(10), 0, 0) })
+        val count = planned.size + soonRows.childCount
         if (count == 0 && tasksLoaded) {
             planBox.addView(label("Nothing due today", 15f, muted, false).apply { setPadding(dp(14), dp(12), 0, dp(12)) })
             // An empty day still has something to pick from.
@@ -2036,10 +2007,9 @@ class MainActivity : ComponentActivity() {
 
         comingFold?.let { f ->
             f.body.removeAllViews()
-            f.body.setPadding(dp(2), dp(4), dp(14), dp(4))
             val later = contests.filter { it.second > 86_400_000L }.take(4)
             val due = open.filter { (it.dueAt?.take(10) ?: "") > today && (it.dueAt?.take(10) ?: "") <= soon }.sortedBy { it.dueAt }
-            later.forEach { f.body.addView(contestRow(it.first).apply { setPadding(dp(12), dp(3), 0, dp(3)) }) }
+            if (later.isNotEmpty()) f.body.addView(group { later.forEach { addView(contestRow(it.first)) } }.apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(if (due.isEmpty()) 0 else 8) })
             rowsInto(f.body, due.take(6))
             val n = later.size + due.size
             f.view.visibility = if (n == 0) View.GONE else View.VISIBLE
@@ -2277,259 +2247,11 @@ class MainActivity : ComponentActivity() {
     internal val days by lazy { DaysPanel(this) }
     internal var firstRun: FirstRun? = null
 
-    private var focusPicks: LinearLayout? = null
-    /** Tasks a block could start on, while none is running. */
-    internal fun drawFocusPicks(idle: Boolean) {
-        val box = focusPicks ?: return
-        box.removeAllViews()
-        val soon = java.time.LocalDate.now().plusDays(7).toString()
-        val next = if (idle) tasks.filter { it.open() && (it.dueAt?.take(10) ?: soon) <= soon }.sortedWith(compareBy({ it.dueAt ?: "9999" }, { it.priority ?: 3 })).take(4) else emptyList()
-        if (next.isEmpty()) return
-        box.addView(label("Pick a task", 16f, textColor, true).apply { setPadding(dp(4), dp(8), 0, dp(8)) })
-        box.addView(card {
-            setPadding(dp(16), dp(4), dp(16), dp(4))
-            next.forEachIndexed { i, t ->
-                if (i > 0) addView(hairline())
-                val minutes = (t.minutes ?: 25).coerceIn(5, 120)
-                addView(planRow(t.title, listOfNotNull(t.dueAt?.let { dueLabel(it) }, "$minutes min").joinToString("  ·  "), "Start", null) { startFocusOn(t.title, minutes, t.id) })
-            }
-        })
-    }
-
-    private var activityPage = "Focus"
-    /** One subject at a time: the timer, the days behind you, the phone, or the points. */
-    private fun buildActivityTab(): LinearLayout = tabColumn {
-        val pages = linkedMapOf<String, LinearLayout>()
-        val bar = LinearLayout(this@MainActivity).apply { setPadding(dp(4), dp(4), dp(4), dp(4)); background = rounded(panel, dp(16), edge) }
-        fun show() {
-            bar.removeAllViews()
-            pages.forEach { (name, box) ->
-                bar.addView(segment(name, name == activityPage) { activityPage = name; show() }.apply { minHeight = dp(44) }.fits(1.2f))
-                box.visibility = if (name == activityPage) View.VISIBLE else View.GONE
-            }
-        }
-        addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.bottomMargin = dp(12) })
-        fun page(name: String, fill: LinearLayout.() -> Unit) = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; fill() }.also { pages[name] = it; addView(it) }
-        fun box(fill: LinearLayout.() -> Unit) = card(fill).apply { setPadding(dp(16), dp(14), dp(16), dp(14)) }
-        fun total() = label("", 20f, textColor, true)
-
-        page("Focus") {
-            // The card draws itself again as the block changes, so it needs a box of its own.
-            focusPicks = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            addView(box { focus.attachCard(this) })
-            addView(focusPicks)
-            if (lanLink.joined) {
-                val mode = label("", 13f, muted, false)
-                addView(linkRow("Protection on your PC", mode, "shield") { openShield { mode.text = shieldName(it) } })
-                scope.launch { runCatching { pc("shield/state") }.onSuccess { mode.text = shieldName(it.optString("mode")) } }
-            }
-            if (lanLink.joined) {
-                val recaps = fold("activity.recaps", "Recaps")
-                recallLiveText = label("", 13f, accent, true).apply { visibility = View.GONE }
-                recallBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-                recaps.body.addView(recallLiveText)
-                recaps.body.addView(recallBox)
-                clearRecaps = linkText("Delete all recaps", muted) { confirmClearRecaps() }.apply { visibility = View.GONE }
-                recaps.body.addView(clearRecaps)
-                addView(recaps.view)
-            }
-        }
-        page("Days") { addView(box { days.attach(this, label("", 13f, muted, false)) }) }
-        page("Phone") { addView(box {
-            usageTotalText = total().apply { onText { visibility = if (it.isBlank()) View.GONE else View.VISIBLE }; visibility = View.GONE }; addView(usageTotalText)
-            usageBarsBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }; addView(usageBarsBox)
-        }) }
-        page("Points") { addView(box {
-            progressBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }; addView(progressBox)
-        }) }
-        show()
-        renderProgress()
-    }
-
-    private fun confirmClearRecaps() {
-        if (store.token.isNullOrBlank()) { statusText.text = "Pair first to manage recaps."; return }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Clear all recaps?")
-            .setMessage("This deletes them on every device and cannot be undone.")
-            .setPositiveButton("Clear") { _, _ ->
-                runTask("Clearing recaps…") {
-                    client().clearRecalls()
-                    loadRecall()
-                    statusText.text = "All recaps cleared."
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun loadRecall() {
-        if (!::recallBox.isInitialized) return
-        if (unlinked) return
-        scope.launch {
-            val recaps = try { client().recall(30) } catch (_: Throwable) { null }
-            val live = try { client().recallLive() } catch (_: Throwable) { null }
-            if (::recallLiveText.isInitialized) {
-                if (live != null && live.active) {
-                    recallLiveText.visibility = View.VISIBLE
-                    recallLiveText.text = "Recording on laptop" +
-                        (if (!live.task.isNullOrBlank()) " · ${live.task}" else "") +
-                        (if (live.audio) " · audio" else "")
-                } else recallLiveText.visibility = View.GONE
-            }
-            recallBox.removeAllViews()
-            clearRecaps?.visibility = if (recaps.isNullOrEmpty()) View.GONE else View.VISIBLE
-            when {
-                recaps == null -> recallBox.addView(label("Recaps can't be loaded right now.", 14f, muted, false))
-                recaps.isEmpty() -> recallBox.addView(label("No recaps yet.", 14f, muted, false))
-                else -> showRecaps(recaps, 5)
-            }
-        }
-    }
-
-    private fun showRecaps(recaps: List<RecallRecap>, count: Int) {
-        recallBox.removeAllViews()
-        recaps.take(count).forEachIndexed { i, r ->
-            if (i > 0) recallBox.addView(hairline())
-            recallBox.addView(recapCard(r))
-        }
-        if (recaps.size > count) recallBox.addView(linkText("${recaps.size - count} older") { showRecaps(recaps, recaps.size) })
-    }
-
-    private fun recapCard(r: RecallRecap): LinearLayout {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-        }
-        val span = (r.startedAt?.let { shortTime(it) } ?: "--") + (r.endedAt?.let { "–" + shortTime(it) } ?: "")
-        val meta = buildList {
-            if (r.audioSeconds > 0) add("${r.audioSeconds}s audio")
-        }
-        col.addView(label("${prettyDay(r.date)}, $span" + (if (meta.isNotEmpty()) "  ·  " + meta.joinToString(" · ") else ""), 12f, faint, false))
-        col.addView(space(4))
-        val failed = r.summary.startsWith("Summary failed")
-        col.addView(label(if (failed) "No summary. The AI model on the laptop could not run." else r.summary, 14f, if (failed) muted else textColor, false).apply {
-            maxLines = 2
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            col.setOnClickListener { maxLines = if (maxLines == 2) Int.MAX_VALUE else 2 }
-        })
-        if (r.frames.isNotEmpty()) {
-            col.addView(space(8))
-            col.addView(thumbStrip(r.frames))
-        }
-        r.transcript?.takeIf { it.isNotBlank() }?.let { tx ->
-            col.addView(space(6))
-            val body = label(tx, 12f, muted, false).apply { visibility = View.GONE; setPadding(0, dp(4), 0, 0) }
-            val toggle = linkText("Transcript") {}
-            toggle.setOnClickListener {
-                val show = body.visibility == View.GONE
-                body.visibility = if (show) View.VISIBLE else View.GONE
-                toggle.text = if (show) "Hide transcript" else "Transcript"
-            }
-            col.addView(toggle)
-            col.addView(body)
-        }
-        return col
-    }
-
-    private fun thumbStrip(frames: List<RecallFrame>): android.widget.HorizontalScrollView {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (f in frames) {
-            val bmp = try {
-                val bytes = android.util.Base64.decode(f.b64, android.util.Base64.DEFAULT)
-                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            } catch (_: Throwable) { null } ?: continue
-            row.addView(android.widget.ImageView(this).apply {
-                setImageBitmap(bmp)
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                layoutParams = LinearLayout.LayoutParams(dp(150), dp(94)).apply { marginEnd = dp(8) }
-                background = rounded(panel2, dp(8), border2)
-                clipToOutline = true
-            })
-        }
-        return android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
-    }
+    internal val activityTab by lazy { ActivityTab(this) }
 
     internal fun fmtMins(total: Int): String {
         val h = total / 60; val m = total % 60
         return if (h == 0) "${m}m" else if (m == 0) "${h}h" else "${h}h ${m}m"
-    }
-
-    // Long-press an app → fix its category (the regex auto-labeller gets some
-    // apps wrong), hide it, or clear an override. Overrides win locally AND in
-    // the category uploaded to the desktop on the next sync.
-    private fun showAppCategoryMenu(pkg: String, name: String) {
-        val cats = listOf("productive", "distraction", "leisure", "rest", "neutral")
-        val current = store.categoryOverrides[pkg]
-        val labels = cats.map { c -> (if (c == current) "● " else "○ ") + c.replaceFirstChar(Char::uppercase) } +
-            listOf("Clear override", "Hide from screen time")
-        android.app.AlertDialog.Builder(this)
-            .setTitle(name)
-            .setItems(labels.toTypedArray()) { _, which ->
-                when (which) {
-                    in cats.indices -> {
-                        store.setCategoryOverride(pkg, cats[which])
-                        statusText.text = "$name moved to ${cats[which]}."
-                    }
-                    cats.size -> {
-                        store.setCategoryOverride(pkg, null)
-                        statusText.text = "$name is sorted automatically again."
-                    }
-                    else -> {
-                        store.ignoredPkgs = store.ignoredPkgs + pkg
-                        statusText.text = "$name hidden from screen time."
-                    }
-                }
-                renderLocalUsage()
-            }
-            .show()
-    }
-
-    private fun categoryColor(key: String?): Int = Kinds.ink(when (key) {
-        "productive" -> 155f
-        "distraction" -> 6f
-        "leisure" -> 40f
-        "rest" -> 262f
-        else -> 214f
-    }, paper)
-
-    private fun usageBarRow(name: String, minutes: Int, most: Int, category: String?, launches: Int = 0, pkg: String? = null): LinearLayout {
-        val color = categoryColor(category)
-        val opens = if (launches == 1) "1 open" else "$launches opens"
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-            background = rippleRounded(Color.TRANSPARENT, dp(14), Color.TRANSPARENT)
-            if (pkg != null) setOnClickListener { showAppCategoryMenu(pkg, name) }
-            // The app's own icon; a letter when it has been uninstalled.
-            val icon = pkg?.let { runCatching { packageManager.getApplicationIcon(it) }.getOrNull() }
-            addView(if (icon != null) android.widget.ImageView(this@MainActivity).apply { setImageDrawable(icon) }
-            else label(name.take(1).uppercase(), 15f, color, true).apply {
-                gravity = Gravity.CENTER
-                background = rounded(tint(color, 40), dp(12), Color.TRANSPARENT)
-            }, LinearLayout.LayoutParams(dp(38), dp(38)).also { it.marginEnd = dp(12) })
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                val head = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                head.addView(label(name, 13.5f, textColor, false).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-                head.addView(label(if (sortByOpens) opens else fmtMins(minutes), 13f, textColor, true))
-                addView(head)
-                addView(space(6))
-                addView(thinBar((if (sortByOpens) launches else minutes).toFloat() / most.coerceAtLeast(1), color))
-                if (launches > 0) {
-                    addView(space(3))
-                    addView(label(if (sortByOpens) fmtMins(minutes) else opens, 12f, faint, false))
-                }
-            })
-        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -3078,111 +2800,7 @@ class MainActivity : ComponentActivity() {
         renderReadiness()
     }
 
-    private fun renderLocalUsage() {
-        if (!::usageTotalText.isInitialized) return
-        if (!WellbeingReader.hasUsageAccess(this)) {
-            usageTotalText.text = ""
-            usageBarsBox.removeAllViews()
-            usageBarsBox.addView(actionButton("Allow screen time") { openSettings(Settings.ACTION_USAGE_ACCESS_SETTINGS, own = false) })
-            return
-        }
-        scope.launch {
-            val sessions = try {
-                withContext(Dispatchers.IO) { WellbeingReader.readToday(this@MainActivity) }
-            } catch (_: Throwable) { emptyList() }
-            usageBarsBox.removeAllViews()
-            if (sessions.isEmpty()) {
-                usageTotalText.text = "No activity yet"
-                return@launch
-            }
-            drawUsage(sessions)
-        }
-    }
-
-    private fun drawUsage(sessions: List<WellbeingSession>) {
-            usageBarsBox.removeAllViews()
-            val total = sessions.sumOf { it.minutes }.roundToInt()
-            val ranking = UsageRanking(sessions, usageGroup, sortByOpens, usageLimit)
-            usageGroup = ranking.category
-            val grouped = ranking.groups
-            val matching = ranking.matching
-            val top = ranking.visible
-            usageTotalText.text = fmtMins(total)
-            val most = if (sortByOpens) matching.maxOf { it.launches } else matching.maxOf { it.minutes }.roundToInt()
-            fun chooseCategory(key: String) {
-                usageGroup = key
-                usageLimit = 7
-                drawUsage(sessions)
-            }
-            val shares = grouped.entries.map { it.key to it.value.sumOf { s -> s.minutes } }.sortedByDescending { it.second }
-            usageBarsBox.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, dp(6))
-                addView(FrameLayout(this@MainActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(128), dp(128)).also { it.marginEnd = dp(20) }
-                    val donut = DonutView(this@MainActivity, panel2)
-                    addView(donut, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                    donut.setParts(shares.map { (key, m) -> (if (usageGroup.isEmpty() || usageGroup == key) categoryColor(key) else tint(categoryColor(key), 70)) to m.toFloat() }, !usageDrawn)
-                    usageDrawn = true
-                    val shown = shares.firstOrNull { it.first == usageGroup }?.second?.roundToInt() ?: total
-                    addView(label(fmtMins(shown), 18f, textColor, true).apply { gravity = Gravity.CENTER },
-                        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                })
-                addView(LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    shares.forEach { (key, m) ->
-                        val selected = key == usageGroup
-                        addView(LinearLayout(this@MainActivity).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            minimumHeight = dp(44)
-                            addView(View(this@MainActivity).apply { background = dot(categoryColor(key)) }, LinearLayout.LayoutParams(dp(10), dp(10)).also { it.marginEnd = dp(12) })
-                            addView(label(if (key == "mobile") "Unsorted" else key.replaceFirstChar { it.uppercase() }, 14.5f, if (selected) accent else textColor, selected).apply {
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                            })
-                            addView(label(fmtMins(m.roundToInt()), 13.5f, muted, false))
-                            isSelected = selected
-                            setOnClickListener { hapticTap(this); chooseCategory(if (selected) "" else key) }
-                        })
-                    }
-                })
-            })
-            usageBarsBox.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(12), 0, dp(4))
-                addView(segment("By time", !sortByOpens) { sortByOpens = false; drawUsage(sessions) })
-                addView(segment("By opens", sortByOpens) { sortByOpens = true; drawUsage(sessions) })
-            })
-            top.forEachIndexed { i, s ->
-                if (i > 0) usageBarsBox.addView(space(6))
-                usageBarsBox.addView(usageBarRow(
-                    s.appName ?: s.packageName.substringAfterLast('.'),
-                    s.minutes.roundToInt(),
-                    most,
-                    s.category,
-                    s.launches,
-                    s.packageName,
-                ))
-            }
-            usageBarsBox.addView(space(8))
-            if (matching.size > usageLimit || usageLimit > 7) {
-                usageBarsBox.addView(linkText(if (matching.size > usageLimit) "More apps" else "Show fewer") {
-                    usageLimit = if (matching.size > usageLimit) usageLimit + 7 else 7
-                    drawUsage(sessions)
-                })
-            }
-            val hidden = store.ignoredPkgs.size
-            if (hidden > 0) {
-                usageBarsBox.addView(space(6))
-                usageBarsBox.addView(linkText("Show $hidden hidden app${if (hidden == 1) "" else "s"}", muted) {
-                    store.ignoredPkgs = emptySet()
-                    renderLocalUsage()
-                    statusText.text = "All hidden apps restored."
-                })
-            }
-    }
+    private fun renderLocalUsage() = activityTab.loadPhone()
 
     private fun pingHealth(verbose: Boolean = false) {
         scope.launch {
@@ -3757,14 +3375,14 @@ class MainActivity : ComponentActivity() {
 
     internal class Fold(val view: LinearLayout, val body: LinearLayout, val summary: TextView)
 
-    internal fun fold(key: String, title: String, open: Boolean = false, onToggle: ((Boolean) -> Unit)? = null): Fold {
+    internal fun fold(key: String, title: String, open: Boolean = false, list: Boolean = false, onToggle: ((Boolean) -> Unit)? = null): Fold {
         val prefs = getSharedPreferences("folds", MODE_PRIVATE)
         val initially = if (onToggle != null) open else prefs.getBoolean(key, open)
         val summary = label("", 13f, muted, false)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(12))
-            background = rounded(panel, dp(18), edge)
+            // A list brings its own rows; anything else gets a card to sit in.
+            if (!list) { setPadding(dp(14), dp(10), dp(14), dp(12)); background = rounded(panel, dp(18), edge) }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also { it.topMargin = dp(8) }
             visibility = if (initially) View.VISIBLE else View.GONE
         }

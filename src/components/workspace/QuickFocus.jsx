@@ -32,6 +32,7 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
   const [lengths,setLengths]=useState(()=>Object.fromEntries(modes.map(m=>[m.key,remembered(m.key,m.minutes)])));
   const [interval,setIntervalMinutes]=useState(()=>Number(localStorage.getItem('adret.block.check')??10));
   const [fresh,setFresh]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [typed,setTyped]=useState('');
   const [guard,setGuard]=useState(''),[record,setRecord]=useState(false),[recap,setRecap]=useState({});
   useEffect(()=>{
     api.settings.get('recall.focus').then(v=>setRecord(v==='1')).catch(()=>{});
@@ -78,6 +79,9 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
     finally{setBusy(false);saving.current=false;}
   }
   function setLength(n){setLengths({...lengths,[mode]:n});if(!manual&&Number.isInteger(+n)&&+n>=5&&+n<=240)localStorage.setItem('adret.block.'+mode,n);}
+  // The presets and the box are one choice: the box only speaks when none of the presets is it.
+  const preset=selected.choices.includes(Number(minutes))&&!typed;
+  function typeLength(text){setTyped(text);setLength(text===''?selected.minutes:text);}
   const title=work?(task?.title||area?.title||goal.trim()||'Focus'):titles[mode].trim()||selected.label;
   function begin(event){
     event.preventDefault();
@@ -135,20 +139,20 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
         {timer.category==='productive'&&<button className="ghost" disabled={disabled} onClick={pauseForBreak}>Save &amp; break 5m</button>}</div>
       {full&&<ShieldLine/>}{recap.active&&recap.focusTask&&!recap.summarizing&&<p className="recap-on"><i/>Recording for the recap</p>}
     </div>:<form onSubmit={begin}>
-      <SegmentedTabs items={modes} label="Timer type" value={mode} onChange={key=>{touched.current=true;setMode(key);setNotice('');setError('');}}/>
+      <SegmentedTabs items={modes} label="Timer type" value={mode} onChange={key=>{touched.current=true;setMode(key);setTyped('');setNotice('');setError('');}}/>
       <div className="block-pick" data-full={full||undefined}>{full&&<div className="pick-dial" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="53"/><circle cx="60" cy="60" r="53" pathLength="100" strokeDasharray={Math.min(100,(Number(minutes)||0)/(selected.key==='rest'?20:60)*100)+' 100'}/></svg><strong>{minutes||'—'}</strong><small>min</small></div>}
       <div className="block-fields">{work?<div className="block-what" data-picked={choice?'':undefined}>
         {!choice&&<input aria-label="Focus goal" value={goal} maxLength={180} onChange={e=>{touched.current=true;setGoal(e.target.value);}} placeholder={manual?'What did you do?':'What to work on'}/>}
         <select aria-label="Focus task or area" value={choice} onChange={e=>{touched.current=true;choose(e.target.value);}}>
-        <option value="">{choice?'Something else':'Pick one'}</option>
+        <option value="">{choice?'Something else':'Tasks'}</option>
         {tasks.length>0&&<optgroup label="Open tasks">{tasks.map(t=><option key={t.id} value={'task:'+t.id}>{t.title}</option>)}</optgroup>}
         {areas.length>0&&<optgroup label="Projects & tracks">{areas.map(t=><option key={t.id} value={'area:'+t.id}>{t.title}</option>)}</optgroup>}
         </select>
         {choice&&full&&<input aria-label="Focus goal" value={goal} maxLength={180} onChange={e=>{touched.current=true;setGoal(e.target.value);}} placeholder={area?.next_step||(manual?'What did you do?':'Goal, if you have one')}/>}
       </div>:
         <input aria-label={mode==='rest'?'Break activity':'Leisure activity'} maxLength={180} value={titles[mode]} onChange={e=>setTitles({...titles,[mode]:e.target.value})} placeholder={mode==='rest'?'Walk, stretch, coffee…':'Gaming, music, a film…'}/>}
-      <div className="block-lengths">{selected.choices.map(n=><button disabled={disabled} type="button" className="ghost small" aria-pressed={Number(minutes)===n} key={n} onClick={()=>setLength(n)}>{n}m</button>)}
-        <label title="Custom length in minutes"><input aria-label="Custom minutes" type="number" min={manual?1:5} max="240" required value={minutes} onChange={e=>setLength(e.target.value)}/> min</label>
+      <div className="block-lengths">{selected.choices.map(n=><button disabled={disabled} type="button" className="ghost small" aria-pressed={preset&&Number(minutes)===n} key={n} onClick={()=>{setTyped('');setLength(n);}}>{n}m</button>)}
+        <input className="block-other" aria-label="Other length in minutes" type="number" min={manual?1:5} max="240" placeholder="Other" data-on={!preset||undefined} value={preset?'':typed||minutes} onChange={e=>typeLength(e.target.value)}/>
       </div></div></div>
       {manual&&<PastTime value={end} onChange={setEnd}/>}
       {!manual&&full&&work&&<Fold name="block-options" title="Options" summary={[record&&'Recap',guard&&guard!=='off'&&{relaxed:'Reminders',strict:'Blocking',locked:'Locked'}[guard],checksEnabled&&interval>0&&'Check every '+interval+' min'].filter(Boolean).join(' · ')}><div className="block-options">
@@ -157,8 +161,10 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
       <label>Recap<select value={record?'1':'0'} onChange={e=>{setRecord(e.target.value==='1');api.settings.set('recall.focus',e.target.value);}}><option value="0">Off</option><option value="1">Write one when it ends</option></select></label>
       </div></Fold>}
       <div className="block-go"><button type="submit" className="primary block-start" disabled={disabled}>{manual?'Save':'Start'} {selected.label.toLowerCase()}, {minutes||'—'} min</button>
-        <button type="button" className="quiet" disabled={disabled} onClick={()=>{setManual(!manual);setEnd(localTime(new Date()));setError('');setNotice('');}}>{manual?'Cancel':'Add past time'}</button></div>
-      {!manual&&!ended&&afterRest&&previous&&<button type="button" className="ghost block-resume" disabled={disabled} onClick={()=>act(()=>api.focus.start(resumePayload(previous,resumeMinutes,checkEvery)))}>Resume {previous.title} · {resumeMinutes}m</button>}
+        <div className="block-more">
+          {!manual&&!ended&&afterRest&&previous&&<button type="button" className="quiet" disabled={disabled} title={previous.title} onClick={()=>act(()=>api.focus.start(resumePayload(previous,resumeMinutes,checkEvery)))}><span>Resume {previous.title==='Focus'?'last session':previous.title}</span></button>}
+          <button type="button" className="quiet" disabled={disabled} onClick={()=>{setManual(!manual);setEnd(localTime(new Date()));setError('');setNotice('');}}>{manual?'Cancel':'Add past time'}</button>
+        </div></div>
     </form>}
     {(error||loadError||notice)&&<p role={error||loadError?'alert':'status'}>{error||loadError||notice}</p>}
   </section>}{asking&&(error||loadError||notice)&&<p role={error||loadError?'alert':'status'}>{error||loadError||notice}</p>}</div>;
