@@ -1,4 +1,5 @@
-import {Face,ownerPicture} from '../ui/Art.jsx';
+import {sure,tell} from '../../lib/ask.js';
+import {Face,Spot,ownerPicture} from '../ui/Art.jsx';
 import RepoCompare from './RepoCompare.jsx';
 import RepoStudy from "../RepoStudy.jsx";
 import SimilarRepos, { RepoCards } from "../SimilarRepos.jsx";
@@ -9,26 +10,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import ActivityFeed from "../ActivityFeed.jsx";
 import TopicsPanel from "../TopicsPanel.jsx";
-import { SegmentedTabs,PageHeader,MetricCard } from "../ui/ProductUI.jsx";
+import { SegmentedTabs,PageHeader } from "../ui/ProductUI.jsx";
 import { MarkdownBlock } from "../../lib/markdown.jsx";
 import { uniquePeers, buildCpIndex, networkComparison, weekSolves, cfTone, displayTags } from "../../lib/network.js";
 
-// Curated preset links shown in the "Import from links" modal. Treated as
-// regular `{label, url}` pairs - no special-casing for NextTechLab. Users
-// can extend this list at runtime via `ui.linkPresets` in localStorage.
-const BUILTIN_LINK_PRESETS = [
-  {
-    label: "NextTechLab · Satoshi",
-    url: "https://nexttechlab.in/labs/satoshi",
-  },
-  { label: "NextTechLab · Norman", url: "https://nexttechlab.in/labs/norman" },
-  { label: "NextTechLab · Pausch", url: "https://nexttechlab.in/labs/pausch" },
-  {
-    label: "NextTechLab · McCarthy",
-    url: "https://nexttechlab.in/labs/mccarthy",
-  },
-  { label: "NextTechLab · Tesla", url: "https://nexttechlab.in/labs/tesla" },
-];
+// Links saved for "Import from links", kept in `ui.linkPresets`.
 function loadUserLinkPresets() {
   try {
     return JSON.parse(localStorage.getItem("ui.linkPresets") || "[]");
@@ -55,7 +41,7 @@ export default function People({go}) {
   const [contactDates,setContactDates]=useState(new Map());
   const [followProfile,setFollowProfile]=useState(null);
   const [netTab, setNetTabState] = useState(() => {
-    try { return localStorage.getItem("apex.network.tab") || "people"; } catch { return "people"; }
+    try { return localStorage.getItem("adret.network.tab") || "people"; } catch { return "people"; }
   });
   useEffect(()=>{
     let active=true;
@@ -65,19 +51,19 @@ export default function People({go}) {
   function setNetTab(t) {
     if(t!=="followups")setFollowProfile(null);
     setNetTabState(t);
-    try { localStorage.setItem("apex.network.tab", t); } catch { /* private window */ }
+    try { localStorage.setItem("adret.network.tab", t); } catch { /* private window */ }
   }
   const [contactId,selectContact]=useState(null);
   useEffect(()=>{
     const show=id=>{selectContact(Number(id));setNetTab('followups');};
     const reveal=e=>show(e.detail);
-    const id=sessionStorage.getItem('apex.followup');
-    if(id){show(id);sessionStorage.removeItem('apex.followup');}
+    const id=sessionStorage.getItem('adret.followup');
+    if(id){show(id);sessionStorage.removeItem('adret.followup');}
     const find=name=>{setNetTab('people');setFilter(f=>({...f,q:name,tag:'',source:'',only:''}));};
-    const person=e=>find(e.detail),named=sessionStorage.getItem('apex.person');
-    if(named){find(named);sessionStorage.removeItem('apex.person');}
-    window.addEventListener('apex:followup',reveal);window.addEventListener('apex:person',person);
-    return()=>{window.removeEventListener('apex:followup',reveal);window.removeEventListener('apex:person',person);};
+    const person=e=>find(e.detail),named=sessionStorage.getItem('adret.person');
+    if(named){find(named);sessionStorage.removeItem('adret.person');}
+    window.addEventListener('adret:followup',reveal);window.addEventListener('adret:person',person);
+    return()=>{window.removeEventListener('adret:followup',reveal);window.removeEventListener('adret:person',person);};
   },[]);
   const [repoQuery, setRepoQuery] = useState("");
   const [people, setPeople] = useState([]);
@@ -166,12 +152,12 @@ export default function People({go}) {
     const STALE_MS = 6 * 60 * 60 * 1000; // 6h
     let cancelled = false;
     (async () => {
-      const lastGh = +localStorage.getItem("apex.people.lastAutoGh") || 0;
-      const lastCp = +localStorage.getItem("apex.people.lastAutoCp") || 0;
+      const lastGh = +localStorage.getItem("adret.people.lastAutoGh") || 0;
+      const lastCp = +localStorage.getItem("adret.people.lastAutoCp") || 0;
       const now = Date.now();
       const tasks = [];
       if (now - lastGh > STALE_MS) {
-        localStorage.setItem("apex.people.lastAutoGh", String(now));
+        localStorage.setItem("adret.people.lastAutoGh", String(now));
         tasks.push(
           (async () => {
             setGhSync({
@@ -189,14 +175,14 @@ export default function People({go}) {
               if(res.length)setStatus({
                 msg: `GitHub auto-sync: ${res.filter((r) => r.ok).length} / ${res.length} ok`,
               });
-            } catch (e) {
+            } catch {
               if (!cancelled) setGhSync((s) => ({ ...s, active: false }));
             }
           })(),
         );
       }
       if (now - lastCp > STALE_MS) {
-        localStorage.setItem("apex.people.lastAutoCp", String(now));
+        localStorage.setItem("adret.people.lastAutoCp", String(now));
         tasks.push(
           (async () => {
             setCpSync({
@@ -269,8 +255,8 @@ export default function People({go}) {
   }
 
   function draftProject(r,idea){
-    sessionStorage.setItem('apex.newProject',JSON.stringify({title:r.name||r.full_name,outcome:'https://github.com/'+r.full_name,next_step:typeof idea==='string'&&idea.trim()?idea.trim().slice(0,180):'Review '+r.full_name}));
-    sessionStorage.setItem('apex.workspaceTab','Projects');go('today');
+    sessionStorage.setItem('adret.newProject',JSON.stringify({title:r.name||r.full_name,outcome:'https://github.com/'+r.full_name,next_step:typeof idea==='string'&&idea.trim()?idea.trim().slice(0,180):'Review '+r.full_name}));
+    sessionStorage.setItem('adret.workspaceTab','Projects');go('today');
   }
   function addFollowUp(p){
     setFollowProfile(p);setNetTab('followups');
@@ -551,7 +537,6 @@ export default function People({go}) {
           ["Leaderboard", () => setShowLeaderboard(true)],
           ["Update GitHub profiles", syncAllGh],
           ["Update contest profiles", syncAllCp],
-          ["Import from links", () => setShowImport(true)],
           ["Merge duplicates", () => setShowMergeDuplicates(true)],
           ["Export as JSON", () => exportRepos("json")],
           ["Export as Markdown", () => exportRepos("md")],
@@ -729,7 +714,7 @@ export default function People({go}) {
         />
       )}
       {showAdd && (
-        <AddPersonModal
+        <AddPersonModal onImport={() => { setShowAdd(false); setShowImport(true); }}
           onClose={() => setShowAdd(false)}
           onSaved={() => {
             setShowAdd(false);
@@ -759,47 +744,11 @@ export default function People({go}) {
   );
 }
 
-function PeopleOverviewCard({ label, value, detail, tone = "info" }) {
-  return (
-    <div className={"people-overview-card " + tone}>
-      <small>{label}</small>
-      <strong>{value}</strong>
-      <span>{detail}</span>
-    </div>
-  );
-}
 
 function PeopleEmptyState({ hasFilters, onClearFilters, onImport, onAdd }) {
-  return (
-    <div className="people-empty-state">
-      <div className="people-empty-mark" aria-hidden>
-        <span />
-      </div>
-      <div>
-        <strong>
-          {hasFilters ? "No one matches this view" : "Add a person"}
-        </strong>
-        <p className="muted">
-          {hasFilters
-            ? "Try a different name or clear the filters."
-            : "Import a lab page, GitHub profile, LinkedIn profile, or add one person manually to start tracking projects and CP activity."}
-        </p>
-      </div>
-      <div className="people-empty-actions">
-        {hasFilters && (
-          <button className="ghost small" onClick={onClearFilters}>
-            Clear filters
-          </button>
-        )}
-        <button className="primary small" onClick={onImport}>
-          Import links
-        </button>
-        <button className="ghost small" onClick={onAdd}>
-          Add manually
-        </button>
-      </div>
-    </div>
-  );
+  return hasFilters
+    ? <Spot name="lens" title="No one matches this view" action={<button type="button" className="ghost small" onClick={onClearFilters}>Clear filters</button>} />
+    : <Spot name="people" title="Nobody here yet" action={<><button type="button" className="primary small" onClick={onAdd}>Add person</button><button type="button" className="ghost small" onClick={onImport}>From a link</button></>}>Add classmates and friends to see what they build and solve.</Spot>;
 }
 
 function SyncBar({ label, total, done, ok, err, current, rateLimited }) {
@@ -834,18 +783,15 @@ function PeopleControlsRow({ filter, setFilter, sortBy, setSortBy, groupBy, setG
         {pick("Group by", groupBy, setGroupBy, [["none", "Nothing"], ["source", "Source"], ["tag", "Tag"], ["syncstate", "Last update"]])}
         {changed && <button type="button" className="ghost small" onClick={() => { setFilter({ ...filter, only: "", tag: "", source: "" }); setSortBy("activity"); setGroupBy("none"); }}>Reset</button>}
       </div></Options>
+      <Options label="More" width={220}>{(close) => <div className="menu-list">{actions.map(([label, run]) => <button key={label} type="button" className={"ghost small" + (label === "Delete people" ? " danger" : "")} disabled={(syncing && label.startsWith("Update")) || (!!exporting && label.startsWith("Export"))} onClick={() => { close(); run(); }}>{label}</button>)}</div>}</Options>
       <button type="button" className="primary" onClick={onAdd}>Add person</button>
-      <Options dots label="People options" width={220}>{(close) => <div className="menu-list">{actions.map(([label, run]) => <button key={label} type="button" className={"ghost small" + (label === "Delete people" ? " danger" : "")} disabled={(syncing && label.startsWith("Update")) || (!!exporting && label.startsWith("Export"))} onClick={() => { close(); run(); }}>{label}</button>)}</div>}</Options>
     </div>
     {(status?.msg || status?.err) && <p className="subtle" role={status.err ? "alert" : "status"}>{status.err || status.msg}</p>}
   </>;
 }
 
-// Imported class lists keep their data in the note as JSON; only the rank means anything on a card.
-function readableNote(note){
-  if(!String(note||'').trim().startsWith('{'))return note||'';
-  try{const rank=JSON.parse(note).srmLeaderboard?.rank;return rank?'SRM LeetCode rank '+rank:'';}catch{return note;}
-}
+// Notes that hold data for the app are not shown as text.
+const readableNote=note=>String(note||'').trim().startsWith('{')?'':note||'';
 function PersonCard({
   p,
   cp,
@@ -1134,8 +1080,8 @@ function PersonModal({
             >
               {editMode ? "Cancel" : "Edit profile"}
             </button>
-            {editMode&&<button className="small ghost danger" onClick={()=>{
-              if(window.confirm('Remove '+person.name+' from your network?'))onDelete();
+            {editMode&&<button className="small ghost danger" onClick={async()=>{
+              if(await sure('Remove '+person.name+' from your network?'))onDelete();
             }}>Remove person</button>}
             <button
               onClick={onClose}
@@ -1344,7 +1290,7 @@ function HandleEdit({ person, onSaved }) {
     codechef_username: person.codechef_username || "",
   });
   async function save() {
-    if (!form.name.trim()) return alert("Name is required");
+    if (!form.name.trim()) return tell("Add a name first.");
     await api.people.upsert({ ...person, ...form });
     onSaved();
   }
@@ -1657,7 +1603,7 @@ function MergeDuplicatesModal({ onClose, onMerged }) {
   }
 
   async function deleteMember(member) {
-    if (!window.confirm(`Delete ${member.name}? This cannot be undone.`))
+    if (!await sure(`Delete ${member.name}? This cannot be undone.`))
       return;
     try {
       await api.people.delete(member.id);
@@ -1982,123 +1928,40 @@ function MergeDuplicatesModal({ onClose, onMerged }) {
   );
 }
 
-function AddPersonModal({ onClose, onSaved }) {
-  const [form, setForm] = useState({
-    name: "",
-    github_username: "",
-    linkedin_url: "",
-    tags: "",
-    leetcode_username: "",
-    codeforces_username: "",
-    codechef_username: "",
-  });
-  async function save() {
-    await api.people.upsert({
-      name: form.name.trim(),
-      github_username: form.github_username.trim() || null,
-      linkedin_url: form.linkedin_url.trim() || null,
-      leetcode_username: form.leetcode_username.trim() || null,
-      codeforces_username: form.codeforces_username.trim() || null,
-      codechef_username: form.codechef_username.trim() || null,
-      source: "manual",
-      tags: form.tags
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    });
-    onSaved();
+const PROFILES = [["github_username", "GitHub"], ["leetcode_username", "LeetCode"], ["codeforces_username", "Codeforces"], ["codechef_username", "CodeChef"]];
+function AddPersonModal({ onClose, onSaved, onImport }) {
+  const [form, setForm] = useState({}), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const own = (key) => String(form[key] || "").trim();
+  const field = (key, props) => <input value={form[key] || ""} maxLength={300} onChange={(e) => setForm({ ...form, [key]: e.target.value })} {...props} />;
+  async function save(e) {
+    e.preventDefault();
+    if (busy || !own("name")) return;
+    setBusy(true); setError("");
+    try {
+      await api.people.upsert({
+        ...Object.fromEntries([...PROFILES.map(([key]) => key), "linkedin_url"].map((key) => [key, own(key) || null])),
+        name: own("name"), source: "manual", tags: own("tags").split(",").map((t) => t.trim()).filter(Boolean),
+      });
+      onSaved();
+    } catch (err) { setError(err.message); setBusy(false); }
   }
   return (
-    <div
-      className="modal-scrim"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Add person">
-        <h3>Add person</h3>
-        <div className="form-row">
-          <label>Name</label>
-          <input
-            autoFocus
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-        </div>
-        <div className="form-row">
-          <label>GitHub username</label>
-          <input
-            value={form.github_username}
-            onChange={(e) =>
-              setForm({ ...form, github_username: e.target.value })
-            }
-          />
-        </div>
-        <div className="form-row">
-          <label>LinkedIn URL</label>
-          <input
-            value={form.linkedin_url}
-            onChange={(e) => setForm({ ...form, linkedin_url: e.target.value })}
-          />
-        </div>
-        <div className="grid-2">
-          <div className="form-row">
-            <label>LeetCode</label>
-            <input
-              value={form.leetcode_username}
-              onChange={(e) =>
-                setForm({ ...form, leetcode_username: e.target.value })
-              }
-            />
-          </div>
-          <div className="form-row">
-            <label>Codeforces</label>
-            <input
-              value={form.codeforces_username}
-              onChange={(e) =>
-                setForm({ ...form, codeforces_username: e.target.value })
-              }
-            />
-          </div>
-        </div>
-        <div className="form-row">
-          <label>CodeChef</label>
-          <input
-            value={form.codechef_username}
-            onChange={(e) =>
-              setForm({ ...form, codechef_username: e.target.value })
-            }
-          />
-        </div>
-        <div className="form-row">
-          <label>Tags (comma-separated)</label>
-          <input
-            value={form.tags}
-            onChange={(e) => setForm({ ...form, tags: e.target.value })}
-            placeholder="e.g. classmate, lab:tesla, AI/ML"
-          />
-        </div>
-        <div
-          className="row"
-          style={{ justifyContent: "flex-end", marginTop: 12 }}
-        >
-          <button onClick={onClose}>Cancel</button>
-          <button
-            className="primary"
-            disabled={!form.name.trim()}
-            onClick={save}
-          >
-            Save
-          </button>
-        </div>
-      </div>
+    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="modal person-new" role="dialog" aria-modal="true" aria-label="Add person" onSubmit={save}>
+        <header><Face name={own("name") || "?"} size={44} /><h3>Add person</h3></header>
+        <label className="wide">Name{field("name", { autoFocus: true, required: true })}</label>
+        {PROFILES.map(([key, label]) => <label key={key}>{label}{field(key, { placeholder: "Username", spellCheck: false })}</label>)}
+        <label className="wide">LinkedIn{field("linkedin_url", { placeholder: "Link to the profile", spellCheck: false })}</label>
+        <label className="wide">Tags{field("tags", { placeholder: "classmate, AI" })}</label>
+        {error && <p className="wide" role="alert">{error}</p>}
+        <footer className="wide"><button type="button" className="ghost" onClick={onImport}>From a link</button><span />
+          <button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="submit" className="primary" disabled={busy || !own("name")}>Save</button></footer>
+      </form>
     </div>
   );
 }
 
-// Single-flow link import. NextTechLab is no longer a separate tab - its
-// labs sit alongside any other preset as `{label, url}` pairs. Users can
-// add their own presets via the "+ Add preset" row (persisted to
-// localStorage). Multi-URL bulk scrape (e.g. all 5 NTL labs at once) is a
-// single chip that ships with the built-in presets.
+// Import people from a link; links worth reusing can be saved as presets.
 function ImportByLinkModal({ onClose, onImported }) {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -2108,15 +1971,10 @@ function ImportByLinkModal({ onClose, onImported }) {
   const [picked, setPicked] = useState(new Set());
   const [err, setErr] = useState(null);
 
-  // Custom presets from localStorage merged with the built-ins.
   const [userPresets, setUserPresets] = useState(loadUserLinkPresets());
   const [adding, setAdding] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newUrl, setNewUrl] = useState("");
-  const allPresets = useMemo(
-    () => [...BUILTIN_LINK_PRESETS, ...userPresets],
-    [userPresets],
-  );
 
   function addPreset() {
     const lbl = newLabel.trim();
@@ -2163,34 +2021,6 @@ function ImportByLinkModal({ onClose, onImported }) {
       setLoading(false);
     }
   }
-  async function runNtl4Bulk() {
-    setErr(null);
-    setLoading(true);
-    try {
-      const res = await api.import.previewNtl4();
-      const newResults = [];
-      Object.entries(res || {}).forEach(([k, r]) => {
-        if (r?.ok)
-          newResults.push({ source: k, candidates: r.candidates || [] });
-      });
-      setResults((prev) => {
-        const merged = [...prev, ...newResults];
-        // Auto-select all newly added candidates.
-        let cursor = prev.reduce((s, r) => s + r.candidates.length, 0);
-        const next = new Set(picked);
-        for (const r of newResults) {
-          for (let i = 0; i < r.candidates.length; i++) next.add(`${cursor++}`);
-        }
-        setPicked(next);
-        return merged;
-      });
-    } catch (e) {
-      setErr(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   // Flat list of candidates with stable keys.
   const allRows = useMemo(() => {
     const rows = [];
@@ -2228,7 +2058,7 @@ function ImportByLinkModal({ onClose, onImported }) {
         </div>
         <p className="muted">
           Paste any URL (GitHub profile/org, LinkedIn, or any page that links to
-          people). Apex extracts GitHub handles + LinkedIn URLs. Add your own
+          people). It finds GitHub handles + LinkedIn URLs. Add your own
           preset URLs below for one-click runs later.
         </p>
 
@@ -2260,7 +2090,7 @@ function ImportByLinkModal({ onClose, onImported }) {
             Presets
           </div>
           <div className="chip-row">
-            {allPresets.map((p) => {
+            {userPresets.map((p) => {
               const isUser = userPresets.some(
                 (x) => x.url === p.url && x.label === p.label,
               );
@@ -2293,14 +2123,6 @@ function ImportByLinkModal({ onClose, onImported }) {
                 </span>
               );
             })}
-            <button
-              className="chip"
-              onClick={runNtl4Bulk}
-              disabled={loading}
-              title="Scrape all 5 NextTechLab labs in one shot"
-            >
-              All NTL labs
-            </button>
             <button
               className="chip"
               onClick={() => setAdding((v) => !v)}
@@ -2998,8 +2820,8 @@ function BulkDeleteModal({ people, onClose, onDeleted }) {
     const ids = Array.from(picked);
     if (ids.length === 0) return;
     if (
-      !window.confirm(
-        `Are you sure you want to delete ${ids.length} people? This cannot be undone.`,
+      !await sure(
+        `Delete ${ids.length} people? This cannot be undone.`,
       )
     )
       return;
@@ -3008,7 +2830,7 @@ function BulkDeleteModal({ people, onClose, onDeleted }) {
       await api.people.deleteBulk(ids);
       onDeleted();
     } catch (e) {
-      alert(e.message);
+      tell(e.message);
     } finally {
       setBusy(false);
     }

@@ -1,11 +1,6 @@
 // Short mental drills. Everything here is plain logic; the page draws it.
 const pick=(list,random)=>list[Math.floor(random()*list.length)];
 const between=(low,high,random)=>low+Math.floor(random()*(high-low+1));
-export function shuffle(list,random=Math.random){
-  const out=[...list];
-  for(let i=out.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}
-  return out;
-}
 
 /* Sprint: as many sums as fit in a minute. */
 export const SECONDS=60;
@@ -28,103 +23,22 @@ export function baseQuestion(level,random=Math.random){
   return {text:as[from],from,to,answer:as[to]};
 }
 export const BASE_NAMES={bin:'binary',dec:'decimal',hex:'hex'};
-export const sameAnswer=(given,right)=>String(given).trim().toUpperCase().replace(/^0+(?=.)/,'')===String(right).toUpperCase();
+const plain=v=>String(v).trim().replace(/^[−–]/,'-').toUpperCase().replace(/^0+(?=.)/,'');
+export const sameAnswer=(given,right,exact)=>exact?String(given).trim()===right:plain(given)===plain(right);
 
-/* Number span: repeat a growing number, forwards or backwards. */
-export function spanNumber(length,random=Math.random){
-  const out=[];
-  while(out.length<length){const d=Math.floor(random()*10);if(d!==out.at(-1)&&(out.length||d))out.push(d);}
-  return out.join('');
-}
-export const spanAnswer=(number,backwards)=>backwards?[...number].reverse().join(''):number;
-export const spanTime=length=>700+length*420;
-
-/* Grid recall: remember which squares lit up. */
-export function gridRound(level,random=Math.random){
-  const size=level<4?3:level<8?4:5,count=Math.min(size*size-3,level+2);
-  return {size,cells:shuffle(Array.from({length:size*size},(_,i)=>i),random).slice(0,count).sort((a,b)=>a-b),ms:900+count*130};
-}
-
-/* Make 24 with exact fractions, so 8 ÷ (3 − 8 ÷ 3) works. */
-const gcd=(a,b)=>b?gcd(b,a%b):Math.abs(a);
-const frac=(n,d)=>{const g=gcd(n,d)||1,s=d<0?-1:1;return {n:s*n/g,d:s*d/g};};
-export const whole=n=>({n,d:1});
-export const showFraction=f=>f.d===1?String(f.n).replace('-','−'):String(f.n).replace('-','−')+'/'+f.d;
-export function combine(a,b,op){
-  if(op==='+')return frac(a.n*b.d+b.n*a.d,a.d*b.d);
-  if(op==='−')return frac(a.n*b.d-b.n*a.d,a.d*b.d);
-  if(op==='×')return frac(a.n*b.n,a.d*b.d);
-  return b.n===0?null:frac(a.n*b.d,a.d*b.n);
-}
-export function solve24(numbers,target=24){
-  const walk=items=>{
-    if(items.length===1)return items[0].value.n===target&&items[0].value.d===1?items[0].text:null;
-    for(let i=0;i<items.length;i++)for(let j=0;j<items.length;j++){
-      if(i===j)continue;
-      const rest=items.filter((_,k)=>k!==i&&k!==j);
-      for(const op of ['+','−','×','÷']){
-        if((op==='+'||op==='×')&&i>j)continue;
-        const value=combine(items[i].value,items[j].value,op);
-        const found=value&&walk([...rest,{value,text:'('+items[i].text+' '+op+' '+items[j].text+')'}]);
-        if(found)return found;
-      }
-    }
-    return null;
-  };
-  const text=walk(numbers.map(n=>({value:whole(n),text:String(n)})));
-  return text&&text.slice(1,-1);
-}
-export function make24(random=Math.random){
-  for(let i=0;i<500;i++){
-    const numbers=Array.from({length:4},()=>between(1,9,random));
-    if(solve24(numbers))return numbers;
-  }
-  return [3,3,8,8];
-}
-
-/* Big O: read the code or the operation, pick its cost. */
-const C={1:'O(1)',l:'O(log n)',r:'O(√n)',n:'O(n)',g:'O(n log n)',2:'O(n²)',3:'O(n³)',e:'O(2ⁿ)',f:'O(n!)',m:'O(n + m)',p:'O(n · m)'};
-export const BIG_O=[
-  ['for (i = 1; i < n; i *= 2)\n  work();','l','i doubles, so it reaches n after log₂ n steps.'],
-  ['for (i = 0; i < n; i++)\n  for (j = i; j < n; j++)\n    work();','2','n + (n−1) + … + 1 is n(n+1)/2.'],
-  ['for (i = 0; i < n; i++)\n  for (j = 1; j < n; j *= 2)\n    work();','g','A log n loop runs n times.'],
-  ['for (i = 1; i < n; i *= 2)\n  for (j = 0; j < i; j++)\n    work();','n','1 + 2 + 4 + … + n is under 2n.'],
-  ['for (i = 1; i <= n; i++)\n  for (j = i; j <= n; j += i)\n    work();','g','n/1 + n/2 + … + n/n is n times the harmonic sum.'],
-  ['for (i = 1; i * i <= n; i++)\n  work();','r','It stops once i passes √n.'],
-  ['f(n) = f(n−1) + f(n−2)\nno memo','e','Each call makes two more, down to a depth of n.'],
-  ['f(n) = f(n−1) + f(n−2)\nwith a memo','n','Each of the n values is worked out once.'],
-  ['T(n) = 2T(n/2) + O(n)','g','log n levels, each doing n work. This is merge sort.'],
-  ['T(n) = T(n/2) + O(1)','l','One half is dropped each time. This is binary search.'],
-  ['T(n) = T(n/2) + O(n)','n','n + n/2 + n/4 + … is under 2n. This is quickselect on average.'],
-  ['T(n) = 2T(n/2) + O(1)','n','The leaves dominate: there are n of them.'],
-  ['T(n) = 2T(n−1) + O(1)','e','The calls double at each of n levels, as in Towers of Hanoi.'],
-  ['Look up a key in a hash map, on average','1','The hash gives the bucket directly.'],
-  ['Look up a key in a hash map, worst case','n','Every key can land in one bucket.'],
-  ['Push to a binary heap','l','The value rises at most the height of the tree.'],
-  ['Build a binary heap from an array','n','Most nodes sit near the bottom and barely move.'],
-  ['Heap sort','g','n removals, each log n.'],
-  ['Quicksort, worst case','2','A bad pivot removes only one item per pass.'],
-  ['Append to a dynamic array, amortised','1','Copies are rare enough to average out.'],
-  ['Insert at the front of an array','n','Every item moves one place.'],
-  ['BFS on an adjacency list\nn vertices, m edges','m','Each vertex and each edge is seen once.'],
-  ['BFS on an adjacency matrix\nn vertices','2','Each vertex scans a full row.'],
-  ['Floyd–Warshall on n vertices','3','Three nested loops over the vertices.'],
-  ['Longest common subsequence\nlengths n and m','p','The table has n · m cells.'],
-  ['List every subset of n items','e','Each item is in or out.'],
-  ['List every order of n items','f','n choices, then n−1, and so on.'],
-  ['Kadane’s maximum subarray','n','One pass with a running sum.'],
-  ['Multiply two n × n matrices, schoolbook','3','n² cells, each a sum of n products.'],
-  ['Find in a balanced search tree','l','Each step drops half the tree.'],
-  ['Two pointers on a sorted array','n','Each step moves one pointer inward.'],
-  ['Union-find with both optimisations, per call','1','Inverse Ackermann: constant in practice.'],
-].map(([text,key,why])=>({text,answer:C[key],why}));
-const COSTS=[C[1],C.l,C.r,C.n,C.g,C[2],C[3],C.e,C.f];
-const NEAR={[C.m]:[C.n,C.p,C[2]],[C.p]:[C.m,C[2],C.g]};
-export function bigORound(count=10,random=Math.random){
-  return shuffle(BIG_O,random).slice(0,count).map(q=>{
-    const at=COSTS.indexOf(q.answer);
-    // Neighbours make better wrong answers than costs far away.
-    const near=NEAR[q.answer]||COSTS.filter(c=>c!==q.answer).sort((a,b)=>Math.abs(COSTS.indexOf(a)-at)-Math.abs(COSTS.indexOf(b)-at)).slice(0,4);
-    return {...q,choices:shuffle([q.answer,...shuffle(near,random).slice(0,3)],random)};
-  });
-}
+/* Encoding: how text and numbers sit in bytes. Answers are typed, so each has one spelling. */
+const hex2=n=>n.toString(16).toUpperCase().padStart(2,'0'),bin8=n=>(n&255).toString(2).padStart(8,'0');
+const WORDS=['Hi','Go','Ok','Cat','Key','Bit','Run','Log','Map','Net','Sum','Tag'];
+const WIDE=[['A',1],['7',1],['~',1],['é',2],['ñ',2],['π',2],['Ж',2],['€',3],['अ',3],['你',3],['✓',3],['😀',4],['🚀',4]];
+const ENCODING={
+  1:[r=>{const c=pick('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',r);return {text:c,hint:'ASCII code, in decimal',answer:String(c.charCodeAt(0))};},
+    r=>{const c=pick('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',r);return {text:String(c.charCodeAt(0)),hint:'Which ASCII character?',answer:c,exact:true};},
+    r=>{const [c,n]=pick(WIDE,r);return {text:c,hint:'How many bytes in UTF-8?',answer:String(n)};}],
+  2:[r=>{const w=pick(WORDS,r);return {text:[...w].map(c=>hex2(c.charCodeAt(0))).join(' '),hint:'Hex bytes to text',answer:w,exact:true};},
+    r=>{const n=between(1,100,r);return {text:'−'+n,hint:'8-bit two’s complement, in binary',answer:bin8(-n)};},
+    r=>{const n=between(1,100,r);return {text:bin8(-n),hint:'Signed 8-bit value',answer:'-'+n};}],
+  3:[r=>{const n=between(1,30,r);return {text:n+(n===1?' byte':' bytes'),hint:'Characters in Base64, with padding',answer:String(4*Math.ceil(n/3))};},
+    r=>{const a=between(1,255,r),b=between(1,255,r);return {text:bin8(a)+'\n'+bin8(b),hint:'Hamming distance',answer:String([...bin8(a^b)].filter(x=>x==='1').length)};},
+    r=>{const a=between(16,255,r),b=between(16,255,r);return {text:hex2(a)+' XOR '+hex2(b),hint:'Answer in hex',answer:hex2(a^b)};},
+    r=>{const c=pick('ABCDEFGHIJKLMNOPQRSTUVWXYZ .,!?/&=#',r);return {text:c===' '?'space':c,hint:'Percent-encoded in a URL',answer:'%'+hex2(c.charCodeAt(0))};}]};
+export function encodingQuestion(level,random=Math.random){return pick(ENCODING[level],random)(random);}

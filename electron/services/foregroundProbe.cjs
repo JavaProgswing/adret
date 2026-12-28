@@ -12,7 +12,7 @@
 // changes (onFullscreen) so it can step aside for games, videos and slides.
 //
 // It stops itself after a minute without callers or listeners, exits when the
-// Apex process is gone (parent-pid check), and backs off if it keeps failing.
+// Adret process is gone (parent-pid check), and backs off if it keeps failing.
 // ───────────────────────────────────────────────────────────────────────────
 const { spawn } = require("node:child_process");
 const readline = require("node:readline");
@@ -28,7 +28,7 @@ $sig = @"
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
-public class ApexProbe {
+public class AdretProbe {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -49,25 +49,25 @@ $i = 0
 while ($true) {
   $i++
   if (($i % 10) -eq 0 -and -not (Get-Process -Id ${parentPid} -ErrorAction SilentlyContinue)) { exit }
-  $h = [ApexProbe]::GetForegroundWindow()
+  $h = [AdretProbe]::GetForegroundWindow()
   $exe = ''; $title = ''; $cls = ''; $full = $false
   if ($h -ne [IntPtr]::Zero) {
-    $root = [ApexProbe]::GetAncestor($h, 3); if ($root -eq [IntPtr]::Zero) { $root = $h }
+    $root = [AdretProbe]::GetAncestor($h, 3); if ($root -eq [IntPtr]::Zero) { $root = $h }
     $procId = [uint32]0
-    [ApexProbe]::GetWindowThreadProcessId($root, [ref]$procId) | Out-Null
+    [AdretProbe]::GetWindowThreadProcessId($root, [ref]$procId) | Out-Null
     if ($procId) {
       if (-not $names.ContainsKey($procId)) { $p = Get-Process -Id $procId -ErrorAction SilentlyContinue; $names[$procId] = if ($p) { $p.ProcessName } else { '' } }
       $exe = $names[$procId]
     }
     $sb = New-Object System.Text.StringBuilder 512
-    [ApexProbe]::GetWindowText($root, $sb, 512) | Out-Null; $title = $sb.ToString()
+    [AdretProbe]::GetWindowText($root, $sb, 512) | Out-Null; $title = $sb.ToString()
     $cb = New-Object System.Text.StringBuilder 128
-    [ApexProbe]::GetClassName($root, $cb, 128) | Out-Null; $cls = $cb.ToString()
-    $r = New-Object ApexProbe+RECT
-    if ([ApexProbe]::GetWindowRect($root, [ref]$r) -and ($shell -notcontains $cls) -and -not [ApexProbe]::IsZoomed($root)) {
-      $mi = New-Object ApexProbe+MONITORINFO; $mi.cbSize = [Runtime.InteropServices.Marshal]::SizeOf($mi)
-      $m = [ApexProbe]::MonitorFromWindow($root, 2)
-      if ([ApexProbe]::GetMonitorInfo($m, [ref]$mi)) {
+    [AdretProbe]::GetClassName($root, $cb, 128) | Out-Null; $cls = $cb.ToString()
+    $r = New-Object AdretProbe+RECT
+    if ([AdretProbe]::GetWindowRect($root, [ref]$r) -and ($shell -notcontains $cls) -and -not [AdretProbe]::IsZoomed($root)) {
+      $mi = New-Object AdretProbe+MONITORINFO; $mi.cbSize = [Runtime.InteropServices.Marshal]::SizeOf($mi)
+      $m = [AdretProbe]::MonitorFromWindow($root, 2)
+      if ([AdretProbe]::GetMonitorInfo($m, [ref]$mi)) {
         $full = ($r.L -le $mi.rcMonitor.L) -and ($r.T -le $mi.rcMonitor.T) -and ($r.R -ge $mi.rcMonitor.R) -and ($r.B -ge $mi.rcMonitor.B)
       }
     }

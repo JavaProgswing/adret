@@ -10,8 +10,8 @@ class Database{
   close(){this.c.close();}
 }
 module.exports=async function open(){
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'apex-db-'));
-  process.env.APEX_DB_DIR=dir;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'adret-db-'));
+  process.env.ADRET_DB_DIR=dir;
   const load=Module._load;
   Module._load=function(id,...rest){
     if(id==='better-sqlite3')return Database;

@@ -38,7 +38,7 @@ if (!desktop) {
   }};
 }
 const {app,BrowserWindow,ipcMain}=require("electron");
-const scratch = desktop && fs.mkdtempSync(path.join(os.tmpdir(),"apex-lens-test-"));
+const scratch = desktop && fs.mkdtempSync(path.join(os.tmpdir(),"adret-lens-test-"));
 if (desktop) app.setPath("userData",scratch);
 app.disableHardwareAcceleration();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));

@@ -17,7 +17,7 @@ export default function ScheduleSettings({schedule,act,busy}) {
       <div className="ws-window-grid">{[['weekday','Weekdays'],['weekend','Weekends']].map(([key,title])=><fieldset key={key}><legend>{title}</legend><label><span>From</span><input type="time" required disabled={busy} value={prefs[key+'_start']||''} onChange={e=>setPrefs({...prefs,[key+'_start']:e.target.value})}/></label><label><span>Until</span><input type="time" required disabled={busy} value={prefs[key+'_end']||''} onChange={e=>setPrefs({...prefs,[key+'_end']:e.target.value})}/></label></fieldset>)}</div>
       {dirty&&<button type="submit" disabled={busy}>Save reminder hours</button>}
     </form>
-    <p className="ws-help">Local time. Reminders wait for classes and timers to end. Keep Apex running with notifications enabled.</p>
+    <p className="ws-help">Local time. Reminders wait for classes and timers to end. They need this app running with notifications on.</p>
     </Fold>
     <Fold name="schedule.breaks" title="Holidays, leave & semester breaks" summary={days.length?days[0].title+' · '+days[0].start_date+' – '+days[0].end_date:'No upcoming time off'}>
       <form onSubmit={async e=>{e.preventDefault();if(await act(()=>api.workspace.saveBreak(holiday),'Time off saved. Your routine will resume after the last day.'))setHoliday({...holiday,title:''});}}>

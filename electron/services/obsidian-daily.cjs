@@ -1,5 +1,5 @@
 // ───────────────────────────────────────────────────────────────────────────
-// obsidian-daily.cjs — Apex → Obsidian daily notes + weekly reviews.
+// obsidian-daily.cjs — Adret → Obsidian daily notes + weekly reviews.
 //
 // Uses the same vault as Notes (setting notes.vaultPath) and Obsidian's own
 // daily-notes settings (.obsidian/daily-notes.json: folder, date format,
@@ -8,7 +8,7 @@
 //
 //  - capture(text)            → "## Captured" in today's note
 //  - logFocus(block)          → one line under "## Focus" when a timer ends
-//  - writeDaySummary(iso)     → "### Apex summary" (replaced, never duplicated)
+//  - writeDaySummary(iso)     → "### Day summary" (replaced, never duplicated)
 //  - writeWeeklyReview(date)  → Reviews/YYYY-Www.md (generated sections refresh,
 //                               your own sections are kept)
 //
@@ -29,10 +29,10 @@ const DEFAULTS = {
   "obsidian.daily.autoSummary": "1",    // day summary on journal close + back-fill
   "obsidian.daily.captureHeading": "## Captured",
   "obsidian.daily.focusHeading": "## Focus",
-  "obsidian.daily.summaryHeading": "### Apex summary",
+  "obsidian.daily.summaryHeading": "### Day summary",
   "obsidian.reviews.folder": "Reviews",
   "obsidian.reviews.weeklyReminder": "1", // Sunday evening: generate + notify
-  "obsidian.reviews.aiReflection": "1",   // local Ollama writes "## Reflection (Apex AI)"
+  "obsidian.reviews.aiReflection": "1",   // local Ollama writes "## Reflection"
   "obsidian.daily.aiNextStep": "1",       // local Ollama adds "- Tomorrow: ..." to the day summary
 };
 
@@ -199,7 +199,7 @@ function readNote(rel) {
 
 function writeAtomic(full, text) {
   fs.mkdirSync(path.dirname(full), { recursive: true });
-  const tmp = `${full}.apex-tmp`;
+  const tmp = `${full}.adret-tmp`;
   fs.writeFileSync(tmp, text, "utf8");
   fs.renameSync(tmp, full);
 }
@@ -221,7 +221,7 @@ function edit(rel, fn, { date = null } = {}) {
     const full = md.resolveInVault(vaultPath(), rel);
     const exists = fs.existsSync(full);
     const original = exists ? fs.readFileSync(full, "utf8") : date ? newDailyText(date, rel) : "";
-    let updated = fn(original);
+    let updated = fn(require("../moved.cjs").headings(original));
     if (/\r\n/.test(original)) updated = updated.replace(/\r?\n/g, "\r\n");
     if (exists && updated === original) return rel;
     writeAtomic(full, updated);

@@ -1,6 +1,7 @@
+import {Spot} from './ui/Art.jsx';
+import {sure} from '../lib/ask.js';
 import React, { useEffect, useState } from "react";
 import api from "../lib/api.js";
-import { Options } from "./ui/Options.jsx";
 
 const days=['','Order 1','Order 2','Order 3','Order 4','Order 5','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const orders=days.map((_,i)=>i).slice(1);
@@ -25,49 +26,35 @@ export default function ScheduleEditor() {
     reload();
   }
   async function del(id) {
-    if (!confirm("Delete this class?")) return;
+    if (!await sure("Delete this class?")) return;
     await api.schedule.delete(id);
+    setDraft(null);
     reload();
   }
 
   const byDay = new Map(orders.map((d) => [d, rows.filter((r) => r.day_order === d)]));
 
   return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div className="row between">
-        <div className="card-title">Class schedule</div>
-        <div className="row" style={{ gap: 6 }}>
-          <button className="ghost small" onClick={() => setShowImageImport(true)}>Import from image</button>
-          <button className="primary small" onClick={() => setDraft(EMPTY)}>+ Add class</button>
-        </div>
-      </div>
+    <section className="set-card">
+      <header><h3>Class schedule</h3>
+        <button type="button" className="ghost small" onClick={() => setShowImageImport(true)}>From a picture</button>
+        <button type="button" className="ghost small" onClick={() => setDraft(EMPTY)}>Add class</button></header>
       {message&&<p role="status">{message}</p>}
-      {!rows.length&&<p>No classes yet.</p>}
+      {!rows.length&&<Spot name="calendar" title="No classes yet">Use a plugin for your college, a picture of your timetable, or add them one at a time.</Spot>}
+      {rows.length>0&&<div className="class-days">{orders.filter(d=>byDay.get(d)?.length).map((d) => (
+        <section key={d} className="class-day"><h4>{days[d]}</h4>
+          {byDay.get(d).map((r) => <button type="button" key={r.id} className="class-line" title={[r.code, r.slot && "Slot " + r.slot, r.faculty].filter(Boolean).join(" · ")} onClick={() => setDraft(r)}>
+            <time>{r.start_time}</time><span>{r.subject}</span>{r.kind !== "lecture" && r.kind && <small>{r.kind}</small>}{r.room && <small>{r.room}</small>}</button>)}
+        </section>))}</div>}
 
-      {orders.filter(d=>byDay.get(d)?.length).map((d) => (
-        <section key={d} className="class-day">
-          <h4>{days[d]}</h4>
-          {byDay.get(d).map((r) => (
-            <div key={r.id} className="class-line">
-              <time>{r.start_time} to {r.end_time}</time>
-              <span className="set-text"><span className="set-name">{r.subject}</span>
-                <small>{[r.code, r.slot && "slot " + r.slot, r.room, r.faculty, r.kind !== "lecture" && r.kind].filter(Boolean).join(" · ")}</small></span>
-              <Options dots label={"Options for " + r.subject} width={150}>{(close) => <div className="menu-list">
-                <button type="button" onClick={() => { close(); setDraft(r); }}>Edit</button>
-                <button type="button" className="danger" onClick={() => { close(); del(r.id); }}>Delete</button></div>}</Options>
-            </div>
-          ))}
-        </section>
-      ))}
-
-      {draft && <ClassModal initial={draft} onClose={() => setDraft(null)} onSave={saveRow} />}
+      {draft && <ClassModal initial={draft} onClose={() => setDraft(null)} onSave={saveRow} onDelete={draft.id ? () => del(draft.id) : null} />}
       {showImageImport && (
         <ImageImportModal
           onClose={() => setShowImageImport(false)}
           onImported={msg => { notice(msg); setShowImageImport(false); reload(); }}
         />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -110,7 +97,7 @@ export function ImageImportModal({onClose,onImported}){
   }
   const update=(i,k,v)=>setRows(old=>old.map((r,j)=>i===j?{...r,[k]:v}:r));
   const valid=rows.every(r=>r.day_order&&r.subject.trim()&&r.start_time&&r.start_time<r.end_time);
-  return <dialog className="apex-sheet import-sheet" ref={dialog} onCancel={onClose} aria-label="Import class schedule">
+  return <dialog className="adret-sheet import-sheet" ref={dialog} onCancel={onClose} aria-label="Import class schedule">
     <div className="desk-row"><h2 className="fill">Import class schedule</h2><button className="ghost small" onClick={onClose} disabled={busy==='Saving…'}>Close</button></div>
     {!rows.length&&<div className="desk-row">
       <label className="fill">Schedule type<select aria-label="Schedule type" value={mode} onChange={e=>setMode(e.target.value)} disabled={!!busy}>
@@ -133,7 +120,7 @@ export function ImageImportModal({onClose,onImported}){
   </dialog>;
 }
 
-function ClassModal({ initial, onClose, onSave }) {
+function ClassModal({ initial, onClose, onSave, onDelete }) {
   const [row, setRow] = useState(initial);
   function set(k, v) { setRow((r) => ({ ...r, [k]: v })); }
   return (
@@ -193,6 +180,7 @@ function ClassModal({ initial, onClose, onSave }) {
           <input value={row.note || ""} onChange={(e) => set("note", e.target.value)} />
         </div>
         <div className="row" style={{ marginTop: 16, justifyContent: "flex-end" }}>
+          {onDelete && <button type="button" className="ghost danger" style={{ marginRight: "auto" }} onClick={onDelete}>Delete</button>}
           <button onClick={onClose}>Cancel</button>
           <button className="primary" onClick={() => onSave(row)} disabled={!row.subject?.trim() || !row.start_time || !row.end_time}>Save</button>
         </div>

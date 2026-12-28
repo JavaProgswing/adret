@@ -5,7 +5,7 @@ import {prettyAppName} from '../../lib/appName.js';
 import {groupHue} from '../../lib/kinds.mjs';
 import api from '../../lib/api.js';
 import {Chevron,usePage} from '../ui/Options.jsx';
-import {ToggleRow} from '../ui/Rows.jsx';
+import {More,ToggleRow} from '../ui/Rows.jsx';
 import {duration} from '../../hooks/useSessionLog.js';
 
 const time=ms=>duration(Math.round(ms/1000));
@@ -45,10 +45,12 @@ export function ReviewControls(){
   function toggle(key,title,help,disabled=false){
     return <ToggleRow key={key} label={title} sub={help} checked={!!prefs?.[key]} disabled={busy||!prefs||disabled} onChange={on=>change({[key]:on})}/>;
   }
-  const choices=[...new Set([...(prefs?.apps||[]),...apps,'brave','chrome','msedge','firefox','code','idea64'])].filter(s=>!/^apex$/i.test(s));
-  return <section className="settings-panel set-group auto-reviews"><h3>Automatic reviews</h3>
+  const choices=[...new Set([...(prefs?.apps||[]),...apps,'brave','chrome','msedge','firefox','code','idea64'])].filter(s=>!/^adret$/i.test(s));
+  return <><section className="settings-panel set-group auto-reviews"><h3>Automatic reviews</h3>
     {controls.map(c=>toggle(...c))}
-    <details className="set-fold"><summary><span className="set-name">Screen checks</span><small>{prefs?.screen?'On':'Off'}</small></summary>
+    {error&&<p role="alert">{error}</p>}
+  </section>
+  <More title="Screen checks" hint={prefs?.screen?'On':'Off'}><div className="set-group">
       <p className="set-note">During focus, local AI looks at the apps you pick every five minutes and says if they fit your goal. Pictures are not kept.</p>
       <div className="pick-chips">{choices.slice(0,15).map(app=><button type="button" key={app} disabled={!prefs||busy} aria-pressed={!!prefs?.apps.includes(app)}
         onClick={()=>change({apps:prefs.apps.includes(app)?prefs.apps.filter(a=>a!==app):[...prefs.apps,app]})}>{appTitle(app)}</button>)}</div>
@@ -56,10 +58,7 @@ export function ReviewControls(){
         <input className="fill" placeholder="Another app name" aria-label="Another app name" maxLength={64} value={custom} onChange={e=>setCustom(e.target.value)}/>
         <button className="ghost small" disabled={busy||!prefs||!custom.trim()}>Add app</button>
       </form>
-      {toggle('screen','Check these apps',!prefs?.tracking?'Turn on Track app use first.':!prefs.apps.length?'Pick an app first.':prefs.checking?'Checking…':prefs.lastCheck||'Needs a local model that reads pictures.',!prefs?.screen&&(!prefs?.apps.length||!prefs?.tracking))}
-    </details>
-    {error&&<p role="alert">{error}</p>}
-  </section>;
+      {toggle('screen','Check these apps',!prefs?.tracking?'Turn on Track app use first.':!prefs.apps.length?'Pick an app first.':prefs.checking?'Checking…':prefs.lastCheck||'Needs a local model that reads pictures.',!prefs?.screen&&(!prefs?.apps.length||!prefs?.tracking))}</div></More></>;
 }
 
 function CategoryRule({app}){
@@ -100,19 +99,19 @@ function Timeline({bins,days,selected,select}){
   const [hover,setHover]=useState(null);
   const peak=Math.max(1,...bins.map(b=>b.active+b.idle));
   const highlighted=bins[hover??selected];
-  const label=b=>new Date(b.start).toLocaleString([],days===1?{hour:'numeric',minute:'2-digit'}:{weekday:'short',month:'short',day:'numeric'});
+  const label=b=>(days===90?'Week from ':'')+new Date(b.start).toLocaleString([],days===1?{hour:'numeric',minute:'2-digit'}:days===365?{month:'long',year:'numeric'}:days===90?{month:'short',day:'numeric'}:{weekday:'short',month:'short',day:'numeric'});
   const describe=b=>label(b)+' · '+time(b.active)+' active · '+time(b.idle)+' idle';
   return <section className="activity-timeline">
     <header>
-      <h3>{days===1?'By hour':'By day'}</h3>
+      <h3>{days===1?'By hour':days===365?'By month':days===90?'By week':'By day'}</h3>
       <span>{highlighted?describe(highlighted):'Select a bar to see apps and topics'}</span>
       {selected!==null&&<button className="ghost small" onClick={()=>select(null)}>Show all times</button>}
     </header>
     <div className="usage-plot" onMouseLeave={()=>setHover(null)}>
       {bins.map((b,i)=>{
         const date=new Date(b.start);
-        const tick=days===1?date.getHours()%3===0:days===7||i%5===0;
-        const stamp=days===1?String(date.getHours()).padStart(2,'0'):days===7?date.toLocaleDateString([],{weekday:'short'}):date.getDate();
+        const tick=days===1?date.getHours()%3===0:days===30?i%5===0:true;
+        const stamp=days===1?String(date.getHours()).padStart(2,'0'):days===7?date.toLocaleDateString([],{weekday:'short'}):days===365?date.toLocaleDateString([],{month:'short'}):days===90?date.toLocaleDateString([],{day:'numeric',month:'short'}):date.getDate();
         return <button type="button" key={b.start} aria-label={describe(b)} title={describe(b)}
           aria-pressed={selected===i} disabled={!b.active&&!b.idle}
           onMouseEnter={()=>setHover(i)} onFocus={()=>setHover(i)} onBlur={()=>setHover(null)}
@@ -131,7 +130,7 @@ export default function AppBreakdown({days,date,reload,go,onFirst,totals:openTot
   useEffect(()=>{
     let alive=true;
     const load=()=>api.tracker.breakdown(days,date).then(d=>{if(alive){setData(d);onFirst?.(d.first);setError('');}}).catch(e=>{if(alive)setError(e.message);});
-    load();const id=setInterval(load,30000);return()=>{alive=false;clearInterval(id);};
+    load();const id=date?0:setInterval(load,days>30?300000:30000);return()=>{alive=false;clearInterval(id);};
   },[days,date,reload]);
   const [group,setGroup]=useState('purpose'),[filter,filterBy]=useState(''),[metric,setMetric]=useState('active');
   const [interval,setIntervalStart]=useState(null);
@@ -165,7 +164,7 @@ export default function AppBreakdown({days,date,reload,go,onFirst,totals:openTot
   const [topics,topicPager]=usePage(sortedTopics,6,selected+scope);
   const totals=rows.reduce((a,r)=>[a[0]+r.active,a[1]+r.idle],[0,0]);
   function settings(){
-    sessionStorage.setItem('apex.settings.tab','tracking');
+    sessionStorage.setItem('adret.settings.tab','tracking');
     go('settings');
   }
   if(!data)return <section className="product-panel" role={error?'alert':'status'}>{error||'Loading activity...'}</section>;
@@ -215,7 +214,7 @@ export default function AppBreakdown({days,date,reload,go,onFirst,totals:openTot
           </div>;
         })}{pager}</>:<p className="subtle">No matching apps.</p>}
       </section>
-    </div>:date?<div className="nothing-saved"><p className="subtle">No app details saved for {days===1?'this day':'these days'}. They are kept for a month.</p><button type="button" className="ghost small" onClick={openTotals}>See totals</button></div>:<p>{data.options.tracking?'Waiting for the first foreground sample.':'Desktop tracking is off.'}</p>}
-    {hasSamples&&<details className="activity-source"><summary>About these times</summary><p>Samples start {new Date(data.since).toLocaleString()}. Topics come from foreground window titles. Idle means no recent input and can include reading or watching.</p></details>}
+    </div>:date?<div className="nothing-saved"><p className="subtle">No app details saved for {days===1?'this day':'these days'}.</p><button type="button" className="ghost small" onClick={openTotals}>See totals</button></div>:<p>{data.options.tracking?'Waiting for the first foreground sample.':'Desktop tracking is off.'}</p>}
+    {hasSamples&&<p className="page-foot">{data.sampled?'Idle time is measured from '+new Date(data.sampled).toLocaleDateString([],{day:'numeric',month:'long',year:'numeric'})+' on. ':''}Topics come from foreground window titles. Idle means no recent input and can include reading or watching.</p>}
   </section>;
 }

@@ -1,4 +1,4 @@
-// What Apex would change about the plan, worked out from saved tasks and logged time.
+// What Adret would change about the plan, worked out from saved tasks and logged time.
 // Each suggestion carries the exact change it would make. No model is involved.
 const db=require('./db.cjs');
 const {iso,plus,moveTo}=require('./repeat.cjs');

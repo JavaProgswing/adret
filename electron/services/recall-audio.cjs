@@ -1,4 +1,4 @@
-// Apex Recall — audio transcription (P2). Fully local and optional. Turns a
+// Adret Recall — audio transcription (P2). Fully local and optional. Turns a
 // captured loopback-audio file into a transcript via a user-provided or
 // auto-detected Whisper command. If none is available it degrades gracefully —
 // the recap then notes that audio was captured but not transcribed (mirrors how
@@ -93,7 +93,7 @@ async function runTemplate(tmpl, filePath, outDir) {
 // transcribe(filePath, mime) → { ok, text, model } | { ok:false, error }
 async function transcribe(filePath, _mime) {
   if (!filePath || !fs.existsSync(filePath)) return { ok: false, error: "audio file missing" };
-  const outDir = path.join(os.tmpdir(), "apex-recall-tx");
+  const outDir = path.join(os.tmpdir(), "adret-recall-tx");
   try { fs.mkdirSync(outDir, { recursive: true }); } catch {}
 
   const tmpl = setting("recall.whisperCmd");

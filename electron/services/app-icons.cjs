@@ -1,4 +1,4 @@
-// The icons of the programs Apex tracks. The tracker only keeps process names, so
+// The icons of the programs Adret tracks. The tracker only keeps process names, so
 // the file behind a name is looked up once and its icon is kept as a small PNG.
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');

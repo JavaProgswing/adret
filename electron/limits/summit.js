@@ -1,5 +1,5 @@
 // The mountain on both block screens: the page over other apps loads this file as a plain
-// script, and Apex itself imports it. The flag stands as far up the route as `share` (0 to 1).
+// script, and Adret itself imports it. The flag stands as far up the route as `share` (0 to 1).
 // The sun, or the moon at night, grows and shrinks at the pace of a slow breath.
 (function (root) {
   const SKY = {
@@ -13,7 +13,7 @@
   const phaseAt = (h) => (h < 5 || h >= 20 ? "night" : h < 8 ? "dawn" : h < 17 ? "day" : "dusk");
   let count = 0;
 
-  root.apexSummit = function ({ share = 0, now = new Date() } = {}) {
+  root.adretSummit = function ({ share = 0, now = new Date() } = {}) {
     const phase = phaseAt(now.getHours() + now.getMinutes() / 60), id = "summit" + ++count;
     const [sky, land, snow, light] = SKY[phase], at = Math.min(1, Math.max(0, Number(share) || 0));
     const stops = (list) => list.map((c, i) => `<stop offset="${[0, 0.55, 1][i]}" stop-color="${c}"/>`).join("");
@@ -37,7 +37,7 @@
   };
   // A different line each time.
   let last = -1;
-  root.apexQuote = function (list) {
+  root.adretQuote = function (list) {
     let i = Math.floor(Math.random() * list.length);
     if (i === last) i = (i + 1) % list.length;
     last = i;

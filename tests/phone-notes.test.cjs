@@ -13,7 +13,7 @@ function world(vault,run){
 const note={id:'n1',date:'2026-12-26',title:'Loader: idea',body:'Cache the first batch.',source:'mobile'};
 
 test('with a vault, a phone note becomes one file and follows phone edits',()=>{
-  const vault=fs.mkdtempSync(path.join(os.tmpdir(),'apex-phone-'));
+  const vault=fs.mkdtempSync(path.join(os.tmpdir(),'adret-phone-'));
   try{world(vault,({days})=>{
     assert.equal(receive(note),true);assert.equal(receive(note),false);
     const files=fs.readdirSync(path.join(vault,'Phone'));assert.equal(files.length,1);
@@ -27,7 +27,7 @@ test('with a vault, a phone note becomes one file and follows phone edits',()=>{
     assert.deepEqual(days,{});
   });}finally{fs.rmSync(vault,{recursive:true,force:true});}
 });
-test('without a vault it is a note in Apex, and an old journal copy stays as it was',()=>world(null,({days,settings,kept})=>{
+test('without a vault it is a note in Adret, and an old journal copy stays as it was',()=>world(null,({days,settings,kept})=>{
   assert.equal(receive(note),true);assert.equal(receive(note),false);
   assert.deepEqual(kept.map(n=>[n.title,n.body,n.folder]),[['Loader: idea','Cache the first batch.\n','Phone']]);
   assert.equal(receive({...note,body:'Cache two batches.'}),true);assert.equal(kept[0].body,'Cache two batches.\n');

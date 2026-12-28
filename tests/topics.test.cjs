@@ -69,5 +69,5 @@ test("topic note: generated block is replaced, user text kept", () => {
   const again = mergeTopicBody(edited, "NEW BLOCK");
   assert.match(again, /Try their chunking idea\./);
   assert.match(again, /NEW BLOCK/);
-  assert.equal(again.split("<!-- apex:topic -->").length - 1, 1);
+  assert.equal(again.split("<!-- adret:topic -->").length - 1, 1);
 });

@@ -27,6 +27,6 @@ export function usePhones(onError){
 export default function PhoneCode({code}){
   if(!code)return null;
   return <div className="phone-code">{code.link&&<Qr text={code.link} label={`Code ${code.code} for your phone`}/>}
-    <div><span>In Apex on your phone, choose With my PC, or Settings, Desktop.</span><strong>{code.code}</strong>
-      <small>Works once, until {new Date(code.expiresAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. Both need the same Wi-Fi.</small></div></div>;
+    <div><span>In the phone app, choose With my PC, or Settings, Desktop.</span><strong>{code.code}</strong>
+      <small>Works once, until {new Date(code.expiresAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. {code.server?'Typing it needs both on one network.':'Both need the same Wi-Fi.'}</small></div></div>;
 }

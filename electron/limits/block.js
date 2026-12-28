@@ -26,8 +26,8 @@ function ask(q) {
 }
 
 window.limit.onShow((info) => {
-  const line = globalThis.apexQuote(info.quotes);
-  $("scene").innerHTML = globalThis.apexSummit({ share: info.day?.share });
+  const line = globalThis.adretQuote(info.quotes);
+  $("scene").innerHTML = globalThis.adretSummit({ share: info.day?.share });
   $("head").textContent = info.limit ? `${info.label} · ${info.used} of ${info.limit} min used today` : `${info.label} · blocked on this PC`;
   $("quote").textContent = line.text;
   $("by").textContent = line.by;

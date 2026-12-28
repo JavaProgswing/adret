@@ -2,10 +2,10 @@
 // hears that are speech in an Indian language, as audio + transcript on disk.
 //
 // The heavy lifting is a Python worker (electron/sentinel/sentinel_worker.py)
-// run with the local-voice-agent virtualenv (silero-vad + faster-whisper);
+// run with a Python that has silero-vad and faster-whisper;
 // everything stays on this machine. This module starts/stops the worker,
 // relays its events, and - only if the user allowed it here - lets a paired
-// phone arm or disarm it through the Apex cloud (/sentinel). The cloud sees
+// phone arm or disarm it through the Adret cloud (/sentinel). The cloud sees
 // on/off and counts, never audio or text.
 //
 // Safeguards: off by default, phone control needs a desktop opt-in, a
@@ -20,8 +20,8 @@ const db = require("./db.cjs");
 const routine = require("./routine.cjs");
 
 const DEFAULTS = {
-  dir: fs.existsSync("D:\\") ? "D:\\ApexSentinel" : path.join(os.homedir(), "Documents", "ApexSentinel"),
-  python: path.join(os.homedir(), "projects", "local-voice-agent", ".venv", "Scripts", "python.exe"),
+  dir: path.join(os.homedir(), "Documents", "Adret", "Speech"),
+  python: "python",
   model: "small",
   pre: "2.5",
   post: "2.5",
@@ -103,7 +103,7 @@ function ensureWorker() {
 function start({ source = "desktop", minutes = null } = {}) {
   if (proc) return { ok: true, already: true, state: publicState() };
   const cfg = config();
-  if (!fs.existsSync(cfg.python)) {
+  if (/[\\/]/.test(cfg.python) && !fs.existsSync(cfg.python)) {
     update({ error: `Python not found at ${cfg.python}. Set it in Settings → Sentinel.` });
     return { ok: false, error: state.error };
   }
@@ -237,7 +237,7 @@ function readAudio(file) {
   return { mime: "audio/flac", base64: fs.readFileSync(full).toString("base64") };
 }
 
-// ── phone control via the Apex cloud ────────────────────────────────────────
+// ── phone control via the Adret cloud ────────────────────────────────────────
 async function cloud(pathname, options = {}) {
   const cfg = routine.getConfig();
   if (!cfg.apiBase || !cfg.deviceToken) throw new Error("not-paired");
@@ -286,7 +286,7 @@ function startRemoteWatch() {
 }
 async function testRemote() {
   try { return { ok: true, cloud: await cloud("/sentinel") }; }
-  catch (e) { return { ok: false, error: e.message === "not-paired" ? "Pair this desktop first (Settings → Mobile)." : e.message.includes("404") ? "The Apex cloud doesn't have Sentinel yet — redeploy the sync API." : e.message }; }
+  catch (e) { return { ok: false, error: e.message === "not-paired" ? "Pair this desktop first (Settings → Mobile)." : e.message.includes("404") ? "The sync server doesn't have Sentinel yet — redeploy the sync API." : e.message }; }
 }
 
 function shutdown() {

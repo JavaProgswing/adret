@@ -1,8 +1,8 @@
-# APEX_DOMAIN comes from .env. Several names work too, separated by commas.
-{$APEX_DOMAIN} {
+# ADRET_DOMAIN comes from .env. Several names work too, separated by commas.
+{$ADRET_DOMAIN} {
 	encode gzip
 	request_body {
 		max_size 20MB
 	}
-	reverse_proxy apex-sync-api:8787
+	reverse_proxy adret-sync-api:8787
 }

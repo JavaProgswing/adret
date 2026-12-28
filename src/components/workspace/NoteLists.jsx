@@ -4,11 +4,11 @@ import {Tile} from '../ui/Art.jsx';
 import {Chevron,Options} from '../ui/Options.jsx';
 
 const plain=t=>t.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]|\[([^\]]+)\]\([^)]*\)/g,'$1$2').replace(/[*`]/g,'').replace(/:$/,'');
-const SOME=8;
+const SOME=8,PEEK=3;
 
 /** Checklists kept inside notes. Ticks and edits are written to the note itself. */
 export default function NoteLists({onOpen,onError}){
-  const [data,setData]=useState(null),[open,setOpen]=useState(''),[undo,setUndo]=useState('');
+  const [data,setData]=useState(null),[choosing,setChoosing]=useState(false),[open,setOpen]=useState(''),[undo,setUndo]=useState('');
   const load=useCallback(()=>api.notes.lists().then(d=>d&&!d.error&&setData(d)).catch(()=>{}),[]);
   useEffect(()=>{load();window.addEventListener('focus',load);return()=>window.removeEventListener('focus',load);},[load]);
   async function act(call,said=''){
@@ -24,28 +24,30 @@ export default function NoteLists({onOpen,onError}){
     await load();setOpen(made.id);
   }
   if(!data)return null;
-  return <section className="work-list note-lists"><header><h2>Checklists</h2>
+  const none=!data.lists.length;
+  return <section className="note-lists"><header><h2>Checklists</h2>
       {undo&&<span role="status">{undo} <button type="button" className="link-button" onClick={()=>act(api.notes.listUndo())}>Undo</button></span>}
-      <Choose data={data} act={act} create={create}/></header>
-    {data.lists.map(l=><List key={l.id} list={l} open={open===l.id} toggle={()=>setOpen(open===l.id?'':l.id)} act={act} onOpen={onOpen}/>)}
-    {!data.lists.length&&<p className="subtle">No lists on this page.</p>}
+      {!none&&<button type="button" className="ghost small" aria-expanded={choosing} onClick={()=>setChoosing(!choosing)}>{choosing?'Done':'Choose lists'}</button>}</header>
+    {(none||choosing)&&<Choose data={data} act={act} create={create}/>}
+    {!none&&<div className="list-cards">{data.lists.map(l=><List key={l.id} list={l} open={open===l.id} toggle={()=>setOpen(open===l.id?'':l.id)} act={act} onOpen={onOpen}/>)}</div>}
   </section>;
 }
 
+/** Which lists are on this page, as one card of its own. */
 function Choose({data,act,create}){
   const [title,setTitle]=useState('');
   const all=[...data.lists.map(l=>({...l,on:true})),...data.others];
-  return <Options label="Choose lists" width={300}>{close=><div className="list-choice">
-    <form onSubmit={e=>{e.preventDefault();if(!title.trim())return;close();create(title.trim());setTitle('');}}>
-      <input aria-label="New list name" placeholder="New list" maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/>{title.trim()&&<button className="ghost small">Create</button>}</form>
-    {all.map(l=><label key={l.id}><input type="checkbox" checked={!!l.on} onChange={e=>act(api.notes.listShow({id:l.id,on:e.target.checked}))}/><span>{l.title}</span><small>{l.done}/{l.total}</small></label>)}
-  </div>}</Options>;
+  return <div className="list-choice">
+    {all.length>0&&<div className="pick-chips">{all.map(l=><button type="button" key={l.id} aria-pressed={!!l.on} onClick={()=>act(api.notes.listShow({id:l.id,on:!l.on}))}>{l.title} <small>{l.done}/{l.total}</small></button>)}</div>}
+    <form onSubmit={e=>{e.preventDefault();if(!title.trim())return;create(title.trim());setTitle('');}}>
+      <input aria-label="New list name" placeholder="New list" maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/><button className="ghost small" disabled={!title.trim()}>Create</button></form>
+  </div>;
 }
 
 function List({list,open,toggle,act,onOpen}){
   const [all,setAll]=useState(false),[done,setDone]=useState(false),[text,setText]=useState('');
-  const left=list.items.filter(i=>!i.done),shown=done?list.items:left,next=left[0];
-  const rows=all?shown:shown.slice(0,SOME);
+  const left=list.items.filter(i=>!i.done),shown=done?list.items:left;
+  const rows=!open?left.slice(0,PEEK):all?shown:shown.slice(0,SOME);
   const edit=(item,change,said)=>act(api.notes.listEdit({id:list.id,line:item.line,raw:item.raw,...change}),said);
   async function add(e){
     e.preventDefault();
@@ -53,18 +55,20 @@ function List({list,open,toggle,act,onOpen}){
   }
   return <article className="note-list" data-open={open||undefined}>
     <div className="work-row"><Tile of={[list.title,list.folder]} other="task"/>
-      <button type="button" className="row-open" aria-expanded={open} onClick={toggle}><strong>{list.title}</strong>{!open&&<small>{next?'Next: '+plain(next.text):list.total?'All done':'Empty'}</small>}</button>
+      <button type="button" className="row-open" aria-expanded={open} onClick={toggle}><strong>{list.title}</strong></button>
       <span className="work-side"><span className="work-progress"><progress max={list.total||1} value={list.done} aria-label={'Done in '+list.title}/><small>{list.done}/{list.total}</small></span>
         <Options dots label={'Options for '+list.title} width={190}>{close=><>
           <button type="button" className="ghost small" onClick={()=>onOpen(list.id)}>Open the note</button>
           {list.done>0&&<button type="button" className="ghost small" onClick={()=>{close();setDone(!done);if(!open)toggle();}}>{done?'Hide finished':'Show finished'}</button>}
           <button type="button" className="ghost small" onClick={()=>{close();act(api.notes.listShow({id:list.id,on:false}));}}>Take off this page</button>
         </>}</Options><button type="button" className="row-dots ghost" tabIndex={-1} aria-hidden="true" onClick={toggle}><Chevron open={open}/></button></span></div>
-    {open&&<div className="note-items">
+    <div className="note-items">
+      {!rows.length&&!open&&<p className="subtle">{list.total?'All done':'Empty'}</p>}
       {rows.map(i=><Item key={i.line+i.raw} item={i} edit={edit}/>)}
-      {shown.length>SOME&&<button type="button" className="link-button" onClick={()=>setAll(!all)}>{all?'Show fewer':'Show all '+shown.length}</button>}
-      <form onSubmit={add}><input aria-label={'Add to '+list.title} placeholder="Add an item" maxLength={400} value={text} onChange={e=>setText(e.target.value)}/>{text.trim()&&<button className="ghost small">Add</button>}</form>
-    </div>}
+      {!open&&left.length>PEEK&&<button type="button" className="link-button" onClick={toggle}>{left.length-PEEK} more</button>}
+      {open&&shown.length>SOME&&<button type="button" className="link-button" onClick={()=>setAll(!all)}>{all?'Show fewer':'Show all '+shown.length}</button>}
+      {open&&<form onSubmit={add}><input aria-label={'Add to '+list.title} placeholder="Add an item" maxLength={400} value={text} onChange={e=>setText(e.target.value)}/>{text.trim()&&<button className="ghost small">Add</button>}</form>}
+    </div>
   </article>;
 }
 

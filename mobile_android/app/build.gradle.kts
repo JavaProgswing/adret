@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "dev.yashasvi.apex.mobile"
+    namespace = "dev.adret.mobile"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.yashasvi.apex.mobile"
+        applicationId = "dev.adret.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "0.25.0"
+        versionCode = 38
+        versionName = "0.30.0"
     }
 
     compileOptions {

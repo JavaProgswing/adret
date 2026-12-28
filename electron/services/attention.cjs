@@ -1,5 +1,6 @@
 // Local foreground samples. A timer, an open window and active input are different measures.
 const db=require('./db.cjs');
+const {isSelf}=require('../brand.cjs');
 const ready=new WeakSet();
 let previous=null, checkedAt=0,checking=false,lastCheck='',revision=0;
 function connection(){
@@ -34,10 +35,10 @@ function configure(input){
   return options();
 }
 function sensitive(fg){
-  return !fg||/apex|keepass|1password|bitwarden|authenticator|lastpass|protonpass|credential|windows security|private window|inprivate|incognito|passcode|password|sign in|log in|banking|payment|checkout|one.time code|private browsing|journal|mailbox|gmail|outlook|whatsapp|telegram|signal\.exe/i.test(fg.exe+' '+fg.title);
+  return !fg||/adret|keepass|1password|bitwarden|authenticator|lastpass|protonpass|credential|windows security|private window|inprivate|incognito|passcode|password|sign in|log in|banking|payment|checkout|one.time code|private browsing|journal|mailbox|gmail|outlook|whatsapp|telegram|signal\.exe/i.test(fg.exe+' '+fg.title);
 }
 function topic(fg){
-  if(sensitive(fg))return 'Window title hidden';
+  if(sensitive(fg)||fg.title==='Window title hidden')return 'Window title hidden';
   const raw=fg.title||'';
   const app=normalize(fg.exe);
   if(app==='explorer')return 'File management';
@@ -56,7 +57,7 @@ function topic(fg){
     [/chatgpt|claude|gemini/i,'AI tools'],[/google search|bing search/i,'Search'],[/visual studio|intellij|pycharm|vscode/i,'Development']].find(([re])=>re.test(raw));
   return site?.[1]||'Other activity';
 }
-function reset(){previous=null;checkedAt=0;revision++;lastCheck='';}
+function reset(){previous=null;tidied='';db.setSetting('attention.tidied','0');checkedAt=0;revision++;lastCheck='';}
 function modeFor(timer){return ['productive','rest','leisure'].includes(timer?.category)?timer.category:'untimed';}
 // An explicit correction applies to this app/topic in this block only.
 let confirmed={block:null,topics:new Set()};
@@ -79,7 +80,7 @@ function sample(fg,now,idle,threshold,timer){
   const prior=previous;
   previous=fg?{at:now,app:normalize(fg.exe),category:fg.category||'neutral',topic:topic(fg),mode:modeFor(timer)}:null;
   if(!prior||now<=prior.at||now-prior.at>75000){
-    d.prepare('DELETE FROM attention_samples WHERE end_ms<?').run(now-32*86400000);
+    tidy(now);
     return;
   }
   // While input is absent, backdate the idle boundary to the last input, even across tab switches.
@@ -93,13 +94,59 @@ function sample(fg,now,idle,threshold,timer){
   if(idle>=threshold){
     d.prepare('UPDATE attention_samples SET idle_from=max(start_ms,?) WHERE end_ms>? AND idle_from>?').run(cutoff,cutoff,cutoff);
   }
-  if(Math.floor(prior.at/3600000)!==Math.floor(now/3600000))d.prepare('DELETE FROM attention_samples WHERE end_ms<?').run(now-32*86400000);
+  if(Math.floor(prior.at/3600000)!==Math.floor(now/3600000))tidy(now);
+}
+// History is kept for good. Samples come every half minute, so once a day the
+// older neighbours that say the same thing become one row. No second is lost.
+let tidied='';
+function tidy(now){
+  const day=new Date(now).toDateString();
+  if(tidied===day)return;
+  tidied=day;
+  const d=connection(),until=+now-2*86400000,from=Number(db.getSetting('attention.tidied'))||0;
+  const rows=d.prepare('SELECT * FROM attention_samples WHERE start_ms>=? AND end_ms<? ORDER BY start_ms').all(from,until);
+  if(!rows.length)return;
+  const drop=d.prepare('DELETE FROM attention_samples WHERE start_ms=?'),grow=d.prepare('UPDATE attention_samples SET end_ms=?,idle_from=? WHERE start_ms=?');
+  const same=(a,b)=>a.end_ms===b.start_ms&&a.app===b.app&&a.topic===b.topic&&a.category===b.category&&a.mode===b.mode&&a.assessment===b.assessment&&(a.idle_from>=a.end_ms||b.idle_from<=b.start_ms);
+  d.transaction(()=>{
+    let last=null;
+    for(const r of rows){
+      if(last&&same(last,r)){
+        if(last.idle_from>=last.end_ms)last.idle_from=r.idle_from;
+        last.end_ms=r.end_ms;last.grown=true;drop.run(r.start_ms);
+      }else{
+        if(last?.grown)grow.run(last.end_ms,last.idle_from,last.start_ms);
+        last=r;
+      }
+    }
+    if(last.grown)grow.run(last.end_ms,last.idle_from,last.start_ms);
+    db.setSetting('attention.tidied',String(last.start_ms));
+  })();
 }
 function windowFor(date,days=1){
   const from=new Date(date+'T00:00:00'),to=new Date(from);
   from.setDate(from.getDate()-days+1);to.setDate(to.getDate()+1);
   return [+from,+to];
 }
+const firstSample=()=>connection().prepare('SELECT MIN(start_ms) AS at FROM attention_samples').get().at??Infinity;
+// Before samples existed only the app in front was logged, without idle time.
+function older(from,to){
+  const end=Math.min(to,firstSample());
+  if(from>=end)return [];
+  const rows=connection().prepare("SELECT app,window_title,category,started_at,ended_at FROM activity_sessions WHERE source='desktop' AND date BETWEEN ? AND ? AND ended_at IS NOT NULL ORDER BY started_at")
+    .all(isoDay(from-86400000),isoDay(end));
+  const list=rows.map(r=>({r,a:Date.parse(r.started_at),b:Date.parse(r.ended_at)})).filter(x=>x.b>x.a).sort((x,y)=>x.a-y.a),out=[];
+  list.forEach(({r,a,b},i)=>{
+    // Only one app is in front at a time: a row ends when the next begins.
+    const left=Math.max(a,from),right=Math.min(b,list[i+1]?.a??Infinity,end);
+    if(right<=left)return;
+    const away=r.app==='Idle (away)';
+    out.push({start_ms:left,end_ms:right,idle_from:away?left:right,app:away?'away':normalize(r.app),topic:away?'Away from the computer':topic({exe:r.app||'',title:r.window_title||''}),
+      category:r.category||'neutral',mode:'untimed',assessment:'',active:away?0:right-left,idle:away?right-left:0});
+  });
+  return out;
+}
+const isoDay=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 function spans(from,to){
   return connection().prepare('SELECT * FROM attention_samples WHERE end_ms>? AND start_ms<? ORDER BY start_ms').all(from,to).map(r=>{
     const a=Math.max(from,r.start_ms),b=Math.min(to,r.end_ms),active=Math.max(0,Math.min(r.idle_from,b)-a);
@@ -111,7 +158,7 @@ function spans(from,to){
 function purpose(row){
   if(row.mode==='rest')return 'Break';
   if(row.mode==='leisure')return 'Leisure';
-  if(row.topic==='Window title hidden')return row.app==='apex'?'Planning':'Unclassified';
+  if(row.topic==='Window title hidden')return isSelf(row.app)?'Planning':'Unclassified';
   if(row.topic==='File management'&&row.category==='neutral')return 'File management';
   const aligned=['on_track','relevant'].includes(row.assessment);
   if(row.mode==='productive'&&!aligned&&(row.assessment==='off_track'||row.category==='distraction'))return 'Possible detour';
@@ -131,22 +178,27 @@ function mix(rows){
   return Object.entries(totals).sort((a,b)=>b[1]-a[1]).map(([name,active])=>({name,active}));
 }
 function breakdown(days=1,date=require('./workspace.cjs').day()){
-  if(![1,7,30].includes(days))throw Error('Choose a day, week or month');
+  if(![1,7,30,90,365].includes(days))throw Error('Choose a day, week, month or year');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(+new Date(date+'T00:00:00')))throw Error('Choose a valid day');
   const [start,end]=windowFor(date,days);
   const edges=[start];
   const cursor=new Date(start);
   while(+cursor<end){
     if(days===1)cursor.setTime(+cursor+3600000);
+    else if(days===365)cursor.setMonth(cursor.getMonth()+1,1);
+    else if(days===90)cursor.setDate(cursor.getDate()+7);
     else cursor.setDate(cursor.getDate()+1);
     edges.push(Math.min(+cursor,end));
   }
-  const first=connection().prepare('SELECT MIN(start_ms) AS at FROM attention_samples').get().at;
-  return {...aggregate(spans(start,end),edges),edges,first};
+  const sampled=firstSample(),log=connection().prepare("SELECT MIN(started_at) AS at FROM activity_sessions WHERE source='desktop'").get().at;
+  const first=Math.min(sampled,Date.parse(log)||Infinity);
+  return {...aggregate([...older(start,end),...spans(start,end)],edges),edges,first:Number.isFinite(first)?first:null,...(sampled>start&&first<sampled&&Number.isFinite(sampled)?{sampled}:{})};
 }
 function between(from,to){
   return aggregate(spans(windowFor(from)[0],windowFor(to)[1]));
 }
+/** Apps in front between two moments, and the time off task, in milliseconds. */
+function during(start,end){const rows=spans(start,end);return {apps:aggregate(rows).items,off:summarize(rows).drift};}
 function aggregate(rows,edges){
   const apps=new Map();
   for(const r of rows){
@@ -188,7 +240,7 @@ function summarize(rows){
   const off=checks.filter(r=>r.assessment==='off_track').length;
   const matched=checks.filter(r=>r.assessment==='on_track').length;
   const evidence=checks.length?' · '+matched+' aligned, '+off+' possible detours, '+(checks.length-matched-off)+' unclear':'';
-  return {text:text+evidence,active,idle,drift};
+  return {text:text+evidence,active,idle,drift,app:top};
 }
 function reviews(sessions){
   if(!sessions.length)return;
@@ -204,6 +256,7 @@ function reviews(sessions){
     }
     const summary=summarize(parts);
     s.activity_review=summary.text;
+    if(parts.length)s.activity={app:summary.app,active:summary.active,idle:summary.idle,drift:summary.drift};
   }
 }
 function recordMark(message,data){
@@ -241,7 +294,8 @@ function eligible(fg,timer,idle){
     !require('./accountability.cjs').active().length;
 }
 async function checkWindow(fg,timer,idle,now=Date.now()){
-  if(checking||now-checkedAt<300000||!eligible(fg,timer,idle))return;
+  // Looking at a window needs the picture model, several GB. App names still tell most detours apart.
+  if(checking||now-checkedAt<300000||require('./power-saver.cjs').active()||!eligible(fg,timer,idle))return;
   const token=revision,probe=require('./foregroundProbe.cjs');
   const {desktopCapturer,powerMonitor}=require('electron');
   const stillCurrent=()=>{
@@ -326,4 +380,4 @@ function reminder(now,timer){
   if(prefs.rest&&continuous>=restAfter&&since>=Math.min(restAfter,20*60000))
     return item('rest_prompt','Time for a break?',Math.floor(continuous/60000)+' active minutes since your last pause.');
 }
-module.exports={onTask,between,purpose,mix,confirmRelevant,options,configure,sample,breakdown,spans,summarize,reviews,markArea,markPractice,reminder,checkWindow,reset,eligible,topic};
+module.exports={titleHidden:sensitive,onTask,between,during,purpose,mix,confirmRelevant,options,configure,sample,breakdown,spans,summarize,reviews,markArea,markPractice,reminder,checkWindow,reset,eligible,topic};

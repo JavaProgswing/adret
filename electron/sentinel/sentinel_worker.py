@@ -1,4 +1,4 @@
-"""Apex Sentinel worker: listen on the microphone, keep only stretches of
+"""Adret Sentinel worker: listen on the microphone, keep only stretches of
 speech in Indian languages, and save each one as audio + transcript.
 
 Pipeline (all local, nothing leaves the machine):
@@ -8,7 +8,7 @@ Pipeline (all local, nothing leaves the machine):
   .json (metadata + timed segments) and .txt, and append to index.jsonl.
 
 Capture never waits on transcription: closed segments go to a queue that a
-second thread drains. Talks to Apex over stdout, one JSON object per line.
+second thread drains. Talks to Adret over stdout, one JSON object per line.
 Stop by writing "stop" to stdin, closing stdin, or terminating the process.
 """
 import argparse

@@ -17,7 +17,7 @@ export default function ProjectTask({row,lane,detail,busy,timer,pinned,canPin,ac
   async function save(event){
     event.preventDefault();
     if(await act(()=>api.workspace.nextTask({id:row.lane_id,previous:lane.next_step,step:step.trim()}))){
-      setStep(null);window.dispatchEvent(new Event('apex:tasks-changed'));
+      setStep(null);window.dispatchEvent(new Event('adret:tasks-changed'));
     }
   }
   if(step!==null)return <form className="add-line queue-step" onSubmit={save}>

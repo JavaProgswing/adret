@@ -1,3 +1,4 @@
+import {Spot,Face} from './ui/Art.jsx';
 import {SegmentedTabs} from './ui/ProductUI.jsx';
 import {Options,usePage} from './ui/Options.jsx';
 import React,{useEffect,useMemo,useState} from 'react';
@@ -45,13 +46,13 @@ export default function ActivityFeed({onOpenPerson,onOpenRepo,onFollowUp,onProje
         <label className="choice-row"><span>Profile pages</span><input type="checkbox" checked={profiles} onChange={e=>setProfiles(e.target.checked)}/></label>
       </Options>
     </div>
-    {pushes===null?<p className="muted" role="status">Loading…</p>:!repo?<p className="muted">{q||tag||personId?'No matches.':'Nothing pushed in this time.'}</p>:<div className="repo-split">
+    {pushes===null?<p className="muted" role="status">Loading…</p>:!repo?<Spot name={q||tag||personId?'lens':'code'} title={q||tag||personId?'No matches':'Nothing pushed in this time'}/>:<div className="repo-split">
       <aside aria-label="Repositories">
         {visible.map(r=>{
           const label=dayKey(r.pushed_at),head=label!==day;day=label;
           return <React.Fragment key={r.id}>{head&&<h3>{label}</h3>}
             <button type="button" aria-current={r===repo?'true':undefined} onClick={()=>choose(r.id)}>
-              {r.avatar_url?<img src={r.avatar_url} alt=""/>:<i>{r.person_name?.[0]}</i>}
+              <Face src={r.avatar_url} name={r.person_name} size={34}/>
               <span><strong>{nameOf(r)}</strong><small>{r.person_name}</small></span><time>{clock(r.pushed_at)}</time></button></React.Fragment>;
         })}{pager}
       </aside>
@@ -62,7 +63,7 @@ export default function ActivityFeed({onOpenPerson,onOpenRepo,onFollowUp,onProje
 }
 
 function Repo({r,days,person,open,project,follow}){
-  const [commits,setCommits]=useState(null),[all,showAll]=useState(false),[summary,setSummary]=useState(null),[busy,setBusy]=useState(false);
+  const [commits,setCommits]=useState(null),[note,setNote]=useState(''),[tries,retry]=useState(0),[all,showAll]=useState(false),[summary,setSummary]=useState(null),[busy,setBusy]=useState(false);
   const url='https://github.com/'+r.full_name;
   useEffect(()=>{
     let live=true;
@@ -72,33 +73,35 @@ function Repo({r,days,person,open,project,follow}){
       // GitHub can refuse or be out of reach; the saved feed still has the latest pushes.
       if(!rows?.length)rows=((await api.activity.feed({personId:r.person_id,days:Math.max(days,30),limit:80}).catch(()=>[]))||[])
         .filter(c=>c.message&&inRange(c.at,days)&&(c.repo===r.full_name||c.repo===r.name||(c.url||'').includes('/'+r.full_name+'/'))).slice(0,30);
-      if(live)setCommits(rows);
+      if(!live)return;
+      setCommits(rows);
+      setNote(rows.length?res?.older?'Nothing new on the main branch in this time. The latest there:':'':res?.ok?'Nothing has been committed here yet.':res?.code==='RATE_LIMIT'?'GitHub’s hourly limit is used up. Try again later.':'GitHub did not answer.');
     })();
     return()=>{live=false;};
-  },[]);
+  },[tries]);
   async function sum(){
     setBusy(true);
     const res=await api.repo.summarizeRecentChanges({repoId:r.id,fullName:r.full_name,days,commits:commits.slice(0,30).map(c=>({message:c.message?.slice(0,500)}))}).catch(()=>null);
     setSummary(res?.ok?res.summary:'Could not summarise this. Try again.');setBusy(false);
   }
   return <article>
-    <header><div><h2>{nameOf(r)}</h2>
-      <p className="repo-facts"><button type="button" onClick={person}>{r.person_name}</button>{[r.language,r.stars>0&&r.stars+(r.stars===1?' star':' stars')].filter(Boolean).map(x=><span key={x}>{x}</span>)}</p></div></header>
+    <header><Face src={r.avatar_url} name={r.person_name} size={44}/><div><h2>{nameOf(r)}</h2>
+      <p className="repo-facts"><button type="button" onClick={person}>{r.person_name}</button>{[r.language,r.stars>0&&r.stars+(r.stars===1?' star':' stars')].filter(Boolean).map(x=><span key={x}>{x}</span>)}</p></div>
+      <div className="repo-actions"><button type="button" className="primary small" onClick={open}>Explore</button>
+        <Options dots label="More for this repository" width={200}>{close=><div className="menu-list">
+          <button type="button" onClick={()=>{close();project();}}>Start a project from it</button>
+          <button type="button" onClick={()=>{close();follow();}}>Follow up with {String(r.person_name||'them').split(' ')[0]}</button>
+          <button type="button" onClick={()=>{close();api.ext.open(url);}}>Open on GitHub ↗</button></div>}</Options></div></header>
     {r.description&&<p className="repo-about">{r.description}</p>}
-    <div className="repo-actions">
-      <button type="button" className="primary small" onClick={open}>Explore</button>
-      <button type="button" className="ghost small" onClick={project}>Start a project</button>
-      {commits?.length>1&&!summary&&<button type="button" className="ghost small" disabled={busy} onClick={sum}>{busy?'Summarising…':'Summarise'}</button>}
-      <Options dots label="More for this repository" width={190} align="start">{close=><>
-        <button type="button" className="ghost small" onClick={()=>{close();api.ext.open(url);}}>Open on GitHub ↗</button>
-        <button type="button" className="ghost small" onClick={()=>{close();follow();}}>Schedule follow-up</button></>}</Options>
-    </div>
+    <div className="repo-changes"><h3>{commits?.length?commits.length+(commits.length===1?' change':' changes'):'Changes'}</h3>
+      {commits?.length>1&&!summary&&<button type="button" className="ghost small" disabled={busy} onClick={sum}>{busy?'Summarising…':'Sum it up'}</button>}</div>
     {summary&&<p className="repo-summary" role="status">{summary}</p>}
-    {commits===null?<p className="muted" role="status">Loading commits…</p>:commits.length>0?<ol className="repo-commits">
+    {note&&<p className="muted repo-note" role="status">{note}{!commits.length&&note.startsWith('GitHub')&&<button type="button" className="ghost small" onClick={()=>{setCommits(null);setNote('');retry(tries+1);}}>Try again</button>}</p>}
+    {commits===null?<p className="muted" role="status">Loading commits…</p>:commits.length>0&&<ol className="repo-commits">
       {commits.slice(0,all?commits.length:7).map((c,i)=>{const {kind,text}=parts(c.message),at=c.date||c.at;return <li key={c.sha||c.id||i} data-kind={kind||undefined}>
-        <button type="button" title={c.message} onClick={()=>api.ext.open(/^https:\/\/github\.com\//.test(c.url)?c.url:url)}>{text}</button><time>{at?relativeTime(new Date(at)):''}</time></li>;})}
+        <button type="button" title={c.message} onClick={()=>api.ext.open(/^https:\/\/github\.com\//.test(c.url)?c.url:url)}>{text}</button>{kind?<b>{kind}</b>:<span/>}<time>{at?relativeTime(new Date(at)):''}</time></li>;})}
       {commits.length>7&&<li><button type="button" onClick={()=>showAll(!all)}>{all?'Show fewer':(commits.length-7)+' more'}</button></li>}
-    </ol>:<p className="muted">No public commits in this time.</p>}
+    </ol>}
   </article>;
 }
 const clock=iso=>{const d=new Date(iso);if(Number.isNaN(+d))return '';return ['Today','Yesterday'].includes(dayKey(iso))?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';};

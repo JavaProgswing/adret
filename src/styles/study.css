@@ -49,7 +49,5 @@ footer.rs-actions {justify-content:space-between}
 .repo-cards p {margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
 .repo-cards small {color:var(--text-dim);font-size:13px}
 .repo-cards progress {width:100%;height:5px;margin-top:4px;accent-color:var(--accent)}
-.repo-home {margin-bottom:22px}.repo-home h3 {margin:0 0 10px;font-size:16px}
-.app .repo-home select {margin-bottom:14px;max-width:340px}
 .repo-similar {display:grid;gap:22px;margin-top:16px}
 @media(max-width:1050px) {.rs {grid-template-columns:minmax(0,1fr) minmax(300px,360px)}.rs-route {display:none}.rs-finish {grid-column:1/-1}}

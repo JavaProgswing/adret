@@ -1,89 +1,27 @@
-// Apex — timetable service.
+// Adret — timetable service.
 //
-// Source of truth: the `classes` table in SQLite (edited via the Schedule
-// Editor in Settings). This service additionally:
-//   - computes today's day-order from the anchor date
-//   - lists reference PNGs from AcademiaScraper/t_data for the UI to render
-//   - parses AcademiaScraper/data/timetable.json to (re)seed the classes table
-//   - produces an "upcoming" 7-day stream for the Upcoming page
-//
-// timetable.json schema (from srmtimetable/AcademiaScraper):
-//   { "data": [ { "DayOrder": 1,
-//                 "Schedule": [ { "Slot", "StartTime", "EndTime",
-//                                 "Course": { "Course Code", "Course Type",
-//                                             "Title", "Faculty", "Room" } } ] } ] }
+// The `classes` table, edited in Settings, is the source. This works out the day order
+// from the anchor date and lists what the coming days hold.
 
-const path = require('node:path');
-const fs = require('node:fs');
 const db = require('./db.cjs');
 const personal = require('./workspace-schedule.cjs');
 const contests = require('./contests.cjs');
 
-function resolveFolder(folder) {
-  return folder || db.getSetting('timetable.folder') || '';
-}
-
-function findImage(folder, candidateNames) {
-  const roots = [folder, path.join(folder, 't_data'), path.join(folder, 'output')];
-  for (const root of roots) {
-    for (const n of candidateNames) {
-      const p = path.join(root, n);
-      if (fs.existsSync(p)) return p;
-    }
-  }
-  return null;
-}
-
-function load(folder) {
-  const resolved = resolveFolder(folder);
-  if (!resolved) return { error: 'No timetable folder chosen', folder: '' };
-  if (!fs.existsSync(resolved)) {
-    return { error: `Folder not found: ${resolved}`, folder: resolved };
-  }
-  const images = {};
-  for (let d = 1; d <= 5; d++) {
-    const candidates = [
-      `day_order_${d}.png`,
-      `day${d}.png`,
-      `do${d}.png`,
-      `DayOrder${d}.png`,
-      `timetable_do${d}.png`,
-      `timetable_day${d}.png`,
-    ];
-    const p = findImage(resolved, candidates);
-    if (p) images[d] = toProtocol(p);
-  }
-  const combined = findImage(resolved, ['timetable_combined.png', 'combined.png']);
-  const jsonPath = path.join(resolved, 'data', 'timetable.json');
-  const jsonExists = fs.existsSync(jsonPath);
-  return {
-    folder: resolved,
-    jsonPath: jsonExists ? jsonPath : null,
-    images,
-    combined: combined ? toProtocol(combined) : null,
-    todayDayOrder: computeTodayDayOrder(),
-  };
-}
-
-// Local calendar date. toISOString() is UTC, i.e. still "yesterday" in India until 05:30.
+// Local calendar date. toISOString() is UTC, which is still yesterday for part of the morning east of Greenwich.
 function localIso(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function toProtocol(absPath) {
-  return 'apex-img:///' + absPath.replace(/\\/g, '/');
-}
-
 const computeTodayDayOrder = () => dayOrderFor(localIso(new Date()));
 
-// The Academia planner decides when it covers the date. Without it, weekdays are
+// A plugin's planner decides when it covers the date. Without it, weekdays are
 // counted from a known date.
 function dayOrderFor(iso) {
   const overridden = db.dayOrderForDate(iso);
   if (overridden !== undefined) return overridden;
   const anchorDate = db.getSetting('timetable.anchorDate');
   // Past the end of the planner there is no term to count, until a newer one arrives.
-  const until = db.getSetting('srm.plannerUntil');
+  const until = require('./plugins.cjs').daysUntil();
   if (until && iso > until && !(anchorDate > until)) return null;
   const anchorOrder = parseInt(db.getSetting('timetable.anchorOrder') || '1', 10);
   const d = new Date(iso + 'T00:00:00');
@@ -212,93 +150,15 @@ function upcoming(days = 7, startDate) {
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// Parse the real AcademiaScraper/data/timetable.json. Collapses consecutive
-// same-Course slots into a single row so the UI shows "08:00–09:40 PQT"
-// rather than two half-hour rows.
-// ────────────────────────────────────────────────────────────────────────────
-function parseFromJson(jsonPath) {
-  if (!fs.existsSync(jsonPath)) return { ok: false, error: 'timetable.json missing at ' + jsonPath };
-  let raw;
-  try { raw = JSON.parse(fs.readFileSync(jsonPath, 'utf8')); }
-  catch (e) { return { ok: false, error: 'Invalid JSON: ' + e.message }; }
-  const data = raw?.data;
-  if (!Array.isArray(data)) return { ok: false, error: 'Expected { data: [...] } at top level' };
-
-  const out = [];
-  for (const day of data) {
-    const order = day.DayOrder;
-    const slots = Array.isArray(day.Schedule) ? day.Schedule : [];
-    let i = 0, period = 1;
-    while (i < slots.length) {
-      const cur = slots[i];
-      if (!cur.Course) { i++; continue; }  // free period
-      const code = cur.Course['Course Code'] || null;
-      const title = cur.Course.Title || code || 'Class';
-      const type = cur.Course['Course Type'] || '';
-      const room = cur.Course.Room || null;
-      const faculty = cur.Course.Faculty || null;
-      let end = cur.EndTime;
-      let last = i;
-      while (last + 1 < slots.length
-          && slots[last + 1].Course
-          && slots[last + 1].Course['Course Code'] === code) {
-        last++;
-        end = slots[last].EndTime;
-      }
-      out.push({
-        day_order: order,
-        period: period++,
-        slot: cur.Slot || null,
-        subject: shortenTitle(title, code),
-        code,
-        room,
-        faculty,
-        start_time: to24h(cur.StartTime),
-        end_time: to24h(end),
-        kind: type.toLowerCase().includes('lab') ? 'lab'
-             : type.toLowerCase().includes('project') ? 'tutorial'
-             : 'lecture',
-        note: type,
-      });
-      i = last + 1;
-    }
-  }
-  return { ok: true, rows: out };
-}
-
-// SRM timetables store afternoon times without AM/PM (e.g. "01:20" means 13:20).
-// Anything with hour 1..7 is afternoon and gets +12.
-function to24h(t) {
-  if (!t) return t;
-  const [hStr, m] = t.split(':');
-  let h = parseInt(hStr, 10);
-  if (h >= 1 && h <= 7) h += 12;
-  return String(h).padStart(2, '0') + ':' + m;
-}
-
-function shortenTitle(title, code) {
-  const map = {
-    'Probability and Queueing Theory': 'PQT',
-    'Artificial Intelligence': 'AI',
-    'Design Thinking and Methodology': 'DTM',
-    'Design and Analysis of Algorithms': 'DAA',
-    'Digital Image Processing': 'DIP',
-    'Database Management Systems': 'DBMS',
-    'Social Engineering': 'SE',
-  };
-  if (map[title]) return map[title];
-  return title.split(/\s+/).map((w) => w[0]).filter(Boolean).join('').slice(0, 5).toUpperCase() || code || 'Class';
-}
-
-// ────────────────────────────────────────────────────────────────────────────
 // Orders 1–5 rotate with the academic calendar. Keys 6–12 represent
 // Monday–Sunday fixed classes, independent of changes to the rotation.
 function forDate(order,iso){
   const wd=new Date(iso+'T12:00:00').getDay()||7;
-  // Classes read from Academia have a slot and end with their semester.
-  const until=db.getSetting('srm.termUntil');
-  const rotation=(order?db.classesForDayOrder(order):[]).filter(c=>!c.slot||!until||iso<=until);
-  return [...rotation,...db.classesForDayOrder(wd+5).filter(c=>c.day_order===wd+5)]
+  // Classes a plugin read end with their semester.
+  const ends=require('./plugins.cjs').ends();
+  const current=c=>!ends[c.source]||iso<=ends[c.source];
+  const rotation=(order?db.classesForDayOrder(order):[]).filter(current);
+  return [...rotation,...db.classesForDayOrder(wd+5).filter(c=>c.day_order===wd+5&&current(c))]
     .sort((a,b)=>a.start_time.localeCompare(b.start_time));
 }
 const clean=(text,n=100)=>typeof text==='string'?text.replace(/\s+/g,' ').trim().slice(0,n):'';
@@ -358,35 +218,10 @@ function importFromImageRows(rows){
   })();
 }
 
-function resyncFromAcademia(folderArg) {
-  const folder = resolveFolder(folderArg);
-  const jsonPath = path.join(folder, 'data', 'timetable.json');
-  const parsed = parseFromJson(jsonPath);
-  if (!parsed.ok) return parsed;
-  db.replaceAllClasses(parsed.rows);
-  return { ok: true, count: parsed.rows.length, source: jsonPath };
-}
-
-function seedDefaultClasses() {
-  const current = db.listClasses();
-  if (current.length > 0) return { ok: false, reason: 'classes already exist', count: current.length };
-  // prefer the real JSON if the AcademiaScraper folder exists
-  const folder = resolveFolder();
-  if (fs.existsSync(folder)) {
-    const res = resyncFromAcademia(folder);
-    if (res.ok) return { ok: true, count: res.count, source: 'json' };
-  }
-  return { ok: false, reason: 'no saved timetable' };
-}
-
 module.exports = {
-  load,
   today,
   upcoming,
   dayOrderFor,
-  seedDefaultClasses,
-  resyncFromAcademia,
-  parseFromJson,
   parseFromImages,
   importFromImageRows,
 };

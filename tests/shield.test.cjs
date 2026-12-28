@@ -18,7 +18,7 @@ test('protection starts off, takes over the older switch and keeps its rules cle
   const {shield}=fixture({'timer.strictGuard':'1'});
   assert.equal(shield.config().mode,'strict');
   assert.equal(shield.save({mode:'off'}).mode,'off');assert.equal(shield.config().mode,'off','the saved choice wins');
-  const saved=shield.save({mode:'relaxed',blocked:['Discord.exe','discord',' Hacker  News ','x','Apex'],skip:['games','nonsense']});
+  const saved=shield.save({mode:'relaxed',blocked:['Discord.exe','discord',' Hacker  News ','x','Adret'],skip:['games','nonsense']});
   assert.deepEqual(saved.blocked,['discord','hacker news']);assert.deepEqual(saved.skip,['games']);
   assert.throws(()=>shield.save({mode:'forever'}),/how strict/);
   assert.deepEqual(shield.lists(),{allowed_apps:[],blocked_apps:['discord','hacker news']});

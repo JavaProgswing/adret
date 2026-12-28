@@ -1,3 +1,5 @@
+import {Spot} from './ui/Art.jsx';
+import {sure} from '../lib/ask.js';
 import React,{useEffect,useRef,useState} from 'react';
 import api from '../lib/api.js';
 import {Options} from './ui/Options.jsx';
@@ -22,12 +24,13 @@ export default function WeeklyGoalsEditor(){
   });
   const done=goals.filter(g=>g.progress>=g.target).length;
   return <div className="goals">
-    <div className="goals-head">
-      <span>{goals.length?`${done} of ${goals.length} done this week`:'No goals yet'}</span>
+    {!goals.length&&<Spot name="target" title="No goals this week" action={<button type="button" className="ghost small" onClick={()=>setDraft({title:'',target:1,progress:0,sort:99})}>Add goal</button>}/>}
+    {goals.length>0&&<div className="goals-head">
+      <span>{done} of {goals.length} done this week</span>
       <button type="button" className="ghost small" onClick={()=>setDraft({title:'',target:1,progress:0,sort:99})}>Add goal</button>
       {goals.length>0&&<Options dots label="Weekly goal options" width={200}>{close=><div className="menu-list">
-        <button type="button" onClick={()=>{close();if(confirm('Set every goal back to 0?'))run(()=>api.goals.resetWeek());}}>Set all to 0</button></div>}</Options>}
-    </div>
+        <button type="button" onClick={async()=>{close();if(await sure('Set every goal back to 0?',{yes:'Set to 0'}))run(()=>api.goals.resetWeek());}}>Set all to 0</button></div>}</Options>}
+    </div>}
     {error&&<p className="error" role="alert">{error}</p>}
     {goals.map((g,i)=>{
       const part=Math.min(100,Math.round((g.progress||0)/(g.target||1)*100));
@@ -41,7 +44,7 @@ export default function WeeklyGoalsEditor(){
           <button type="button" onClick={()=>{close();setDraft(g);}}>Edit</button>
           {i>0&&<button type="button" onClick={()=>{close();move(g,-1);}}>Move up</button>}
           {i<goals.length-1&&<button type="button" onClick={()=>{close();move(g,1);}}>Move down</button>}
-          <button type="button" className="danger" onClick={()=>{close();if(confirm(`Delete "${g.title}"?`))run(()=>api.goals.delete(g.id));}}>Delete</button>
+          <button type="button" className="danger" onClick={async()=>{close();if(await sure(`Delete "${g.title}"?`))run(()=>api.goals.delete(g.id));}}>Delete</button>
         </div>}</Options>
       </div>;
     })}
@@ -55,7 +58,7 @@ function GoalDialog({initial,ideas,onClose,onSave}){
   useEffect(()=>{box.current.showModal();},[]);
   const set=(k,v)=>setG(x=>({...x,[k]:v}));
   const ready=g.title.trim()&&g.target>0;
-  return <dialog ref={box} className="apex-sheet goal-sheet" aria-label={g.id?'Edit goal':'New goal'} onClose={onClose} onMouseDown={e=>{if(e.target===box.current)box.current.close();}}>
+  return <dialog ref={box} className="adret-sheet goal-sheet" aria-label={g.id?'Edit goal':'New goal'} onClose={onClose} onMouseDown={e=>{if(e.target===box.current)box.current.close();}}>
     <form onSubmit={e=>{e.preventDefault();if(ready)onSave({...g,title:g.title.trim()});}}>
       <h2>{g.id?'Edit goal':'New goal'}</h2>
       {!g.id&&ideas.length>0&&<div className="goal-ideas">{ideas.map(([title,target])=><button type="button" key={title} aria-pressed={g.title===title} onClick={()=>setG(x=>({...x,title,target}))}>{title}</button>)}</div>}

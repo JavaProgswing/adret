@@ -1,21 +1,20 @@
-import {Tile} from '../ui/Art.jsx';
+import {Spot,Tile} from '../ui/Art.jsx';
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
-import Fold from "../ui/Fold.jsx";
 
 // Progress: points for the things that move you forward (tasks, focus,
 // journal, notes, LeetCode/Codeforces, peer research), streaks that reward
-// showing up, levels and achievements. Everything is derived from data Apex
+// showing up, levels and achievements. Everything is derived from data Adret
 // already has - see electron/services/points/score.cjs for the rules.
 
-const PART_COLOR = {
-  tasks: "var(--accent)",
-  focus: "var(--productive)",
-  journal: "var(--mobile)",
-  notes: "var(--rest)",
-  solves: "var(--leisure)",
-  peers: "#2dd4bf",
-  streaks: "var(--distraction)",
+const PARTS = {
+  tasks: { name: "Tasks", color: "var(--accent)" },
+  focus: { name: "Focus", color: "var(--productive)" },
+  journal: { name: "Journal", color: "var(--mobile)" },
+  notes: { name: "Notes", color: "var(--rest)" },
+  solves: { name: "Practice", color: "var(--leisure)" },
+  peers: { name: "Peers", color: "#2dd4bf" },
+  streaks: { name: "Streaks", color: "var(--distraction)" },
 };
 const GOALS = [40, 60, 80, 100, 150, 200];
 
@@ -32,7 +31,7 @@ function relDay(iso, today) {
 
 export default function Progress({ go }) {
   const [s, setS] = useState(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(""), [all, setAll] = useState(false);
 
   async function load(force = false) {
     try {
@@ -72,7 +71,8 @@ export default function Progress({ go }) {
       <dl className="ms-top">
         <div><Tile kind="sun"/>
           <dt>Today</dt>
-          <dd>{s.today.total}<small> of {goal} points</small></dd>
+          <dd>{s.today.total}<small> of <select aria-label="Daily goal" value={goal} onChange={(e) => setGoal(Number(e.target.value))}>
+            {[...new Set([...GOALS, goal])].sort((a, b) => a - b).map((g) => <option key={g} value={g}>{g}</option>)}</select> points</small></dd>
           <progress aria-label="Points today" max={goal} value={Math.min(goal, s.today.total)} />
         </div>
         <div><Tile kind="calendar"/>
@@ -87,38 +87,22 @@ export default function Progress({ go }) {
         </div>
       </dl>
 
-      <section className="work-list" aria-label="Streaks">
-        <header><h2>Streaks</h2></header>
-        {streaks.map((c) => {
-          const st = s.streaks[c.key];
-          return <article key={c.key} className="work-row"><Tile kind={st.current ? "flame" : c.icon} quiet={!st.current} />
-            <button type="button" className="row-open" onClick={c.action}>
-              <strong>{c.label}</strong>
-              <small>{st.doneToday ? "Done today" : c.todo + (st.current ? " to keep it" : " to start")}</small>
-            </button>
-            <span className="work-side"><small>Best {st.best}</small><b className="ms-days" data-lit={st.current > 0 || undefined}>{st.current} {st.current === 1 ? "day" : "days"}</b></span>
-          </article>;
-        })}
-      </section>
+      <section className="ms-streaks" aria-label="Streaks">{streaks.map((c) => {
+        const st = s.streaks[c.key];
+        return <button type="button" key={c.key} data-lit={st.current > 0 || undefined} onClick={c.action}>
+          <span><Tile kind={st.current ? "flame" : c.icon} quiet={!st.current} /><strong>{c.label}</strong></span>
+          <b>{st.current}<small> {st.current === 1 ? "day" : "days"}</small></b>
+          <small>{st.doneToday ? "Done today" : c.todo}{st.best > st.current && ` · best ${st.best}`}</small></button>;
+      })}</section>
 
-      <Fold name="milestones.achievements" title="Achievements" summary={`${earned} of ${s.achievements.length}`}>
-        {[...upcoming, ...s.achievements.filter((a) => a.earned)].map((a) => <article key={a.id} className="work-row"><Tile kind={a.earned ? "medal" : "lock"} quiet={!a.earned} />
-          <span className="row-text"><strong>{a.label}</strong><small>{a.detail}</small></span>
-          <span className="work-side"><small>{a.earned ? "Earned" : "Next"}</small></span>
-        </article>)}
-      </Fold>
-      <Fold name="milestones.calendar" title="Last 12 weeks" summary={`${s.days.filter((d) => d.total >= goal).length} days at goal`}>
-        <PointsCalendar days={s.days} goal={goal} />
-      </Fold>
-      <Fold name="milestones.recent" title="Recent points" summary={s.today.total ? `${s.today.total} today` : ""}>
-        {s.recent.length ? <RecentFeed items={s.recent} today={s.today.date} /> : <p className="muted">No points yet.</p>}
-      </Fold>
-      <Fold name="milestones.rules" title="Goal and rules" summary={`${goal} a day`}>
-        <label className="ms-goal">Daily goal<select value={goal} onChange={(e) => setGoal(Number(e.target.value))}>
-          {[...new Set([...GOALS, goal])].sort((a, b) => a - b).map((g) => <option key={g} value={g}>{g} points</option>)}
-        </select></label>
-        <Rules r={s.rules} />
-      </Fold>
+      <Earned items={s.recent} today={s.today.date} goal={goal}>
+        <section className="ms-card"><header><h3>{all ? "Achievements" : "Next up"}</h3><button type="button" className="ghost small" onClick={() => setAll(!all)}>{all ? "Show next" : `${earned} of ${s.achievements.length} earned`}</button></header>
+          <div className="ms-list" data-all={all || undefined}>{(all ? s.achievements : upcoming).map((a) => <div key={a.id}><Tile kind={a.earned ? "medal" : "lock"} quiet={!a.earned} />
+            <span><strong>{a.label}</strong><small>{a.detail}</small></span></div>)}{!all && !upcoming.length && <p className="muted">All of them earned.</p>}</div></section>
+        {s.days.some((d) => d.total > 0) && <section className="ms-card"><header><h3>Last 12 weeks</h3><small>{s.days.filter((d) => d.total >= goal).length} days at goal</small></header>
+          <PointsCalendar days={s.days} goal={goal} /></section>}
+      </Earned>
+      <Rules r={s.rules} />
     </div>
   );
 }
@@ -137,7 +121,7 @@ function PointsCalendar({ days, goal }) {
         <div className="focus-cal-days">{["M", "", "W", "", "F", "", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
         {weeks.map((col, i) => (
           <div key={i} className="focus-cal-week">
-            {col.map((c, j) => c
+            {[...col, ...Array(7 - col.length).fill(null)].map((c, j) => c
               ? <i key={c.date} className={"lv l" + level(c.total)} title={`${fmtDay(c.date)}: ${c.total} points`} />
               : <i key={"pad" + j} className="lv future" />)}
           </div>
@@ -150,50 +134,49 @@ function PointsCalendar({ days, goal }) {
   );
 }
 
-function RecentFeed({ items, today }) {
-  const groups = useMemo(() => {
+/** Each day as a bar of what the points came from. The chosen day has a card of its own beside it. */
+function Earned({ items, today, goal, children }) {
+  const days = useMemo(() => {
     const out = [];
     for (const e of items) {
-      if (!out.length || out[out.length - 1].date !== e.date) out.push({ date: e.date, items: [] });
-      out[out.length - 1].items.push(e);
+      if (out.at(-1)?.date !== e.date) out.push({ date: e.date, total: 0, parts: {}, rows: [] });
+      const day = out.at(-1), row = day.rows.find((x) => x.label === e.label && x.part === e.part);
+      day.total += e.points; day.parts[e.part] = (day.parts[e.part] || 0) + e.points;
+      if (row) { row.points += e.points; row.times++; } else day.rows.push({ ...e, times: 1 });
     }
-    return out;
+    return out.slice(0, 9);
   }, [items]);
-  return (
-    <div className="progress-feed">
-      {groups.map((g) => (
-        <div key={g.date} className="progress-feed-day">
-          <div className="progress-feed-date">{relDay(g.date, today)} <span>+{g.items.reduce((s, e) => s + e.points, 0)}</span></div>
-          {g.items.map((e, i) => (
-            <div key={i} className="progress-feed-row">
-              <i style={{ background: PART_COLOR[e.part] }} />
-              <span className="progress-feed-label">{e.label}</span>
-              <b>+{e.points}</b>
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
+  const [chosen, setChosen] = useState("");
+  const day = days.find((d) => d.date === chosen) || days[0];
+  const most = Math.max(goal, ...days.map((d) => d.total));
+  return <div className="ms-main">
+    <section className="ms-card"><header><h3>Points by day</h3>{day && <small>Goal {goal}</small>}</header>
+      {!day ? <Spot name="bars" title="No points yet">Finish a task or a timer to earn the first ones.</Spot> : <div className="ms-days-list" role="group" aria-label="Days">{days.map((d) => <button type="button" key={d.date} aria-pressed={d === day} onClick={() => setChosen(d.date)}>
+        <span>{relDay(d.date, today)}</span>
+        <i>{Object.entries(d.parts).map(([k, n]) => <u key={k} title={`${PARTS[k]?.name}: ${n}`} style={{ width: `${100 * n / most}%`, background: PARTS[k]?.color }} />)}</i>
+        <b>{d.total}</b></button>)}</div>}</section>
+    {day && <section className="ms-card ms-day" key={day.date}><header><h3>{relDay(day.date, today)}</h3><small>{day.total} points</small></header>
+      <ul>{[...day.rows].sort((a, b) => b.points - a.points).map((e) => <li key={e.part + e.label}><i style={{ background: PARTS[e.part]?.color }} title={PARTS[e.part]?.name} />
+        <span>{e.label}{e.times > 1 && <small> {e.times} times</small>}</span><b>+{e.points}</b></li>)}</ul></section>}
+    {children}
+  </div>;
 }
 
 function Rules({ r }) {
   const rows = [
-    ["Finish a task", `${r.task}`, `+${r.taskUrgent} if P1/P2, +${r.taskOnTime} if before the deadline`],
+    ["Finish a task", `${r.task}`, `+${r.taskUrgent} if urgent · +${r.taskOnTime} if on time`],
     ["Habit tick", `${r.habit}`, ""],
-    ["Focus timer", `${r.focusPer10} per 10 min`, `+${r.timerDone} if it runs to the end · up to ${r.focusDailyCap} a day`],
+    ["Focus timer", `${r.focusPer10}`, `every 10 min · up to ${r.focusDailyCap} a day`],
     ["Journal entry", `${r.journal}`, `${r.journalMinWords}+ words · +${r.journalLong} at ${r.journalLongWords} words`],
     ["Note created or edited", `${r.note}`, `up to ${r.noteDailyCap} a day`],
-    ["Peer topic note (Peers/…)", `${r.peerNote}`, ""],
-    ["Peer follow-up done", `${r.task + r.followup}`, ""],
-    ["LeetCode / Codeforces solve", `${r.solve}`, `+${r.solveHard} for hard / 1600+`],
-    ["Journal or practice streak", `+${r.streakStep} per day`, `up to +${r.streakCap} a day`],
+    ["Note on someone's topic", `${r.peerNote}`, ""],
+    ["Follow-up done", `${r.task + r.followup}`, ""],
+    ["Problem solved", `${r.solve}`, `+${r.solveHard} for hard or 1600+`],
+    ["Journal or practice streak", `${r.streakStep}`, `each day · up to ${r.streakCap}`],
   ];
   return (
-    <table className="progress-rules-table">
-      <tbody>
-        {rows.map(([a, b, c]) => <tr key={a}><td>{a}</td><td><b>{b}</b></td><td className="muted">{c}</td></tr>)}
-      </tbody>
-    </table>
+    <section className="ms-card ms-rules"><header><h3>What earns points</h3></header><dl>
+      {rows.map(([a, b, c]) => <div key={a}><dd>+{b}</dd><dt>{a}{c && <small>{c}</small>}</dt></div>)}
+    </dl></section>
   );
 }

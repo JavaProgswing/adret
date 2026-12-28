@@ -108,7 +108,7 @@ function timerLines(stats) {
   return lines;
 }
 
-/** "### Apex summary" body for one day. `weekLink` is a wikilink target or null. */
+/** "### Day summary" body for one day. `weekLink` is a wikilink target or null. */
 function daySummaryLines(s, opts = {}) {
   const { weekLink = null } = opts;
   const t = s?.totals || {};
@@ -173,7 +173,7 @@ const FOCUS_LOG = "## Focus log";
 const DISTRACTIONS = "## Top distractions";
 const DONE = "## Done this week";
 const TIMER = "## Timer";
-const REFLECTION = "## Reflection (Apex AI)";
+const REFLECTION = "## Reflection";
 
 /** Rows + highlights for the week. `days` = [{ date: Date, summary }] (7 entries, Mon..Sun, summary may be null). */
 function weeklyNumbers(days, dailyLink) {
@@ -270,7 +270,7 @@ function weeklyNote(days, dailyLink, extras = {}) {
     "type: weekly-review",
     `week: ${name}`,
     `start: ${formatMoment(start, "YYYY-MM-DD")}`,
-    "tags: [review, apex]",
+    "tags: [review, adret]",
     "---",
     `# Week ${name}`,
     "",

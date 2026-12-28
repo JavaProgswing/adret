@@ -1,7 +1,7 @@
 // Send only normalized positions and the answer itself, as hex. Start the companion on the selected USB device.
 // Android overlay permission stays under user control. No taps or accessibility actions are sent.
 const {execFile,spawn}=require("node:child_process");
-const pkg="dev.yashasvi.apex.mobile";
+const pkg="dev.adret.mobile";
 function rows(marks,size,text=true) {
   const answer=marks.find(m=>m.numeric===true && m.kind==="text" && m.confidence===1 && /^-?\d{1,9}(\.\d{1,4})?$/.test(m.text));
   if(answer){

@@ -1,4 +1,4 @@
-// What a linked phone can open and change on this PC over the same Wi-Fi: notes,
+// What a linked phone can open and change on this PC, directly or through the relay: notes,
 // checklists, past days, saved time, focus protection and the journal. None of it
 // has a cloud route. The journal needs its passcode and travels encrypted.
 const db = require("./db.cjs");
@@ -138,7 +138,7 @@ const calls = {
 /** One call from the phone. `ctx`: device, hooks from main and task(id) for the phone's task ids. */
 async function run(what, body, ctx) {
   const fn = Object.hasOwn(calls, what) ? calls[what] : null;
-  if (!fn) throw fail(404, "Update Apex on your PC to use this.");
+  if (!fn) throw fail(404, "Update the app on your PC to use this.");
   if (body?.date && !DAY.test(String(body.date))) throw fail(422, "Bad date");
   try { return await fn(body || {}, ctx); }
   catch (e) { if (!e.status) e.status = 409; throw e; }

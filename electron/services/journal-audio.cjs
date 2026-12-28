@@ -47,7 +47,7 @@ const enhanceOn = () => db.getSetting("journal.audio.enhance") !== "0";
 
 /** Encode one recording. Returns { data, mime, duration, enhanced } or throws. */
 async function encode(bytes, mime, { enhance = enhanceOn() } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-voice-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "adret-voice-"));
   const ext = { "audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/mpeg": ".mp3", "audio/wav": ".wav" }[mime] || ".bin";
   const input = path.join(dir, "in" + ext);
   const output = path.join(dir, "out.mp3");

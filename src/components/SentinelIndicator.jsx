@@ -16,7 +16,7 @@ export default function SentinelIndicator({ go }) {
     <button
       type="button"
       className={"sentinel-indicator" + (s.speaking ? " speaking" : "")}
-      onClick={() => { try { sessionStorage.setItem("apex.settings.tab", "sentinel"); } catch { /* ignore */ } go("settings"); }}
+      onClick={() => { try { sessionStorage.setItem("adret.settings.tab", "sentinel"); } catch { /* ignore */ } go("settings"); }}
       title={`Sentinel listening · ${s.saved} saved · stops ${new Date(s.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}
     >
       <i aria-hidden /> Sentinel{s.saved ? ` · ${s.saved}` : ""}

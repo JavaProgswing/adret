@@ -1,6 +1,6 @@
-# Apex for Android
+# Adret for Android
 
-The phone app of [Apex](../README.md). It works on its own or linked to your PC. Needs Android 8 or newer.
+The phone app of [Adret](../README.md). It works on its own or linked to your PC. Needs Android 8 or newer.
 
 <p>
   <img src="../docs/screenshots/phone-today.webp" width="240" alt="Today">
@@ -11,7 +11,7 @@ The phone app of [Apex](../README.md). It works on its own or linked to your PC.
 - **Today**: the plan from your PC, upcoming contests and alarms that ring through battery saving.
 - **Tasks**: lists, steps, repeats, reminders and finished tasks. Hold one to change several at once.
 - **Notes**: write on the phone, and read, edit and ask the notes on your PC.
-- **Journal**: write or record an entry. Past entries need your PIN, and those on your PC its passcode.
+- **Journal**: write or record an entry. Past entries need your PIN, and those on your PC its passcode. **Talk it through** is a private chat, answered by the model on a linked PC.
 - **Activity**: focus blocks, past days, time you forgot to track, screen time with daily limits, points and streaks.
 
 Changes made offline are kept and sent when the connection returns.
@@ -35,9 +35,11 @@ The script finds `adb` in `PATH`, `ANDROID_HOME` or the default SDK folder. You 
 
 ## Connect it to your PC
 
-**Same Wi-Fi, no server.** On the PC open **Settings > Phone** and show the code. On the phone scan it on the first screen or in **Settings > Desktop**, or type the six digits. Tasks, notes and sessions already on the phone move to the PC.
+**Nearby, no server.** The same Wi-Fi, a hotspot or USB tethering is enough. On the PC open **Settings > Phone** and show the code. On the phone scan it on the first screen or in **Settings > Desktop**, or type the six digits. Tasks, notes and sessions already on the phone move to the PC.
 
-**Anywhere.** Run the [sync server](../sync_api/README.md). On the PC press **Add a phone** in **Settings > Phone**. On the phone tap **Scan the QR code**.
+**Anywhere.** Run the [sync server](../sync_api/README.md). On the PC press **Add a phone** in **Settings > Phone**. On the phone tap **Scan the QR code**. The phone then reaches the PC from any network while Adret is open there.
+
+If notes, the journal or past days say the PC is out of reach, open Adret on the PC and press **Try again**. **Settings > Run in the background** keeps alarms and sync going when the phone saves battery.
 
 ## Permissions
 
@@ -50,6 +52,6 @@ The app asks for each one when a feature needs it. All are optional.
 | Display over other apps | Covering a distracting app during focus |
 | Camera | Scanning the code on your PC |
 | Microphone | Voice notes in the journal |
-| Call history | Only if you share it with the private chat on your PC |
+| Call history | Only if you share it with your PC, for **Talk it through** |
 
 Screen time is sent only to your own PC or server. **Settings** can stop sharing it or hide app names.

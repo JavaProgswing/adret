@@ -49,7 +49,8 @@ function target(text,now,timer){
   let sure=hits.length>0;
   if(!hits.length&&list.length>1){
     // One wrong or extra word should not lose the task.
-    hits=rows.map(t=>({t,n:list.filter(w=>w.length>2&&score([w],t.title)).length/list.length})).filter(x=>x.n>=.6).sort((a,b)=>b.n-a.n);
+    const {root}=require('./quick-search.cjs');
+    hits=rows.map(t=>({t,n:list.filter(w=>w.length>2&&score([root(w)],t.title)).length/list.length})).filter(x=>x.n>=.6).sort((a,b)=>b.n-a.n);
   }
   if(!hits.length)return null;
   const best=hits.filter(h=>h.n>=hits[0].n*.75).slice(0,4).map(h=>h.t);
@@ -89,8 +90,10 @@ function plan(kind,found,make,label){
 
 /** Drafts for one sentence, best first. Empty when it is not an order about existing tasks. */
 function propose(raw,now=new Date(),timer=db.getActiveTimer?.()){
-  const text=tidy(raw).replace(/^(?:(?:hey )?apex[ ,]+|(?:could|can|would|will) (?:you|u) |please |pls |i (?:want|need) to |let'?s )+/i,'');
+  const text=tidy(raw).replace(/^(?:(?:hey )?adret[ ,]+|(?:could|can|would|will) (?:you|u) |please |pls |i (?:want|need) to |let'?s )+/i,'').replace(/ (?:one|thing)$/i,'');
   if(!text||text.length>300)return [];
+  // "did I finish the lab record" asks. It does not tick anything.
+  if(/^(?:did|have|has|is|was|are|do|does|when|what|which|who|why|how)\b/i.test(text)&&(/^(?:did|have|has|do|does|is|was|are) (?:i|we|you|the|my|it|there)\b/i.test(text)||/\?\s*$/.test(String(raw))))return [];
   let m,found;
   if(/^(?:undo|revert)(?: (?:that|it|this|last(?: change)?))?$/i.test(text))return last?[{kind:'undo',label:'Undo: '+last.label}]:[];
   // "clear today" and "free up this evening" both mean: not today.

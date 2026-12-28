@@ -1,9 +1,9 @@
-// Apex — mobile Digital Wellbeing import via ADB.
+// Adret — mobile Digital Wellbeing import via ADB.
 //
 // How it works:
 //   1. User connects their Android phone over USB with USB Debugging enabled.
 //   2. User runs `adb devices` once to authorize.
-//   3. Apex shells out to `adb shell dumpsys usagestats` and parses the block
+//   3. Adret shells out to `adb shell dumpsys usagestats` and parses the block
 //      at the top showing per-package total time in the foreground over the
 //      last 24 hours.
 //   4. Each package becomes an activity_sessions row with source='mobile'
@@ -355,7 +355,6 @@ async function syncNow() {
   // selecting yesterday in Top apps still shows mobile data — the old
   // implementation only kept today's slice and threw the rest away.
   const range = _dumpDateRange(dump);
-  const today = new Date();
   const todayStart = startOfTodayLocal();
   const now = Date.now();
 

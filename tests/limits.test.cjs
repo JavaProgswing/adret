@@ -44,7 +44,7 @@ test('time counts once, warns, blocks, and two extensions are the most',()=>{
   run(3);assert.deepEqual(seen,['warn']);
   assert.equal(run(4).action,'block');
   assert.equal(limits.step(tab('LeetCode'),now+5000,0).action,'hide');
-  assert.equal(limits.step({exe:'Apex',title:'Apex'},now+6000,0).action,'none');
+  for(const exe of ['Adret','Adret'])assert.equal(limits.step({exe,title:'Today'},now+6000,0).action,'none');
   assert.equal(limits.extend('social',now),true);
   assert.notEqual(limits.step(tab('Instagram'),now+=5000,0).action,'block');
   assert.equal(limits.extend('social',now),true);assert.equal(limits.extend('social',now),false);

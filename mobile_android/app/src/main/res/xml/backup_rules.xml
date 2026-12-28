@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The link to a PC and its lists stay on this phone. -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="sharedpref" path="adret_lan.xml" /><exclude domain="sharedpref" path="adret_pc_kept.xml" /></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="adret_lan.xml" /><exclude domain="sharedpref" path="adret_pc_kept.xml" /></device-transfer>
+</data-extraction-rules>

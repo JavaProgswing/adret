@@ -1,5 +1,4 @@
 import React,{useState} from 'react';
-import Fold from '../ui/Fold.jsx';
 
 function group(date){
   const now=new Date(),midnight=+new Date(now.getFullYear(),now.getMonth(),now.getDate());
@@ -21,7 +20,7 @@ function shortRecap(chat){
   const day=saved?new Date(saved[2]+'T12:00:00'):new Date(chat.updated);
   return day.toLocaleDateString([],{month:'short',day:'numeric'})+' · '+(saved?.[1]||{day:'Day',week:'Week',month:'Month'}[asked]);
 }
-export default function ChatRail({archive,current,busy,onOpen,onDelete,onClose}){
+export default function ChatRail({archive,current,busy,onOpen,onDelete,onNew,fresh,onClose}){
   const [query,search]=useState('');
   const found=archive.chats.filter(c=>c.title.toLowerCase().includes(query.trim().toLowerCase()));
   const chats=found.filter(c=>!c.recap),recaps=found.filter(c=>c.recap);
@@ -31,18 +30,19 @@ export default function ChatRail({archive,current,busy,onOpen,onDelete,onClose})
   </div>;
   return <aside className="ask-rail" aria-label="Chat history">
     <header>
-      {archive.chats.length>8?<input type="search" placeholder="Search chats" aria-label="Search chat titles" value={query} onChange={e=>search(e.target.value)}/>:<h3>Chats</h3>}
+      <button type="button" className="ghost rail-new" disabled={busy||fresh} onClick={onNew}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>New chat</button>
       <button type="button" className="ghost small" aria-label="Hide chats" title="Hide chats" onClick={onClose}>
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/></svg>
       </button>
     </header>
+    {archive.chats.length>8&&<input type="search" placeholder="Search chats" aria-label="Search chat titles" value={query} onChange={e=>search(e.target.value)}/>}
     <div className="rail-list">
-      {recaps.length>0&&<Fold name="assistant.recaps" title="Old recaps" summary={recaps.length} initial={!chats.length}>{recaps.map(row)}
-        <button type="button" className="ghost small danger" disabled={busy} onClick={()=>onDelete(recaps.map(c=>c.id))}>Delete all {recaps.length}</button></Fold>}
       {chats.map((c,i)=><React.Fragment key={c.id}>
         {(!i||group(chats[i-1].updated)!==group(c.updated))&&<h4>{group(c.updated)}</h4>}{row(c)}
       </React.Fragment>)}
       {!found.length&&<p className="subtle">No matching titles.</p>}
+      {recaps.length>0&&<details className="rail-recaps" open={!chats.length||undefined}><summary>Recaps<small>{recaps.length}</small></summary>{recaps.map(row)}
+        <button type="button" className="ghost small danger" disabled={busy} onClick={()=>onDelete(recaps.map(c=>c.id))}>Delete all</button></details>}
     </div>
   </aside>;
 }

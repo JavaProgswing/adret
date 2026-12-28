@@ -13,7 +13,7 @@ function phone(token='token'){
   const seal=v=>{const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key,iv);return Buffer.concat([iv,c.update(JSON.stringify(v)),c.final(),c.getAuthTag()]).toString('base64');};
   return {
     meet(pub){const secret=crypto.diffieHellman({privateKey:pair.privateKey,publicKey:crypto.createPublicKey({key:Buffer.from(pub,'base64'),format:'der',type:'spki'})});
-      key=Buffer.from(crypto.hkdfSync('sha256',secret,crypto.createHash('sha256').update(token).digest(),'apex journal',32));return pair.publicKey.export({format:'der',type:'spki'}).toString('base64');},
+      key=Buffer.from(crypto.hkdfSync('sha256',secret,crypto.createHash('sha256').update(token).digest(),'adret journal',32));return pair.publicKey.export({format:'der',type:'spki'}).toString('base64');},
     say:v=>seal({n:++n,...v}),again:v=>seal({n,...v}),
     read(box){const b=Buffer.from(box,'base64'),d=crypto.createDecipheriv('aes-256-gcm',key,b.subarray(0,12));d.setAuthTag(b.subarray(-16));return JSON.parse(Buffer.concat([d.update(b.subarray(12,-16)),d.final()]));},
   };
@@ -64,7 +64,7 @@ test('a past day names its tasks by the ids the phone knows',async t=>{
   const s=await run('day',{date:day(-1)});
   assert.equal(s.open[0].task.id,'desktop-task-'+task.id);assert.equal(s.open[0].to,day(0));
   await assert.rejects(run('day',{date:'yesterday'}),/Bad date/);
-  await assert.rejects(run('constructor',{}),/Update Apex/);
+  await assert.rejects(run('constructor',{}),/Update the app/);
 });
 test('the journal opens only with the passcode, sealed, and no message counts twice',async t=>{
   const {run,db,seen}=await setup(t);

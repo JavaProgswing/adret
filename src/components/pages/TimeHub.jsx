@@ -1,11 +1,13 @@
 import {usePage} from '../ui/Options.jsx';
 import DailyLimits from '../DailyLimits.jsx';
+import PastRecaps from '../PastRecaps.jsx';
 import Shield from '../Shield.jsx';
 import React,{useEffect,useState} from 'react';
 import Focus from './Focus.jsx';
 import useFocusState,{focusClock} from '../../hooks/useFocusState.js';
+import api from '../../lib/api.js';
 import {names,useSessionLog,useClock} from '../../hooks/useSessionLog.js';
-import {SessionRows,TimeSummary} from '../workspace/TimeSummary.jsx';
+import {SessionStrip,TimeSummary,TopWork} from '../workspace/TimeSummary.jsx';
 import AccountabilityPanel from '../AccountabilityPanel.jsx';
 import useAccountability from '../../hooks/useAccountability.js';
 import Insights from './Insights.jsx';
@@ -19,11 +21,11 @@ export default function TimeHub({go,route}) {
   useEffect(()=>{
     const showTimer=()=>setView('focus');
     const showExceptions=()=>setView('accountability');
-    window.addEventListener('apex:show-timer',showTimer);
-    window.addEventListener('apex:reminders',showExceptions);
+    window.addEventListener('adret:show-timer',showTimer);
+    window.addEventListener('adret:reminders',showExceptions);
     return ()=>{
-      window.removeEventListener('apex:show-timer',showTimer);
-      window.removeEventListener('apex:reminders',showExceptions);
+      window.removeEventListener('adret:show-timer',showTimer);
+      window.removeEventListener('adret:reminders',showExceptions);
     };
   },[]);
   const {state,error}=useFocusState();
@@ -37,11 +39,11 @@ export default function TimeHub({go,route}) {
     else go(page);
   }
   const rows=log?.rows.filter(r=>filter==='all'||r.category===filter)||[];
-  const [entries,pager]=usePage(rows,8,days+filter+end);
+  const [entries,pager]=usePage(rows,24,days+filter+end);
   return <div className="product-page time-hub"><PageHeader eyebrow="Time & focus"><SegmentedTabs items={VIEWS} value={view} onChange={setView} label="Time workspace"/></PageHeader>
     {(failure||error)&&<div className="product-notice error" role="alert">{failure||error}</div>}
-    {timer&&view!=='focus'&&<div className="time-running" data-kind={timer.category}><i/><div><strong>{timer.title}</strong><span>{names[timer.category]}</span></div><time>{focusClock(timer,now)}</time><button className="primary small" onClick={()=>setView('focus')}>Open timer</button></div>}
-    {accountability?.exceptions.length>0&&view!=='accountability'&&<div className="time-exception-strip"><span>{accountability.exceptions.length} active · until {new Date(accountability.exceptions[0].expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span><button className="ghost small" onClick={()=>setView('accountability')}>View allowances</button></div>}
+    {timer&&view!=='focus'&&<div className="time-running" data-kind={timer.category}><i/><div><strong>{timer.title}</strong>{names[timer.category]!==timer.title&&<span>{names[timer.category]}</span>}</div><time>{focusClock(timer,now)}</time><button className="primary small" onClick={()=>setView('focus')}>Open timer</button></div>}
+    {accountability?.exceptions.length>0&&view!=='accountability'&&<div className="time-exception-strip"><span>Reminders paused until {new Date(accountability.exceptions.at(-1).expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span><button className="ghost small" onClick={()=>api.accountability.resume()}>Resume</button></div>}
     {view==='shield'&&<div className="shield-view"><Shield/><DailyLimits/></div>}
     {view==='accountability'&&<AccountabilityPanel go={go}/>}
     {view==='focus'&&<Focus go={navigate} log={log} timer={timer}/>}
@@ -52,9 +54,11 @@ export default function TimeHub({go,route}) {
         <select value={filter} aria-label="Session type" onChange={e=>setFilter(e.target.value)}><option value="all">All sessions</option>
           {['productive','rest','leisure'].map(k=><option key={k} value={k}>{names[k]}</option>)}</select></div>
       <TimeSummary log={log}/>
-        {rows.length?<SessionRows timer={timer} go={navigate} rows={entries} limit={8}/>:log&&<div className="nothing-saved"><p className="subtle">Nothing timed {days==='hour'?'in the last hour':days===1?'on this day':'in these days'}.</p>
+        {rows.length?<SessionStrip timer={timer} go={navigate} rows={entries}/>:log&&<div className="nothing-saved"><p className="subtle">Nothing timed {days==='hour'?'in the last hour':days===1?'on this day':'in these days'}.</p>
           {log.before&&filter==='all'&&<button type="button" className="ghost small" onClick={()=>{setDays(1);setEnd(log.before);}}>Last saved day</button>}</div>}
         {pager}
+        <TopWork rows={rows} timer={timer} go={navigate}/>
+        <PastRecaps/>
     </section>}
   </div>;
 }

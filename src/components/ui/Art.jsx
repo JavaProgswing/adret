@@ -1,8 +1,9 @@
 import React,{useState} from 'react';
-import {hueOf,kindOf,skyAt} from '../../lib/kinds.mjs';
+import {hueOf,kindOf} from '../../lib/kinds.mjs';
 
 // Line icons on a 24 grid. Each sits on a tile tinted by its own hue (see lively.css).
 const SHAPES={
+  plus:<path d="M12 5v14M5 12h14"/>,
   dsa:<><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 7.2v9.6M18 11.2c0 4-8 2.600-11.300 5.900"/></>,
   book:<><path d="M12 6.500C10 5 7 4.500 3.500 4.800v13.400c3.500-.3 6.500.2 8.500 1.800 2-1.600 5-2.100 8.500-1.800V4.800C17 4.500 14 5 12 6.500zM12 6.500V20"/></>,
   research:<><path d="M9.500 3h5M10.500 3v6.200L5 18.600A1.600 1.600 0 0 0 6.400 21h11.200a1.600 1.600 0 0 0 1.400-2.400L13.500 9.200V3M7.600 15h8.800"/></>,
@@ -73,44 +74,36 @@ export function Face({src,name,size=36}){
 }
 export const ownerPicture=fullName=>fullName?.includes('/')?'https://github.com/'+encodeURIComponent(fullName.split('/')[0])+'.png?size=72':'';
 
-const SKIES={night:['#0b1230','#1d2f63','#37508f'],dawn:['#23356f','#c76f7f','#ffc58a'],day:['#1f5fc4','#5b9ae8','#b9dcff'],dusk:['#2a2a66','#b3577f','#ffb070']};
-const LAND={night:['#22346b','#16244f','#0c1638'],dawn:['#7d5c8c','#4b4275','#2b2b57'],day:['#7ba6dc','#3f73b5','#234f88'],dusk:['#7b4c80','#4a3568','#292250']};
-const STARS=[[60,22],[150,48],[250,16],[338,40],[430,20],[520,54],[610,18],[700,38],[792,14],[905,30],[985,56],[1070,20],[1120,48],[205,66],[560,30]];
-/** Today's landscape. The sky follows the clock; the climber follows today's points. */
-// Shapes: the wide banner, a short card with text on its left, and a tall card with text above the peak.
-const FRAMES={wide:{view:'0 0 1140 150',top:0,sun:[470,560,86,58]},side:{view:'470 0 520 150',top:0,sun:[905,55,44,26]},tall:{view:'600 -170 520 320',top:-170,sun:[900,150,-30,70]}};
-export function DayScene({now,points,goal,shape='wide'}){
-  const {view,top,sun}=FRAMES[shape];
-  const {phase,way}=skyAt(now),sky=SKIES[phase],land=LAND[phase];
-  const share=goal?Math.min(1,(points||0)/goal):0;
-  // The path up the left side of the peak, from its foot to the summit.
-  const x=712+share*128,y=142-share*104;
-  return <svg className="day-scene" data-phase={phase} viewBox={view} preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-    <defs><linearGradient id="day-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={sky[0]}/><stop offset=".62" stopColor={sky[1]}/><stop offset="1" stopColor={sky[2]}/></linearGradient>
-      <linearGradient id="day-shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#0a1230" stopOpacity=".55"/><stop offset=".6" stopColor="#0a1230" stopOpacity="0"/></linearGradient></defs>
-    <rect y={top} width="1140" height={150-top} fill="url(#day-sky)"/>
-    {phase==='night'&&STARS.map(([a,b],i)=><circle key={a} className="scene-star" cx={a} cy={b} r={i%3?1:1.500} fill="#fff" style={{animationDelay:(i%5)*.7+'s'}}/>)}
-    <circle cx={sun[0]+way*sun[1]} cy={sun[2]-Math.sin(way*Math.PI)*sun[3]} r={phase==='night'?13:17} fill={phase==='night'?'#e8edff':'#ffd27a'}/>
-    {phase!=='night'&&<g fill="#fff" className="scene-clouds">{shape!=='side'&&<path opacity=".5" transform={shape==='tall'?'translate(380 -10)':undefined} d="M560 48q4-13 18-11 8-14 23-7 16-2 17 12 12 1 11 11h-66q-8-1-3-5z"/>}<path opacity=".34" transform={shape==='side'?'translate(-52)':undefined} d="M960 30q3-9 13-8 6-10 17-5 12-1 12 9 9 1 8 8h-48q-6-1-2-4z"/></g>}
-    <path fill={land[0]} d="M0 128 120 92l90 26 130-48 120 50 110-32 130 40 150-22 140 20 150-46v70H0z"/>
-    <path fill="#f4f8ff" d="M840 34q8-9 16 0l118 116H712z"/><path fill="#9db9ea" d="M848 30q5 0 8 4l118 116H872l-34-46 18-26z"/>
-    <path fill={land[1]} d="M0 142q150-34 330-14t330 8 250 2 230-20v32H0z"/><path fill={land[2]} d="M0 150v-6q260-16 520-4t620-8v18z"/>
-    {goal>0&&<g className="scene-climber" transform={`translate(${x} ${y})`}><path d="M0 2v-23" stroke="#fff" strokeWidth="2.200" strokeLinecap="round"/><path d="M1-21 17-15.500 1-10z" fill="#ff7a2f"/></g>}
-    <rect y={top} width="1140" height={150-top} fill="url(#day-shade)"/>
-  </svg>;
-}
-
 const SPOTS={
   camp:<><path className="s-soft" d="M8 78q40-14 82-6t82-4v14H8z"/><path className="s-line" d="M58 74 88 30l30 44zM88 30v44M88 48l-9 26M88 48l9 26"/><path className="s-warm" d="M134 74q-7-7 1-14 0 4 4 5 1-5-1-9 11 7 6 18z"/><path className="s-line" d="M130 76h18"/><circle className="s-warm" cx="142" cy="22" r="6"/></>,
   summit:<><path className="s-soft" d="M8 82 62 34l24 22 22-30 64 56z"/><path className="s-line" d="M12 80 60 38l26 22 22-32 60 52M108 28V8"/><path className="s-warm" d="M108 8 126 14l-18 7z"/></>,
   book:<><ellipse className="s-soft" cx="90" cy="76" rx="70" ry="8"/><path className="s-line" d="M90 34q-18-12-46-9v44q28-3 46 9 18-12 46-9V25q-28-3-46 9zM90 34v44M54 38q14-1 26 4M54 50q14-1 26 4"/><path className="s-warm" d="m108 58 26-34 7 5-26 34-9 4z"/></>,
+  // Looking for something: interests.
+  telescope:<><path className="s-soft" d="M6 84q46-16 90-8t78-2v12H6z"/><path className="s-line" d="M86 52 70 82M88 52v32M90 52l16 30"/><g transform="rotate(-26 88 46)"><rect className="s-body" x="54" y="38" width="62" height="15" rx="4"/><rect className="s-line s-body" x="114" y="35" width="10" height="21" rx="3"/><path className="s-line" d="M46 42h8v7h-8zM76 38v15"/></g>
+    <path className="s-warm scene-star" d="m147 14 2.200 5.300 5.300 2.200-5.300 2.200-2.200 5.300-2.200-5.300-5.300-2.200 5.300-2.200z"/><circle className="s-warm scene-star" cx="126" cy="9" r="2"/><circle className="s-warm scene-star" cx="164" cy="40" r="1.800"/><circle className="s-warm scene-star" cx="34" cy="26" r="2"/></>,
+  // Cards to look at again: practice reviews.
+  cards:<><ellipse className="s-soft" cx="90" cy="82" rx="62" ry="6"/><rect className="s-line s-body" x="64" y="18" width="44" height="58" rx="7" transform="rotate(-15 86 76)"/><rect className="s-line s-body" x="67" y="18" width="44" height="58" rx="7" transform="rotate(-3 89 76)"/>
+    <g className="scene-bob"><rect className="s-line s-body" x="72" y="16" width="44" height="58" rx="7" transform="rotate(10 94 74)"/><path className="s-line" d="m93 33 20 3.500M91 43l14 2.500"/><circle className="s-good" cx="121" cy="62" r="11"/><path className="s-tick" d="m116 62.500 3.500 3.500 6.500-7.500"/></g></>,
+  // Nothing waiting: a warm cup.
+  cup:<><ellipse className="s-soft" cx="88" cy="82" rx="58" ry="6"/><path className="s-line s-body" d="M62 42h50v18a19 19 0 0 1-19 19H81a19 19 0 0 1-19-19z"/><path className="s-line" d="M112 47h5a9 9 0 0 1 0 18h-6"/><path className="s-warm" d="M66 47h42v5q-10 5-21 0t-21 1z"/><path className="s-line scene-steam" d="M78 33q-4-5 0-10t0-10M96 33q-4-5 0-10t0-10"/></>,
+  bell:<><ellipse className="s-soft" cx="86" cy="82" rx="54" ry="6"/><path className="s-line s-body" d="M86 18a19 19 0 0 1 19 19c0 19 8 22 8 29H59c0-7 8-10 8-29a19 19 0 0 1 19-19zM86 18v-6"/><path className="s-warm" d="M78 70a8 8 0 0 0 16 0z"/><g className="scene-bob"><path className="s-line s-accent" d="M118 34h10l-10 11h10M136 15h8l-8 9h8"/></g></>,
+  people:<><ellipse className="s-soft" cx="90" cy="82" rx="70" ry="6"/><path className="s-line s-body" d="M34 78a20 20 0 0 1 40 0zM106 78a20 20 0 0 1 40 0z"/><circle className="s-line s-body" cx="54" cy="44" r="10"/><circle className="s-line s-body" cx="126" cy="44" r="10"/><path className="s-line s-accent" strokeDasharray="1 7" d="M70 38q20-18 40 0"/><g className="scene-bob"><path className="s-warm" d="M79 7h22a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H91l-6 6v-6h-6a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5z"/></g></>,
+  target:<><ellipse className="s-soft" cx="84" cy="83" rx="50" ry="5"/><path className="s-line" d="m68 72-7 12M100 72l7 12"/><circle className="s-line s-body" cx="84" cy="46" r="31"/><circle className="s-line" cx="84" cy="46" r="20"/><circle className="s-warm" cx="84" cy="46" r="9"/><path className="s-line s-accent" d="m84 46 45-29M129 17l3-10M129 17l11 1"/></>,
+  calendar:<><ellipse className="s-soft" cx="90" cy="83" rx="56" ry="5"/><rect className="s-line s-body" x="54" y="17" width="72" height="61" rx="9"/><path className="s-line" d="M54 34h72M72 11v12M108 11v12M68 46h6M87 46h6M68 62h6M106 62h6"/><rect className="s-warm" x="102" y="41" width="13" height="11" rx="3"/><rect className="s-good" x="84" y="57" width="13" height="11" rx="3"/></>,
+  lens:<><path className="s-soft" d="M8 82q34-24 66-10t44-8 54 16v4H8z"/><circle className="s-line s-body" cx="82" cy="40" r="24"/><path className="s-line" d="m99 57 20 20"/><path className="s-line s-accent" d="M75 34a7.500 7.500 0 1 1 11 6.600c-2.700 1.500-4 3-4 5.400"/><circle className="s-warm" cx="82" cy="53" r="2.400"/></>,
+  // The next piece is on its way: projects.
+  blocks:<><ellipse className="s-soft" cx="90" cy="83" rx="62" ry="5"/><rect className="s-line s-body" x="58" y="53" width="30" height="27" rx="4"/><rect className="s-line s-body" x="91" y="53" width="30" height="27" rx="4"/><path className="s-line" d="M66 66h14M99 66h14"/><g className="scene-bob"><path className="s-line" d="M90 4v8M78 20l12-8 12 8"/><rect className="s-warm" x="75" y="20" width="30" height="25" rx="4"/></g></>,
+  sprout:<><ellipse className="s-soft" cx="90" cy="83" rx="52" ry="5"/><path className="s-line" d="M90 60V36"/><path className="s-good" d="M90 46C88 32 77 28 66 31c1 12 11 18 24 15zM90 38c1-14 12-20 24-17 0 13-11 20-24 17z"/><path className="s-line s-body" d="M70 60h40l-5 20H75z"/><circle className="s-warm" cx="138" cy="20" r="7"/></>,
+  bars:<><ellipse className="s-soft" cx="90" cy="83" rx="62" ry="5"/><rect className="s-line s-body" x="50" y="58" width="17" height="22" rx="4"/><rect className="s-line s-body" x="76" y="44" width="17" height="36" rx="4"/><rect className="s-line s-body" x="102" y="30" width="17" height="50" rx="4"/><path className="s-line s-accent" strokeDasharray="1 7" d="M54 46q24-4 52-28"/><path className="s-warm scene-star" d="m126 5 2.600 6.400 6.400 2.600-6.400 2.600-2.600 6.400-2.600-6.400-6.400-2.600 6.400-2.600z"/></>,
+  code:<><ellipse className="s-soft" cx="88" cy="83" rx="66" ry="5"/><rect className="s-line s-body" x="50" y="28" width="76" height="46" rx="6"/><path className="s-line s-body" d="M38 74h100l-5 7H43z"/><path className="s-line" d="m70 43-8 8 8 8M106 43l8 8-8 8"/><path className="s-line s-accent" d="m93 41-10 20"/><g className="scene-bob"><path className="s-warm" d="m140 10 10 11h-6v13h-8V21h-6z"/></g></>,
 };
-/** A small drawing for a page with nothing on it yet. */
-export function Spot({name,children}){
-  return <div className="spot"><svg width="180" height="90" viewBox="0 0 180 90" aria-hidden="true">{SPOTS[name]}</svg>{children&&<p>{children}</p>}</div>;
+/** A small drawing for a page with nothing on it yet, with what to do about it. */
+export function Spot({name,title,action,children}){
+  return <div className="spot"><svg width="200" height="100" viewBox="0 0 180 90" aria-hidden="true">{SPOTS[name]||SPOTS.camp}</svg>
+    {title&&<strong>{title}</strong>}{children&&<p>{children}</p>}{action&&<div className="spot-acts">{action}</div>}</div>;
 }
 export function Mark({size=22}){
-  return <svg className="apex-mark" width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true">
+  return <svg className="adret-mark" width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true">
     <defs><linearGradient id="mark-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#13275e"/><stop offset=".55" stopColor="#2f62d9"/><stop offset="1" stopColor="#7fb0ff"/></linearGradient></defs>
     <rect width="1024" height="1024" rx="230" fill="url(#mark-sky)"/><g transform="translate(512 512) scale(1.08) translate(-512 -522)"><circle cx="716" cy="330" r="96" fill="#ffb454"/>
       <path fill="#fff" d="M512 206Q486 208 470 236L156 780Q132 838 194 838H360L512 582Z"/><path fill="#a9c6f8" d="M512 206Q538 208 554 236L868 780Q892 838 830 838H664L512 582Z"/></g></svg>;

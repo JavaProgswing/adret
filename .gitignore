@@ -32,7 +32,7 @@ userdata/
 .env
 .env.*
 !.env.example
-.apex-backups/
+.*-backups/
 output/
 plans/
 

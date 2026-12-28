@@ -372,7 +372,8 @@ function leafOf(pkg) {
 
 export function prettyAppName(raw) {
   if (!raw) return "";
-  const s = String(raw).trim();
+  // Game builds end in "-Win64-Shipping", other programs in "64" or "_x64".
+  const s = String(raw).trim().replace(/[-_ .]?(?:win(?:32|64|dows)?[-_ ]?(?:32|64)?[-_ ]?shipping|[-_ ](?:win|x)(?:32|64|86)|(?<=[a-z])64)(?=\.exe$|$)/i, "") || String(raw).trim();
   if (!s) return "";
 
   // Desktop direct hits.
@@ -412,6 +413,8 @@ export function prettyAppName(raw) {
   const compact = lowered.replace(/[^a-z0-9]/g, "");
   if (DISPLAY_MAP[compact]) return DISPLAY_MAP[compact];
 
+  // Three letters or fewer are nearly always initials: OBS, VLC.
+  if (/^[a-z]{2,3}$/.test(s)) return s.toUpperCase();
   const words = splitLeaf(s);
   if (words.length) return words.join(" ");
   return s;

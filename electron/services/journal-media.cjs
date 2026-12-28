@@ -1,4 +1,4 @@
-// Journal attachments live inside apex.sqlite so database backups remain whole.
+// Journal attachments live inside adret.sqlite so database backups remain whole.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');

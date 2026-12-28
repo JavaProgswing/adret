@@ -1,4 +1,4 @@
-// Apex — Windows battery-report parser.
+// Adret — Windows battery-report parser.
 //
 // Windows ships with `powercfg /batteryreport /duration <N>` which writes
 // an HTML report containing a "Usage history" table — for each calendar
@@ -31,7 +31,7 @@ function generate(duration = 14) {
   if (!supported()) {
     return { ok: false, platform: process.platform, error: 'Battery report only works on Windows' };
   }
-  const outPath = path.join(os.tmpdir(), `apex-battery-${Date.now()}.html`);
+  const outPath = path.join(os.tmpdir(), `adret-battery-${Date.now()}.html`);
   try {
     execFileSync('powercfg', [
       '/batteryreport',

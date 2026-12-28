@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sprintQuestion,baseQuestion,sameAnswer,spanNumber,spanAnswer,gridRound,make24,solve24,combine,whole,showFraction,bigORound,BIG_O} from '../src/lib/drills.mjs';
+import {sprintQuestion,baseQuestion,encodingQuestion,sameAnswer} from '../src/lib/drills.mjs';
 
 const evaluate=text=>{const js=text.replace(/−/g,'-').replace(/×/g,'*').replace(/÷/g,'/').replace(/ mod /g,'%').replace(/(\d+)²/,'$1**2');assert.match(js,/^[\d\s()+\-*/%.]+$/);return Function('return '+js)();};
 
@@ -21,30 +21,13 @@ test('base questions convert both ways and forgive case and leading zeros',()=>{
   }
   assert.ok(sameAnswer('00ff','FF'));assert.ok(sameAnswer('0','0'));assert.ok(!sameAnswer('','0'));assert.ok(!sameAnswer('1','10'));
 });
-test('number span grows to the asked length and reverses',()=>{
-  for(let n=1;n<14;n++){const s=spanNumber(n);assert.equal(s.length,n);assert.notEqual(s[0],'0');assert.ok(!/(.)\1/.test(s));}
-  assert.equal(spanAnswer('1234',true),'4321');assert.equal(spanAnswer('1234',false),'1234');
-});
-test('grid rounds stay on the board and never fill it',()=>{
-  for(let level=1;level<40;level++){
-    const g=gridRound(level);
-    assert.equal(new Set(g.cells).size,g.cells.length);
-    assert.ok(g.cells.every(c=>c>=0&&c<g.size**2));
-    assert.ok(g.cells.length<g.size**2);
-  }
-});
-test('24: solutions are real, including ones that need fractions',()=>{
-  assert.equal(evaluate(solve24([1,2,3,4])),24);
-  assert.ok(Math.abs(evaluate(solve24([3,3,8,8]))-24)<1e-9);
-  assert.equal(solve24([1,1,1,1]),null);
-  for(let i=0;i<30;i++){const n=make24(),text=solve24(n);assert.deepEqual(text.match(/\d+/g).map(Number).sort(),[...n].sort());assert.ok(Math.abs(evaluate(text)-24)<1e-9);}
-  assert.equal(combine(whole(3),whole(0),'÷'),null);
-  assert.equal(showFraction(combine(whole(1),whole(3),'÷')),'1/3');
-  assert.equal(showFraction(combine(whole(2),whole(5),'−')),'−3');
-});
-test('big O rounds offer the right answer once among four',()=>{
-  assert.ok(BIG_O.every(q=>q.answer&&q.why));
-  for(let i=0;i<50;i++)for(const q of bigORound()){
-    assert.equal(q.choices.length,4);assert.equal(new Set(q.choices).size,4);assert.ok(q.choices.includes(q.answer));
-  }
+test('encoding answers match what the platform says',()=>{
+  const say={'ASCII code, in decimal':q=>q.text.charCodeAt(0),'Which ASCII character?':q=>String.fromCharCode(+q.text),'How many bytes in UTF-8?':q=>Buffer.byteLength(q.text),
+    'Hex bytes to text':q=>Buffer.from(q.text.replace(/ /g,''),'hex').toString(),'8-bit two’s complement, in binary':q=>(256-Number(q.text.slice(1))).toString(2),'Signed 8-bit value':q=>Buffer.from([parseInt(q.text,2)]).readInt8(0),
+    'Characters in Base64, with padding':q=>Buffer.alloc(parseInt(q.text)).toString('base64').length,'Hamming distance':q=>{const [a,b]=q.text.split('\n');return [...a].filter((x,i)=>x!==b[i]).length;},
+    'Answer in hex':q=>{const [a,b]=q.text.split(' XOR ').map(x=>parseInt(x,16));return (a^b).toString(16).toUpperCase().padStart(2,'0');},'Percent-encoded in a URL':q=>'%'+Buffer.from(q.text==='space'?' ':q.text).toString('hex').toUpperCase()};
+  const seen=new Set();
+  for(const level of [1,2,3])for(let i=0;i<400;i++){const q=encodingQuestion(level);seen.add(q.hint);assert.equal(q.answer,String(say[q.hint](q)),q.hint+' '+q.text);assert.ok(sameAnswer(q.answer,q.answer,q.exact));}
+  assert.equal(seen.size,Object.keys(say).length);
+  assert.ok(sameAnswer('−45','-45'));assert.ok(!sameAnswer('hi','Hi',true));
 });

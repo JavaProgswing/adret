@@ -18,7 +18,7 @@ function show(info){
   const {bounds}=screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   shown=info;
   win=new BrowserWindow({...bounds,frame:false,resizable:false,movable:false,minimizable:false,skipTaskbar:true,show:false,backgroundColor:'#0b1330',
-    title:'Apex limit',webPreferences:{preload:path.join(__dirname,'..','limits','preload.cjs'),contextIsolation:true,sandbox:true}});
+    title:'Time limit',webPreferences:{preload:path.join(__dirname,'..','limits','preload.cjs'),contextIsolation:true,sandbox:true}});
   win.setAlwaysOnTop(true,'screen-saver');
   const w=win;
   w.loadFile(path.join(__dirname,'..','limits','block.html'));

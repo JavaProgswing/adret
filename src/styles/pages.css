@@ -1,0 +1,103 @@
+/* Learning, Practice, Network and the search window. */
+
+/* One name opens the list of tracks; the library waits behind its own line. */
+.app .main .study-desk header button.track-menu,.app .study-desk header .opt-trigger:has(>strong){gap:11px;min-height:44px;padding:4px 12px 4px 6px;border:1px solid var(--border);border-radius:12px;background:var(--bg-elev);color:var(--text)}
+.app .study-desk header .opt-trigger strong{font-size:15.5px;font-weight:600}
+.app .study-desk header .opt-trigger .tile{width:32px;height:32px}
+.app .study-desk header .track-count{display:flex;align-items:center;gap:10px;margin:0 auto 0 6px;font-variant-numeric:tabular-nums}
+.app .opt-menu.track-menu .menu-list button{min-height:46px}
+.app .opt-menu.track-menu .tile{flex:none;width:30px;height:30px}
+.app .opt-menu.track-menu .menu-list button>span:not(.tile){display:grid;flex:1;gap:5px;min-width:0;padding-right:18px}
+.app .opt-menu.track-menu i{display:block;height:3px;border-radius:2px;background:var(--border);overflow:hidden}
+.app .opt-menu.track-menu u{display:block;height:100%;background:var(--accent)}
+.app .opt-menu.track-menu .menu-list button.track-shelf-toggle{min-height:38px;margin-top:5px;border-top:1px solid var(--border);border-radius:0;color:var(--text-dim)}
+.app .opt-menu .track-find{display:grid;gap:10px}
+.app .opt-menu .track-find input[type=search]{width:100%}
+
+/* What just happened, over the page for a moment. */
+.app .page-toast{position:fixed;z-index:60;left:50%;bottom:26px;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw - 40px));padding:9px 9px 9px 18px;border:1px solid var(--border-strong);border-radius:14px;background:var(--bg-elev);box-shadow:0 12px 34px rgb(0 0 0/.28);font-size:14px;transform:translateX(-50%)}
+.app .page-toast span{flex:1}
+.app .page-toast button{min-width:30px;min-height:30px;padding:0;border:0;background:none;font-size:18px}
+
+/* Coding profiles: one bar, the numbers, then a card for each subject. */
+.app .main .cp-record{gap:14px}
+.app .cp-top{min-height:40px}
+.app .cp-top .subtle{font-size:13px}
+.app .main .cp-record .cp-stats{padding:16px 20px;border:1px solid var(--border);border-radius:14px;background:var(--bg-elev)}
+.app .main .cp-record :is(.cp-graphs>div,.cp-card){padding:18px 20px;border:1px solid var(--border);border-radius:14px;background:var(--bg-elev)}
+.app .cp-record .cp-graphs{gap:14px}
+.app .cp-record .lc-link{margin:0}
+.app .cp-card{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.app .cp-card h3{width:100%;margin:0;font-size:15px;font-weight:600}
+.app .cp-card .cp-known{margin:0}
+.app .cp-card .cp-record-list>div:first-child{border-top:0}
+
+/* Follow-ups: who, what about, when, and one button. */
+.app .follow-top{min-height:40px;margin-bottom:6px}
+.app .follow-top input{max-width:260px}
+.app .follow-list{display:grid;gap:8px}
+.app .follow-list h3{margin:14px 2px 2px;font-size:13px;font-weight:500;color:var(--text-dim)}
+.app .follow-list h3:first-child{margin-top:4px}
+.app .follow-card{display:flex;align-items:center;gap:14px;min-height:64px;padding:11px 12px 11px 16px;box-sizing:border-box;border:1px solid var(--border);border-radius:14px;background:var(--bg-elev)}
+.app .follow-card>div{flex:1;min-width:0}
+.app .follow-card strong{font-size:14.5px;font-weight:600}
+.app .main .follow-card p{margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;line-height:1.45;color:var(--text-dim)}
+.app .follow-when{flex:none;font-size:13px;text-align:right;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.app .follow-when small{display:block;font-size:12px}
+.app .follow-card[data-due] .follow-when{color:var(--warn)}
+.app .follow-card button{flex:none;margin:0}
+.app .follow-form{display:grid;gap:20px;width:min(620px,100%);box-sizing:border-box;margin:8px auto 0;padding:22px 24px 18px;border:1px solid var(--border);border-radius:16px;background:var(--bg-elev)}
+.app .follow-form header{display:flex;align-items:center;gap:14px}
+.app .main .follow-form h2{margin:0;font-size:18px;font-weight:600}
+.app .follow-fields{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:16px}
+.app .follow-fields .wide{grid-column:1/-1}
+.app .follow-fields :is(label,.follow-how){display:grid;justify-items:start;gap:7px;font-size:13.5px;color:var(--text-dim)}
+.app .follow-fields :is(input,textarea){width:100%;box-sizing:border-box;margin:0}
+.app .follow-fields .follow-more{justify-self:start}
+.app .follow-form footer{display:flex;justify-content:flex-end;gap:8px;margin:0 -24px -18px;padding:14px 24px;border-top:1px solid var(--border)}
+.app .follow-form footer button{margin:0}
+@media(max-width:700px){.app .follow-fields{grid-template-columns:minmax(0,1fr)}.app .follow-card{flex-wrap:wrap}}
+
+/* What people pushed: a quiet list, and the chosen one in full. */
+.app .main .repo-split{grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:18px}
+.app .repo-split aside{padding:8px;border:1px solid var(--border);border-radius:14px;background:var(--bg-elev)}
+.app .repo-split aside h3{margin:12px 0 4px}
+.app .repo-split aside h3:first-child{margin-top:6px}
+.app .repo-split aside .list-pages{padding:8px 6px 2px}
+.app .main .repo-split article{padding:22px 24px}
+.app .repo-split article>header{display:flex;align-items:center;gap:14px}
+.app .repo-split article>header>div:not(.repo-actions){flex:1;min-width:0}
+.app .main .repo-split article .repo-actions{flex:none;flex-wrap:nowrap;margin:0;gap:4px}
+.app .repo-split .repo-facts{margin:3px 0 0}
+.app .main .repo-split .repo-about{margin:16px 0 0;font-size:14.5px}
+.app .repo-changes{display:flex;align-items:center;justify-content:space-between;min-height:34px;margin:18px 0 6px;padding-top:16px;border-top:1px solid var(--border)}
+.app .main .repo-changes :is(h3,button){margin:0}
+.app .main .repo-changes h3{font-size:14.5px;font-weight:600}
+.app .repo-split .repo-commits li{grid-template-columns:minmax(0,1fr) auto minmax(54px,auto);gap:12px}
+.app .repo-split .repo-commits time{text-align:right}
+.app .repo-commits li>b{padding:1px 8px;border-radius:6px;background:var(--bg-elev-2);font-size:12px;font-weight:500;color:var(--text-dim)}
+.app .repo-commits li[data-kind=New]>b{color:var(--productive)}
+.app .repo-commits li[data-kind=Fix]>b{color:var(--warn)}
+@media(max-width:980px){.app .main .repo-split{grid-template-columns:minmax(0,1fr)}}
+
+/* Search, ask and add. */
+.app .quick-line{min-height:66px;padding:0 20px}
+.app .quick-line>svg{color:var(--accent)}
+.app .quick-bar .quick-new{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:2px 14px 12px;border:0}
+.app .quick-bar .quick-new button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 10px;border:1px solid var(--border);border-radius:12px;background:var(--bg-elev-2);font-size:14px;font-weight:500;cursor:pointer}
+.app .quick-bar .quick-new button:is(:hover,:focus-visible){border-color:var(--accent)}
+.app .quick-bar .quick-new .tile{width:30px;height:30px}
+.app .quick-answer{display:grid;align-content:start;gap:14px;padding:18px 20px}
+.app .quick-bar .quick-answer h2{justify-self:end;max-width:80%;margin:0;padding:9px 15px;border-radius:15px 15px 4px 15px;background:var(--accent-soft);font-size:14.5px;font-weight:500}
+.app .quick-said{max-width:62ch;font-size:15px;line-height:1.62}
+.app .quick-said>:last-child,.app .quick-said>div>:last-child{margin-bottom:0}
+.app .quick-bar .quick-after{flex:none;padding:10px 14px;border-top:1px solid var(--border)}
+@media(max-width:560px){.app .quick-bar .quick-new{grid-template-columns:repeat(2,1fr)}}
+
+/* The bar under a row of cards: easy to catch, no arrows. */
+.app .session-strip{scrollbar-width:auto;scrollbar-color:auto}
+.app .session-strip::-webkit-scrollbar{height:12px}
+.app .session-strip::-webkit-scrollbar-button{display:none}
+.app .session-strip::-webkit-scrollbar-track{background:none}
+.app .session-strip::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:8px;background:var(--border-strong) padding-box}
+.app .session-strip::-webkit-scrollbar-thumb:hover{background:var(--text-dim) padding-box}

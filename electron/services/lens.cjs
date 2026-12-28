@@ -23,7 +23,6 @@ const { indexStudy } = require("./lens/retrieve.cjs");
 const { bridge, rows, popup } = require("./lens/markers.cjs");
 let study = null;
 const wellbeing = require("./wellbeing.cjs");
-const foregroundProbe = require("./foregroundProbe.cjs");
 const { openFeed } = require("./lens/phone.cjs");
 const core = require("./lens/core.cjs");
 const arithmetic = require("./lens/arithmetic.cjs");
@@ -891,16 +890,6 @@ async function pageLines(img, size, jpeg, phone = !!jpeg) {
 }
 
 // ── local model ──
-const LOCAL_RANK = [
-  "qwen3.5",
-  "qwen3-vl",
-  "qwen2.5vl",
-  "qwen2.5-vl",
-  "gemma3",
-  "llama3.2-vision",
-  "minicpm-v",
-  "llava",
-];
 async function localModel() {
   const { models = [], error } = await ollama.listModels({ localOnly: true });
   const names = models.map((m) => m?.name || m);
@@ -908,10 +897,7 @@ async function localModel() {
   const model =
     wanted && !/cloud/i.test(wanted) && names.includes(wanted)
       ? wanted
-      : names.find((n) => n === "qwen3.5:4b") ||
-        LOCAL_RANK.map((r) =>
-          names.find((n) => n.startsWith(`${r}:`) && !/cloud/i.test(n)),
-        ).find(Boolean);
+      : require("./local-models.cjs").pick(names, "picture");
   return {
     model,
     error: model

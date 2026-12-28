@@ -16,6 +16,8 @@ const RANGES = [
   { key: "1", label: "Day" },
   { key: "7", label: "7 days" },
   { key: "30", label: "30 days" },
+  { key: "90", label: "3 months" },
+  { key: "365", label: "1 year" },
 ];
 
 const CATEGORIES = [
@@ -121,7 +123,7 @@ export default function Insights({ go, embedded=false }) {
   const tracked = keys.reduce((s, k) => s + now[k], 0);
   const focusShare = tracked ? Math.round((now.productive / tracked) * 100) : 0;
   const hasPrev = previous.some((d) => keys.some((k) => d[k]));
-  const periodWord = days === 1 ? "the day before" : days === 7 ? "the week before" : "the month before";
+  const periodWord = days === 1 ? "the day before" : days === 7 ? "the week before" : days === 30 ? "the month before" : days === 90 ? "the 3 months before" : "the year before";
 
   function delta(key, goodUp) {
     if (!hasPrev) return null;
@@ -135,7 +137,18 @@ export default function Insights({ go, embedded=false }) {
   const focusPeak = hours.length ? bestWindow(hours, "productive") : null;
   const driftPeak = hours.length ? bestWindow(hours, "distraction") : null;
   const maxHour = Math.max(1, ...hours.map((h) => (h.days ? (h.productive + h.distraction) / h.days : 0)));
-  const maxDay = Math.max(1, ...current.map((d) => keys.reduce((s, k) => s + (Number(d[k]) || 0), 0)));
+  // Long ranges read by week or month; one row a day would run off the page.
+  const chart = useMemo(() => {
+    if (days <= 30) return current;
+    const out = new Map();
+    current.forEach((d, i) => {
+      const key = days === 365 ? d.date.slice(0, 7) : Math.floor(i / 7);
+      if (!out.has(key)) out.set(key, { date: d.date, ...Object.fromEntries(keys.map((k) => [k, 0])) });
+      for (const k of keys) out.get(key)[k] += Number(d[k]) || 0;
+    });
+    return [...out.values()];
+  }, [current, days]);
+  const maxDay = Math.max(1, ...chart.map((d) => keys.reduce((s, k) => s + (Number(d[k]) || 0), 0)));
   const appMax = Math.max(1, ...apps.map((a) => a.minutes || 0));
   const usedCats = CATEGORIES.filter(([k]) => now[k] > 0);
 
@@ -145,8 +158,6 @@ export default function Insights({ go, embedded=false }) {
     setApps((list) => list.map((a) => (a.app === app.app ? { ...a, category: next } : a)));
     try { await api.tracker?.categorize?.(app.app, next); } catch (e) {setApps(list=>list.map(a=>a.app===app.app?{...a,category:app.category}:a));setMessage(e.message||"Category could not be saved.");}
   }
-
-  function startFocus() {go?.('focus');}
 
   const [appRows,appPages]=usePage(apps,7,range+end);
   const metrics = [
@@ -202,13 +213,13 @@ export default function Insights({ go, embedded=false }) {
               ))}
             </div>
           ) : (
-            <div className={"insight-days" + (days > 7 ? " dense" : "")}>
-              {current.map((day) => {
+            <div className={"insight-days" + (days === 30 ? " dense" : "")}>
+              {chart.map((day) => {
                 const total = keys.reduce((s, k) => s + (Number(day[k]) || 0), 0);
                 const d = new Date(day.date + "T12:00:00");
                 return (
                   <div className="insight-day" key={day.date}>
-                    <span>{days > 7 ? d.getDate() : d.toLocaleDateString([], { weekday: "short" })}</span>
+                    <span>{days === 365 ? d.toLocaleDateString([], { month: "short" }) : days === 90 ? d.toLocaleDateString([], { day: "numeric", month: "short" }) : days > 7 ? d.getDate() : d.toLocaleDateString([], { weekday: "short" })}</span>
                     <div className="insight-day-track" title={fmt(total)}>
                       <div className="insight-day-stack" style={{ width: `${(total / maxDay) * 100}%` }}>
                         {CATEGORIES.map(([k, label, color]) => {

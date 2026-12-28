@@ -69,12 +69,12 @@ function render() {
   const label=last.state==="watching" && phone ? last.transport || "Lens" : LABEL[last.state];
   state.lastElementChild.textContent = [label, last.detail].filter(Boolean).join(" \u00b7 ");
   // Where our own marks are, in captured pixels, so the next capture skips them.
-  if (!phone) lens.rects([...stage.children, state].map((el) => {
+  if (!phone) window.lens.rects([...stage.children, state].map((el) => {
     const r = el.getBoundingClientRect();
     return { x: r.x / k, y: r.y / k, w: r.width / k, h: r.height / k };
   }));
 }
-lens.onDraw((d) => {
+window.lens.onDraw((d) => {
   last={...last,...d};
   if (!nextPaint) nextPaint=requestAnimationFrame(()=>{nextPaint=0;render();});
 });
@@ -84,7 +84,7 @@ addEventListener("resize", render);
 // Live view of the screen: a still from Windows takes half a second, a frame
 // from an open stream a few hundredths. Frames go to the service and nowhere else.
 let video = null, canvas = null;
-lens.onGrab(async ({ source, width, height }) => {
+window.lens.onGrab(async ({ source, width, height }) => {
   if (video && !video.srcObject.active) video = null;
   if (!video) {
     const v = document.createElement("video");

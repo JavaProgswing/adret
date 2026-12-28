@@ -314,11 +314,11 @@ function starterPlan(options = {}) {
   return d.transaction(() => {
     const lanes = [
       ['Coursework and notes','academics','Keep up with current material and real deadlines.','Review the current topic; complete the next due exercise.',0,30,[1,2,3,4,5]],
-      ['ML foundations','learning','Explain validation, train one baseline, and evaluate unseen data.','Continue one lesson in the ML Specialization; reproduce its exercise independently. Use Kaggle or DataCamp for this same topic.',1,60,[1,2,3,4,5,6]],
-      ['Java DSA practice','practice','Solve and explain a problem without looking at the solution.','One arrays or hashing problem; record the mistake and revisit it.',0,30,[1,2,3,4,5,6]],
+      ['Learn something new','learning','Understand one topic well enough to explain it.','Do one lesson, then redo its exercise on your own.',1,60,[1,2,3,4,5,6]],
+      ['Coding practice','practice','Solve and explain a problem without looking at the solution.','One arrays or hashing problem; record the mistake and revisit it.',0,30,[1,2,3,4,5,6]],
       ['Build something small','project','Ship a useful, runnable improvement with a README.','Define a tiny feature and its finish condition before opening the IDE.',0,45,[1,3,5,6]],
       ['Research with a question','research','Answer one concrete question and keep a source-backed note.','Read one relevant section or run a small experiment; write what it changes.',0,30,[2,4]],
-      ['Personal reset and connections','life','End the day with a clearer head and room for real connection.','Write a short recap; consider one due follow-up, then step away.',0,15,[0,1,2,3,4,5,6]],
+      ['Time for yourself','life','End the day with a clearer head and room for real connection.','Write a short recap, then step away.',0,15,[0,1,2,3,4,5,6]],
     ];
     for (const [title,kind,outcome,next,primary,target,days] of lanes) {
       let laneId = d.prepare('SELECT id FROM workspace_lanes WHERE title=?').get(title)?.id;
@@ -329,12 +329,6 @@ function starterPlan(options = {}) {
       const scale = options.budget === 'light' ? .6 : options.budget === 'extended' ? 1.5 : 1;
       d.prepare('INSERT OR IGNORE INTO workspace_plan(lane_id,target_minutes,weekdays,sort_order) VALUES (?,?,?,?)').run(laneId,Math.max(5,Math.round(target*scale/5)*5),JSON.stringify(days),defaultOrder(kind));
     }
-    const resources = [
-      ['Machine Learning Specialization','https://www.deeplearning.ai/specializations/machine-learning','One main theory course'],
-      ['Kaggle Learn','https://www.kaggle.com/learn','Apply the current topic in a notebook'],
-      ['DataCamp: Supervised Learning','https://www.datacamp.com/courses/supervised-learning-with-scikit-learn','Short practice alongside the main course'],
-    ];
-    for (const [title,url,note] of resources) if (!d.prepare('SELECT id FROM workspace_resources WHERE url=?').get(url)) d.prepare("INSERT INTO workspace_resources (title,url,kind,source,status,note) VALUES (?,?,'learning','Starter plan','later',?)").run(title,url,note);
     return list();
   })();
 }

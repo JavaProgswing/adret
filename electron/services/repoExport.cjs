@@ -1,6 +1,7 @@
+const { NAME } = require("../brand.cjs");
 const db = require("./db.cjs");
 
-const CHATGPT_PROMPT = `Use this Apex GitHub repository catalog as an inspiration map.
+const CHATGPT_PROMPT = `Use this GitHub repository catalog as an inspiration map.
 
 1. Cluster the repositories by problem area, product type, and technical stack.
 2. Identify the strongest projects I could realistically recreate or adapt as a complete portfolio project.
@@ -154,10 +155,10 @@ function buildSnapshot({ activityLimitPerPerson = 50 } = {}) {
 
   return {
     schema_version: 1,
-    export_kind: "apex-github-repository-catalog",
+    export_kind: "adret-github-repository-catalog",
     exported_at: new Date().toISOString(),
     source: {
-      application: "Apex",
+      application: NAME,
       data_origin: "Local cached GitHub data",
       live_refresh_performed: false,
       privacy:
@@ -167,9 +168,9 @@ function buildSnapshot({ activityLimitPerPerson = 50 } = {}) {
       "A repository inspiration catalog grouped by person, suitable for analysis by ChatGPT or another LLM.",
     suggested_chatgpt_prompt: CHATGPT_PROMPT,
     export_scope: {
-      repositories: "All repositories currently cached in Apex",
+      repositories: "All repositories currently cached",
       activity: `Up to ${activityLimitPerPerson} most recent cached GitHub events per person`,
-      ai_summaries: "All cached Apex repo summaries",
+      ai_summaries: "All cached repo summaries",
     },
     stats: {
       people_in_directory: peopleRows.length,
@@ -219,7 +220,7 @@ function summaryLines(summary) {
 
 function toMarkdown(snapshot) {
   const lines = [
-    "# Apex GitHub inspiration catalog",
+    "# GitHub inspiration catalog",
     "",
     `Exported ${snapshot.exported_at}. This is a local cached snapshot; no live GitHub refresh was performed during export.`,
     "",
@@ -230,7 +231,7 @@ function toMarkdown(snapshot) {
     "## Catalog overview",
     "",
     `- ${snapshot.stats.repositories} repositories from ${snapshot.stats.people_with_cached_repositories} people`,
-    `- ${snapshot.stats.repositories_with_ai_summary} repositories include a cached Apex AI summary`,
+    `- ${snapshot.stats.repositories_with_ai_summary} repositories include a cached AI summary`,
     `- ${snapshot.stats.total_stars} total stars and ${snapshot.stats.total_forks} total forks`,
     `- Most recent cached push: ${snapshot.stats.most_recent_push || "unknown"}`,
     `- Top primary languages: ${snapshot.stats.primary_languages
@@ -255,7 +256,7 @@ function toMarkdown(snapshot) {
     lines.push(
       `- GitHub: ${person.github_url || "unknown"}`,
       `- Repositories: ${group.repository_count}`,
-      `- Last Apex sync: ${person.last_synced_at || "unknown"}`,
+      `- Last sync: ${person.last_synced_at || "unknown"}`,
     );
     if (person.tags.length) lines.push(`- Tags: ${person.tags.join(", ")}`);
     lines.push("");
@@ -275,7 +276,7 @@ function toMarkdown(snapshot) {
       const aiLines = summaryLines(repo.ai_summary);
       if (aiLines.length) {
         lines.push(
-          `- Apex summary model: ${repo.ai_summary.model || "unknown"}`,
+          `- Summary model: ${repo.ai_summary.model || "unknown"}`,
           ...aiLines,
         );
       }

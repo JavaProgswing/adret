@@ -4,7 +4,7 @@ import AppIcon from '../ui/AppIcon.jsx';
 import {Tile} from '../ui/Art.jsx';
 import {prettyAppName} from '../../lib/appName.js';
 import {showUndo} from '../../lib/celebrate.js';
-import {duration} from './PlanProgress.jsx';
+import {shortTime as duration} from '../../lib/shortTime.mjs';
 
 const HOUR=3600000;
 const clock=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
@@ -46,13 +46,13 @@ export default function DayRecap({date,areas,go}){
   useEffect(()=>{
     setDay(null);setError('');load();
     const off=api.quick.onChanged?.(load),timer=api.timer.onUpdate?.(load),changed=api.focus.onChanged?.(load);
-    window.addEventListener('apex:tasks-changed',load);
-    return()=>{off?.();timer?.();changed?.();window.removeEventListener('apex:tasks-changed',load);};
+    window.addEventListener('adret:tasks-changed',load);
+    return()=>{off?.();timer?.();changed?.();window.removeEventListener('adret:tasks-changed',load);};
   },[load]);
   if(!day||day.date!==date)return error?<div className="product-notice error" role="alert">{error}</div>:null;
   async function act(fn){
     setBusy(true);setError('');
-    try{const r=await fn();if(r?.ok===false)throw Error(r.error);window.dispatchEvent(new Event('apex:tasks-changed'));return true;}
+    try{const r=await fn();if(r?.ok===false)throw Error(r.error);window.dispatchEvent(new Event('adret:tasks-changed'));return true;}
     catch(e){setError(said(e));return false;}
     finally{setBusy(false);}
   }
@@ -74,10 +74,5 @@ export default function DayRecap({date,areas,go}){
       </article>)}
       {day.more>0&&<button type="button" className="ghost small" onClick={()=>go('tasks')}>{day.more} more in Tasks</button>}
     </section>}
-    {day.missed.length>0&&!day.running&&<section className="work-list"><header><h2>Not started</h2></header>
-      {day.missed.map(a=><article className="work-row" key={a.id}><Tile of={[a.title]} other="book"/>
-        <div className="row-text"><strong>{a.title}</strong>{a.next&&<small>{a.next}</small>}</div>
-        <button type="button" className="ghost small" disabled={busy} onClick={async()=>{if(await act(()=>api.focus.start({mode:'focus',title:a.title,outcome:a.next||a.title,lane_id:a.id,planned_minutes:a.minutes,checkin_minutes:Number(localStorage.getItem('apex.block.check')??10)})))go('focus');}}>Start {a.minutes} min</button>
-      </article>)}</section>}
   </div>;
 }

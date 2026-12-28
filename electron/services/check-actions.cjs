@@ -1,4 +1,4 @@
-// The answers a check-in offers. The card over other apps and the one inside Apex share this list.
+// The answers a check-in offers. The card over other apps and the one inside Adret share this list.
 const START=25;
 function actionsFor(item){
   const running=!!item?.data?.started_at;

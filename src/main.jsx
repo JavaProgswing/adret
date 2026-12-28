@@ -1,3 +1,4 @@
+import "./lib/moved.js";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
@@ -25,7 +26,12 @@ import "./styles/overlay.css";
 import "./styles/quick.css";
 import "./styles/tasks.css";
 import "./styles/shield.css";
+import "./styles/cards.css";
+import "./styles/hello.css";
+import "./styles/stack.css";
 import "./styles/controls.css";
+import "./styles/pages.css";
+import "./styles/motion.css";
 
 // The focus HUD runs in its own transparent BrowserWindow loaded at
 // index.html#overlay. Render the tiny <Overlay> there instead of the full app,
@@ -46,6 +52,11 @@ if (isCapture || isOverlay) {
   applyTheme();
   followThemeChanges();
 }
+
+// Moving pictures stand still while Adret saves power.
+const showSaver = (power) => document.documentElement.toggleAttribute("data-saver", !!power?.why);
+window.adret?.power?.state().then(showSaver).catch(() => {});
+window.adret?.power?.onChanged(showSaver);
 
 if (!isOverlay) installSelectMenu();
 

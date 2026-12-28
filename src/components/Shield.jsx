@@ -49,8 +49,9 @@ function Picker({ picked, onToggle, disabled, label }) {
           onKeyDown={(e) => { if (e.key === "Enter" && typed) { e.preventDefault(); onToggle(rows.length && !known && rows[0].app.startsWith(typed) ? rows[0].app : typed); setQuery(""); } }} />
         <div className="shield-found">
           {typed && !known && <button type="button" onClick={() => { onToggle(typed); setQuery(""); }}><Glyph kind="link" size={20} /><b>{query.trim()}</b><small>Website</small></button>}
-          {rows.slice(0, 24).map((a) => <button key={a.app} type="button" aria-pressed={picked.includes(a.app)} onClick={() => onToggle(a.app)}>
-            <AppIcon app={a.app} size={20} /><b>{prettyAppName(a.app)}</b>{a.open && <small>Open</small>}<i aria-hidden="true" /></button>)}
+          {[["Open now", rows.filter((a) => a.open)], ["Used lately", rows.filter((a) => !a.open)]].map(([title, list]) => list.length > 0 && <div key={title} role="group" aria-label={title}><h5>{title}</h5>
+            {list.slice(0, 16).map((a) => <button key={a.app} type="button" aria-pressed={picked.includes(a.app)} onClick={() => onToggle(a.app)}>
+              <AppIcon app={a.app} size={24} /><b>{prettyAppName(a.app)}</b></button>)}</div>)}
           {apps === null && <p>Looking…</p>}
         </div>
       </Options>
@@ -81,14 +82,14 @@ export default function Shield() {
   }
   async function start() {
     setError("");
-    const minutes = Number(localStorage.getItem("apex.block.focus")) || 25;
+    const minutes = Number(localStorage.getItem("adret.block.focus")) || 25;
     const r = await api.focus.start({ mode: "focus", title: "Focus", outcome: "Focus", planned_minutes: minutes, checkin_minutes: 0 }).catch((e) => ({ ok: false, error: e.message }));
     if (r?.ok === false) setError(r.error);
   }
   const fixed = !!data.fixed, on = data.mode !== "off", session = data.session;
   const key = data.only ? "allowed" : "blocked", picked = data[key];
   const toggle = (app) => save({ [key]: picked.includes(app) ? picked.filter((a) => a !== app) : [...picked, app] });
-  const minutes = Number(localStorage.getItem("apex.block.focus")) || 25;
+  const minutes = Number(localStorage.getItem("adret.block.focus")) || 25;
   return (
     <section className="shield-page" aria-label="Focus protection">
       <header className="shield-head"><h2>During focus timers</h2>
@@ -102,7 +103,8 @@ export default function Shield() {
           <Scene mode={m.key} /><strong>{m.label}</strong><small>{m.text}</small></label>)}
       </div>
       {error && <div className="product-notice error" role="alert">{error}</div>}
-      {on && <div className="shield-rules">
+      {(on || data.pulls.length > 0) && <div className="shield-two">
+      {on && <section className="shield-rules shield-card" aria-label="What to block">
         <SegmentedTabs label="What to block" value={data.only ? "only" : "some"} onChange={(k) => !fixed && save({ only: k === "only" })}
           items={[{ key: "some", label: "Block distractions" }, { key: "only", label: "Allow only my apps" }]} />
         {!data.only && <div className="shield-kinds">{data.groups.map((g) => <label key={g.key} data-on={g.on || undefined}>
@@ -111,12 +113,13 @@ export default function Shield() {
         <div className="shield-list"><span>{data.only ? "Allowed" : "Also block"}</span>
           <Chips items={picked} disabled={fixed} onRemove={toggle} />
           <Picker key={key} label={picked.length ? "Add" : data.only ? "Choose apps" : "Add an app or website"} picked={picked} onToggle={toggle} disabled={fixed} /></div>
+      </section>}
+      {data.pulls.length > 0 && <section className="shield-pulls shield-card"><h3>Pulled you away this week</h3>
+        {data.pulls.map((p) => <div key={p.app + p.site}><AppIcon app={p.app} size={28} /><p><span>{p.site || prettyAppName(p.app)}{p.site && <small>in {prettyAppName(p.app)}</small>}</span><strong>{p.times === 1 ? "Once" : p.times + " times"}</strong>
+          <i><b style={{ width: p.times / most * 100 + "%" }} /></i></p></div>)}</section>}
       </div>}
       {fixed && (ending ? <p className="shield-end"><span>End this block now?</span><button type="button" className="ghost small" onClick={() => { setEnding(false); api.focus.emergencyStop(); }}>End it</button><button type="button" className="link-button" onClick={() => setEnding(false)}>Keep going</button></p>
         : <button type="button" className="link-button shield-end" onClick={() => setEnding(true)}>Emergency stop</button>)}
-      {data.pulls.length > 0 && <div className="shield-pulls"><h3>Pulled you away this week</h3>
-        {data.pulls.map((p) => <div key={p.app + p.site}><AppIcon app={p.app} size={24} /><span>{p.site || prettyAppName(p.app)}{p.site && <small>{prettyAppName(p.app)}</small>}</span>
-          <i><b style={{ width: p.times / most * 100 + "%" }} /></i><strong>{p.times}×</strong></div>)}</div>}
     </section>
   );
 }

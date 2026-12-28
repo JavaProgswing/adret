@@ -1,14 +1,12 @@
-// Apex — Electron main process.
+// Adret — Electron main process.
 // Boots a BrowserWindow, wires all IPC handlers, owns all Node-side services.
 
 const {
   app,
   BrowserWindow,
   ipcMain,
-  protocol,
   dialog,
   shell,
-  net,
   session,
   Notification,
   globalShortcut,
@@ -18,14 +16,16 @@ const {
 } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
-const { pathToFileURL } = require("node:url");
 const { execFile } = require("node:child_process");
 
+const { NAME, isSelf } = require("./brand.cjs");
+const moved = require("./moved.cjs");
 const isDev = process.env.NODE_ENV === "development";
 if (process.platform === "win32") {
-  app.setAppUserModelId("in.apex.app");
+  app.setAppUserModelId("dev.adret.app");
 }
-app.setName("Apex");
+app.setName(NAME);
+if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", moved.folder(path.join(app.getPath("appData"), moved.OLD), path.join(app.getPath("appData"), NAME.toLowerCase())));
 
 // Electron is a GUI process; spawning `chcp` here opened a short-lived cmd
 // window on some Windows installs. Source and logs are already UTF-8, so no
@@ -33,7 +33,7 @@ app.setName("Apex");
 
 // ---- Services (lazy-loaded so startup stays snappy) --------------------------
 const db = require("./services/db.cjs");
-const apexAssistant=require("./services/assistant.cjs");
+const adretAssistant=require("./services/assistant.cjs");
 const accountability=require("./services/accountability.cjs");
 const journalDrafts = require("./services/journal-drafts.cjs").createJournalDrafts(db);
 const journalMedia = require("./services/journal-media.cjs");
@@ -43,13 +43,12 @@ const journalAudio = require("./services/journal-audio.cjs");
 const lanHub = require("./services/lan-hub.cjs");
 ipcMain.handle("lanHub:status", () => lanHub.status());
 ipcMain.handle("lanHub:setEnabled", (_e, on) => lanHub.setEnabled(!!on));
+ipcMain.handle("lanHub:setAfar", (_e, on) => lanHub.setAfar(!!on));
 ipcMain.handle("lanHub:newCode", () => lanHub.newCode());
 ipcMain.handle("lanHub:unlink", (_e, id) => lanHub.unlink(String(id || "")));
 const timetable = require("./services/timetable.cjs");
-const calendar = require("./services/calendar.cjs");
 const ollama = require("./services/ollama.cjs");
 const github = require("./services/github.cjs");
-const nexttechlab = require("./services/nexttechlab.cjs");
 const backup = require("./services/backup.cjs");
 const activity = require("./services/activity.cjs");
 const activityTracker = require("./services/activityTracker.cjs");
@@ -91,7 +90,7 @@ let appCloseLogged = false;
 
 // Visual QA can run beside the user's installed/tray instance without
 // terminating it. The opt-in environment flag is never set in normal builds.
-const isolatedPreview = process.env.APEX_ISOLATED_PREVIEW === "1";
+const isolatedPreview = process.env.ADRET_ISOLATED_PREVIEW === "1";
 const hasSingleInstanceLock = isolatedPreview || app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
   app.quit();
@@ -121,7 +120,7 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: "#0a0a0b",
-    title: "Apex",
+    title: "Today",
     show: !startHidden,
     autoHideMenuBar: true,
     icon: getAppIcon(),
@@ -180,7 +179,7 @@ function createWindow() {
   mainWindow.on("session-end",()=>logAppCloseOnce("windows-session-end"));
   mainWindow.on("close", (event) => {
     if (isQuitting) return;
-    // Tray mode first: the X only hides the window — Apex keeps running and
+    // Tray mode first: the X only hides the window — Adret keeps running and
     // tracking, so no close reason is owed for that.
     let wantTray = false;
     try { wantTray = db.getSetting("ui.minimizeToTray") === "1"; } catch {}
@@ -254,7 +253,7 @@ function createTray() {
     // Linux only opens a menu that was set beforehand.
     if (process.platform === "linux") tray.setContextMenu(buildTrayMenu());
   } catch (err) {
-    console.warn("[apex] tray init failed:", err.message);
+    console.warn("[adret] tray init failed:", err.message);
     destroyTray();
   }
 }
@@ -275,6 +274,7 @@ function trayState() {
   });
   read("tasks", () => db.tasksForToday().filter((t) => !t.completed && (t.kind || "task") === "task").slice(0, 5));
   read("due", () => notifier.inbox().items.filter((i) => i.due).length);
+  read("saver", () => powerSaver.state().mode === "on");
   read("pausedUntil", () => notifier.getStatus().pausedUntil);
   return state;
 }
@@ -285,7 +285,7 @@ function buildTrayMenu() {
   const goTo = (target) => { focusMainWindow(); if (target) emit("nav:goto", target); };
   // A refused start or stop has no window to explain itself in.
   const run = (work) => Promise.resolve().then(work)
-    .then((r) => { if (r?.ok === false) throw Error(r.error || "Apex could not do that."); })
+    .then((r) => { if (r?.ok === false) throw Error(r.error || "That did not work."); })
     .catch((e) => notifier.fire({ title: "Timer unchanged", body: e.message, kind: "timer-tray" }));
   const begin = (value) => run(async () => {
     const r = await focusAssist.start(value, (p) => startTimerFromUI(null, p));
@@ -300,6 +300,7 @@ function buildTrayMenu() {
     extend: (timer, minutes) => run(() => extendCurrentTimer(minutes, timer.started_at)),
     stop: (timer) => run(() => stopCurrentTimer(timer.started_at)),
     pause: (until) => notifier.pause(until),
+    saver: () => powerSaver.toggle(),
     quit: () => { isQuitting = true; app.quit(); },
   }, (name) => {
     const img = nativeImage.createFromPath(path.join(__dirname, "assets", "menu", `${name}.png`));
@@ -341,10 +342,13 @@ function loginItemOptions(minimised) {
 }
 
 function applyAutostartFromSettings() {
+  // A copy with its own data folder must not change how the installed Adret starts.
+  if (process.env.ADRET_DB_DIR) return;
   try {
     const want = db.getSetting("ui.autostart") === "1";
     const minimised = db.getSetting("ui.minimizeToTray") === "1";
     const loginItem = loginItemOptions(minimised);
+    if (!db.getSetting("name.login")) { app.setLoginItemSettings({ name: moved.OLD_ID, openAtLogin: false, path: loginItem.path, args: loginItem.args }); db.setSetting("name.login", "1"); }
     // openAsHidden hides the window at login on macOS; on Windows we
     // approximate it by setting `--launched-at-login` and letting
     // createWindow check it.
@@ -356,7 +360,7 @@ function applyAutostartFromSettings() {
       enabled: want,
     });
   } catch (err) {
-    console.warn("[apex] applyAutostartFromSettings:", err.message);
+    console.warn("[adret] applyAutostartFromSettings:", err.message);
   }
 }
 
@@ -383,36 +387,6 @@ function startupStatusSnapshot() {
   };
 }
 
-// Register a custom `apex-img://` protocol so the renderer can display
-// timetable PNGs that live outside the app bundle without triggering
-// file:// restrictions. Uses the modern protocol.handle API (Electron 32+).
-function registerTimetableProtocol() {
-  protocol.handle("apex-img", (request) => {
-    try {
-      const raw = decodeURIComponent(request.url.replace(/^apex-img:\/\//, ""));
-      // Normalize: strip leading slashes, convert back-slashes to forward.
-      const cleaned = raw.replace(/^\/+/, "").replace(/\\/g, "/");
-      const fileUrl = pathToFileURL(cleaned).toString();
-      return net.fetch(fileUrl);
-    } catch (err) {
-      console.error("[apex-img] protocol error", err);
-      return new Response("protocol error: " + err.message, { status: 500 });
-    }
-  });
-}
-// Schemes that serve local resources must be declared privileged before app ready.
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: "apex-img",
-    privileges: {
-      secure: true,
-      supportFetchAPI: true,
-      stream: true,
-      bypassCSP: true,
-    },
-  },
-]);
-
 // Detect "launched at login" so we know whether to open the window
 // hidden. Set by setLoginItemSettings({ args: ["--launched-at-login"] }).
 if (process.argv.includes("--launched-at-login")) {
@@ -421,7 +395,6 @@ if (process.argv.includes("--launched-at-login")) {
 
 if (hasSingleInstanceLock) {
 app.whenReady().then(async () => {
-  registerTimetableProtocol();
   try {
     await db.init();
   } catch (err) {
@@ -430,7 +403,7 @@ app.whenReady().then(async () => {
     console.error("[db] init failed:", err);
     try {
       const { dialog } = require("electron");
-      dialog.showErrorBox("Apex — database error", String(err?.stack || err));
+      dialog.showErrorBox(NAME + ": the database did not open", String(err?.stack || err));
     } catch {}
     app.exit(1);
     return;
@@ -447,14 +420,8 @@ app.whenReady().then(async () => {
   // "hold" lock survives a quit. Soft + reversible — only kills processes
   // launched from locked folders while goals are unmet.
   try { folderLock.init(emit); folderLock.setHooks({ escalate: flashFocusWindow }); folderLock.resume(); } catch (e) { console.error("[folderLock] init failed:", e); }
-  // One-time: prefer the cloud model for speed. Flips a previously local-only
-  // pick to cloud-first Auto (reversible in Settings → Recall → Advanced).
-  try {
-    if (!db.getSetting("recall.cloudPrefMigrated")) {
-      if (db.getSetting("recall.model") === "local") db.setSetting("recall.model", "auto");
-      db.setSetting("recall.cloudPrefMigrated", "1");
-    }
-  } catch {}
+  // A focus block that was running when the app closed goes on being recorded.
+  try { require("./services/recall-focus.cjs").carry(db); const running = db.getActiveTimer(); if (running) recordFocus(running); } catch (e) { console.warn("[recall] resume:", e.message); }
   try { if (db.getSetting("overlay.enabled") === "1") createOverlayWindow(); } catch (e) { console.error("[overlay] init failed:", e); }
   // Create the system-tray icon ONLY if the user opted in. We keep it
   // off by default so the app doesn't grow a tray icon nobody asked for.
@@ -506,7 +473,7 @@ app.whenReady().then(async () => {
   try {
     startBriefMonitor();
   } catch (e) { console.warn("[brief] monitor skipped:", e.message); }
-  // [sentinel] test feature — see patches/sentinel-mode.patch to revert.
+  // [sentinel] test feature
   try {
     sentinel.attach({ emit, notify: ({ title, body }) => notifier.fire({ title, body, kind: "sentinel" }) });
     sentinel.startRemoteWatch();
@@ -546,13 +513,19 @@ app.whenReady().then(async () => {
   const keepFresh = () => {
     require("./services/contests.cjs").refresh().catch(() => {});
     try { if (cp.selfDue()) cp.fetchSelf().catch(() => {}); } catch (e) { console.warn("[cp] refresh:", e.message); }
-    try { if (srm.due()) academia().sync().then((r) => {
-      emit("srm:changed");
-      if (r?.newCourses) notifier.fire({ title: "New classes on Academia", body: `${r.courses} courses are in your schedule${r.semester ? `, semester ${r.semester}` : ""}`, kind: "schedule" });
-    }).catch(() => {}); } catch (e) { console.warn("[srm] refresh:", e.message); }
+    try { if (db.getSetting("cp.leetcode")) require("./services/lc-library.cjs").refresh().catch(() => {}); } catch (e) { console.warn("[leetcode] problems:", e.message); }
+    try {
+      for (const id of plugins.due()) pluginRun().sync(id).then((r) => {
+        emit("plugins:changed", id);
+        if (r?.newCourses) notifier.fire({ title: `New classes on ${plugins.find(id).name}`, body: `${r.courses} courses are in your schedule${r.label ? `, ${r.label.toLowerCase()}` : ""}`, kind: "schedule" });
+        else if (r?.added) notifier.fire({ title: `New on ${plugins.find(id).name}`, body: `${r.added} assignment${r.added === 1 ? " is" : "s are"} in your tasks`, kind: "tasks" });
+      }).catch(() => {});
+    } catch (e) { console.warn("[plugins] refresh:", e.message); }
   };
   setTimeout(keepFresh, 15_000);
-  setInterval(keepFresh, 10 * 60_000);
+  // Every ten minutes, or once an hour while saving power.
+  const unhurried = (work) => { let turn = 0; return () => { if (!powerSaver.active() || ++turn % 6 === 0) work(); }; };
+  setInterval(unhurried(keepFresh), 10 * 60_000);
 
   // Publish the points snapshot so the phone shows the same level and badges.
   const pushProgress = async () => {
@@ -565,7 +538,7 @@ app.whenReady().then(async () => {
     }).catch(() => {});
   };
   setTimeout(pushProgress, 20_000);
-  setInterval(pushProgress, 10 * 60_000);
+  setInterval(unhurried(pushProgress), 10 * 60_000);
 
   // A change made on the phone over Wi-Fi reaches the cloud copy soon after, once.
   let pushSoon = null;
@@ -595,14 +568,14 @@ app.whenReady().then(async () => {
   try { startObsidianScheduler(); } catch (e) { console.warn("[obsidian] scheduler skipped:", e.message); }
 
   // Global Ctrl/Cmd+Shift+N — pop the quick-capture modal in the renderer
-  // even when Apex is in the background. We don't bind plain Ctrl+N so we
+  // even when Adret is in the background. We don't bind plain Ctrl+N so we
   // don't fight common browser/OS shortcuts.
   try {
     const accelerators = ["CommandOrControl+Shift+N", "Alt+Shift+N"];
     for (const acc of accelerators) {
       globalShortcut.register(acc, () => {
         // Default: a small popup over whatever you're doing; the main window stays put.
-        // capture.popup = "0" restores the old behaviour (raise Apex + in-app modal).
+        // capture.popup = "0" restores the old behaviour (raise Adret + in-app modal).
         if (db.getSetting("capture.popup") !== "0" && showCaptureWindow()) return;
         if (mainWindow && !mainWindow.isDestroyed()) {
           if (mainWindow.isMinimized()) mainWindow.restore();
@@ -626,8 +599,10 @@ app.whenReady().then(async () => {
     const notifier = require("./services/notifier.cjs");
     notifier.attach(Notification,require('./services/desktop-alert.cjs').popup);
     require('electron').powerMonitor.on('resume',()=>setTimeout(notifier.tick,1000).unref());
+    notifier.watchTimer(() => !!overlayShown?.showing() || !!mainWindow?.isFocused?.());
     notifier.onClick(({ kind, payload, action }) => {
-      // An answer on the card is handled where the user is. Apex only opens when asked to.
+      if (kind === "timer-expired" && action) { if (action !== "dismiss") afterTimer(action, payload?.timer).catch((e) => console.warn("[timer] next block:", e.message)); return; }
+      // An answer on the card is handled where the user is. Adret only opens when asked to.
       if (kind === "accountability" && action) { answerCheck({ id: payload?.eventId, action }).catch((e) => notifier.fire({ kind: "accountability", title: "That did not work", body: e.message, payload: {} })); return; }
       if (kind === "obsidian-weekly" && payload?.uri) { shell.openExternal(payload.uri); return; }
       if (kind === "contest" && payload?.url) { shell.openExternal(payload.url); return; }
@@ -655,8 +630,11 @@ app.whenReady().then(async () => {
     startAccountability();
   } catch (e) { console.warn("[notifier] startup skipped:", e.message); }
 
+  // Know this PC's graphics card and memory before a model is picked.
+  require("./services/ai-setup.cjs").hardware().catch((e) => console.warn("[ai] hardware:", e.message));
+
   // Auto-launch Ollama only when the user explicitly opts in. Starting a
-  // third-party daemon on every Apex launch is expensive and surprising.
+  // third-party daemon on every Adret launch is expensive and surprising.
   try {
     const autoStartSetting = db.getSetting("ollama.autoStart");
     const autoStart = autoStartSetting === "true" || autoStartSetting === "1";
@@ -668,11 +646,19 @@ app.whenReady().then(async () => {
     }
   } catch (e) { console.warn("[ollama] autostart skipped:", e.message); }
 
+  powerSaver.start({ power: require("electron").powerMonitor, fullscreen: foregroundProbe.isFullscreen, changed: (state) => emit("power:changed", state) });
+
+  // Load the chat model once, briefly, so its file is in memory and the first question
+  // does not wait for the disk. Skipped while saving power and when another model is in use.
+  setTimeout(()=>{
+    try{require('./services/workspace-reflection.cjs').warm({keep:'45s'});}catch{/* optional */}
+  },40000).unref();
+
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 }).catch((err) => {
-  console.error("[apex] whenReady failed:", err);
+  console.error("[adret] whenReady failed:", err);
   app.exit(1);
 });
 }
@@ -809,7 +795,7 @@ function createOverlayWindow() {
 // Search, ask and add from anywhere. Spotlight-style: top-centre of the display under the mouse, hides on Esc,
 // on save or when it loses focus. Renders index.html#capture.
 const CAPTURE_W = 720;
-const CAPTURE_H = 560; // room for results and answers; the transparent rest closes the popup when clicked
+const CAPTURE_H = 644; // room for results and answers; the transparent rest closes the popup when clicked
 function createCaptureWindow() {
   if (captureWindow && !captureWindow.isDestroyed()) return captureWindow;
   captureWindow = new BrowserWindow({
@@ -844,6 +830,8 @@ function showCaptureWindow(open = {}) {
     if (win.webContents.isLoading()) win.webContents.once("did-finish-load", send); else send();
     win.show();
     win.focus();
+    // Windows can hand over the window without its page, and then typing goes nowhere.
+    win.webContents.focus();
     return true;
   } catch (e) {
     console.warn("[capture] popup failed, falling back to main window:", e.message);
@@ -856,7 +844,7 @@ ipcMain.handle("capture:hide", () => {
 });
 ipcMain.handle("capture:show", () => ({ ok: showCaptureWindow() }));
 
-// The quick bar works the same in the popup and inside Apex.
+// The quick bar works the same in the popup and inside Adret.
 ipcMain.handle("quick:find", (_e, text) => require("./services/quick-search.cjs").find(text));
 // The text is read again here, so a window can only ask for what the user typed.
 ipcMain.handle("quick:apply", async (e, input) => {
@@ -886,7 +874,7 @@ ipcMain.handle("tasks:lists", () => db.taskLists());
 ipcMain.handle("tasks:save-lists", (_e, lists) => attempt(() => ({ ok: true, lists: db.saveTaskLists(lists) })));
 ipcMain.handle("tasks:typical", (_e, category) => require("./services/suggest.cjs").typical(category));
 ipcMain.handle("quick:changed", () => { emit("focus:changed"); emit("quick:changed"); return { ok: true }; });
-// Bring Apex forward on one item: { route } or { open: { kind, id, title } }.
+// Bring Adret forward on one item: { route } or { open: { kind, id, title } }.
 ipcMain.handle("quick:open", (_e, target) => {
   try { if (captureWindow && !captureWindow.isDestroyed()) captureWindow.hide(); } catch {}
   focusMainWindow();
@@ -1061,7 +1049,7 @@ function armFocusFromPlanner(action) {
     if (action.type === "zen") {
       const session = db.startZenSession({
         title: action.title, mode: "relaxed",
-        planned_minutes: action.minutes, note: "Armed by Apex planner agent",
+        planned_minutes: action.minutes, note: "Started by the planner",
       });
       const timerRow = db.startTimer({
         kind: "study", category: "productive", title: session.title,
@@ -1261,21 +1249,21 @@ ipcMain.handle("agent:notify", (_e, { title, body, kind, payload } = {}) => {
 });
 
 // ── Notes (second brain) ─────────────────────────────────────────────────────
-ipcMain.handle("notes:list", (_e, opts) => { try { return notes.list(opts || {}); } catch (e) { return []; } });
-ipcMain.handle("notes:get", (_e, id) => { try { return notes.get(id); } catch (e) { return null; } });
+ipcMain.handle("notes:list", (_e, opts) => { try { return notes.list(opts || {}); } catch { return []; } });
+ipcMain.handle("notes:get", (_e, id) => { try { return notes.get(id); } catch { return null; } });
 ipcMain.handle("notes:create", (_e, p) => { try { return notes.create(p || {}); } catch (e) { return { error: e.message }; } });
 ipcMain.handle("notes:update", (_e, { id, patch }) => { try { return notes.update(id, patch || {}); } catch (e) { return { error: e.message }; } });
 ipcMain.handle("notes:delete", (_e, id) => { try { return notes.remove(id); } catch (e) { return { ok: false, error: e.message }; } });
-ipcMain.handle("notes:search", async (_e, { query, limit }) => { try { return await notes.search(query, { limit }); } catch (e) { return []; } });
+ipcMain.handle("notes:search", async (_e, { query, limit }) => { try { return await notes.search(query, { limit }); } catch { return []; } });
 const noteLists = (run) => async (_e, input) => { try { return await run(require("./services/note-lists.cjs"), input); } catch (e) { return { error: e.message }; } };
 ipcMain.handle("notes:lists", noteLists((l) => l.overview()));
 ipcMain.handle("notes:list-show", noteLists((l, input) => l.show(input)));
 ipcMain.handle("notes:list-edit", noteLists((l, input) => l.edit(input)));
 ipcMain.handle("notes:list-undo", noteLists((l) => l.undo()));
 ipcMain.handle("notes:list-new", noteLists((l, title) => l.create(title)));
-ipcMain.handle("notes:tags", () => { try { return notes.tags(); } catch (e) { return []; } });
+ipcMain.handle("notes:tags", () => { try { return notes.tags(); } catch { return []; } });
 ipcMain.handle("notes:reindex", async () => { try { return await notes.reindex(); } catch (e) { return { ok: false, error: e.message }; } });
-ipcMain.handle("notes:vaultStatus", () => { try { return notes.vaultStatus(); } catch (e) { return { enabled: false }; } });
+ipcMain.handle("notes:vaultStatus", () => { try { return notes.vaultStatus(); } catch { return { enabled: false }; } });
 ipcMain.handle("notes:pickVault", async () => {
   try {
     const r = await dialog.showOpenDialog(mainWindow, {
@@ -1530,14 +1518,42 @@ ipcMain.handle("dialog:pickFile", async (_e, filters) => {
 const workspace = require("./services/workspace.cjs");
 const workspaceReflection = require("./services/workspace-reflection.cjs");
 ipcMain.handle('practice:contests',()=>require('./services/contests.cjs').upcoming().slice(0,3));
-ipcMain.handle('practice:catalog',(_e,p)=>require('./services/practice-catalog.cjs').catalog(p));
+const lcLibrary=()=>require('./services/lc-library.cjs'),lcSession=()=>require('./services/lc-session.cjs');
+let lcFilling=null;
+ipcMain.handle('practice:picks',async(_e,p={})=>{
+  const picks=require('./services/practice-picks.cjs');
+  if(p.source==='codeforces'){
+    const {rows,stale,at}=await require('./services/practice-catalog.cjs').catalog({platform:'codeforces',target:p.target});
+    return {...picks.codeforces({...p,bank:rows,submissions:cp.selfCached()?.codeforces?.submissions||[]}),stale,at};
+  }
+  // The first time, the whole list is still on its way. The page starts with the built-in problems and asks again.
+  if(!lcLibrary().rows().length){
+    lcFilling??=lcLibrary().refresh().catch(e=>{console.warn('[leetcode] problems:',e.message);}).finally(()=>{setTimeout(()=>{lcFilling=null;},60e3);});
+    return {rows:[],filling:true};
+  }
+  return picks.leetcode(p);
+});
+ipcMain.handle('practice:search',(_e,text)=>lcLibrary().search(text));
+ipcMain.handle('practice:lookup',(_e,slugs)=>lcLibrary().lookup(slugs));
+ipcMain.handle('leetcode:solved',()=>lcLibrary().solvedRows());
+ipcMain.handle('leetcode:state',()=>lcSession().state());
+ipcMain.handle('leetcode:sync',()=>lcSession().sync());
+ipcMain.handle('leetcode:signIn',()=>lcSession().signIn(mainWindow));
+ipcMain.handle('leetcode:signOut',()=>lcSession().signOut());
+ipcMain.handle('leetcode:forget',()=>lcSession().forget());
+ipcMain.handle('leetcode:fromBrowser',()=>lcSession().fromBrowser());
+ipcMain.handle('leetcode:stopBrowser',()=>lcSession().stopBrowser());
+ipcMain.handle('leetcode:fromText',(_e,text)=>lcSession().fromText(text));
 for (const method of ['list','record','remove','accepted']) {
-  ipcMain.handle('practice:'+method,(_e,value)=>require('./services/practice.cjs')[method](value));
+  ipcMain.handle(`practice:${method}`,(_e,value)=>require('./services/practice.cjs')[method](value));
 }
 ipcMain.handle('study:list',()=>require('./services/study.cjs').list());
 ipcMain.handle('study:change',(_e,payload)=>require('./services/study.cjs').change(payload));
 for (const name of ["list", "milestones", "projectStep", "stepStatus", "nextTask", "saveLane", "saveResource", "resourceToTask", "pick", "savePerson", "review", "starterPlan", "daily", "saveProgress", "recapHistory", "saveRecap", "forgetRecap", "moveLane"]) {
   ipcMain.handle(`workspace:${name}`, (_e, ...args) => workspace[name](...args));
+}
+for (const name of ["taskCounts", "clearTasks", "removeLane", "clearLanes", "removeStep", "removeItem"]) {
+  ipcMain.handle(`tidy:${name}`, (_e, value) => require("./services/tidy.cjs")[name](value ?? undefined));
 }
 ipcMain.handle("workspace:reflect", (_e, value) => workspaceReflection.reflect(value));
 for (const name of ['saveSettings','saveBreak','removeBreak']) {
@@ -1585,13 +1601,13 @@ ipcMain.handle("tasks:export", async (_e, options = {}) => {
   const rows = db.listTasks({ kind });
   const extension = format === "md" ? "md" : format;
   const result = await dialog.showSaveDialog(mainWindow, {
-    title: "Export Apex tasks",
-    defaultPath: "apex-tasks-" + today() + "." + extension,
+    title: "Export tasks",
+    defaultPath: "adret-tasks-" + today() + "." + extension,
     filters: [
       {
         name:
           format === "json"
-            ? "Apex JSON"
+            ? "JSON"
             : format === "csv"
               ? "Spreadsheet CSV"
               : "Markdown checklist",
@@ -1639,7 +1655,7 @@ function lockDayNotes() {
   if (!db.hasDayNotePasscode()) return;
   const errors = journalDrafts.flush();
   _dayNotesUnlockedUntil = 0;
-  apexAssistant.clear(undefined,true);
+  adretAssistant.clear(undefined,true);
   for (const error of errors) console.warn("[journal] draft save failed:", error.message);
   emit("journal:locked", { saveFailed: errors.length > 0 });
 }
@@ -1661,27 +1677,27 @@ function guardAny(_date) {
 }
 
 const assistantAccess=()=>db.hasDayNotePasscode()&&guardAny();
-ipcMain.handle('assistant:quickAnswer',(_e,message)=>apexAssistant.quickAnswer(message));
-ipcMain.handle('assistant:preferences',()=>apexAssistant.preferences());
-ipcMain.handle('assistant:savePreferences',(_e,value)=>apexAssistant.savePreferences(value));
-ipcMain.handle('assistant:guidance',(_e,value)=>apexAssistant.guidance(value));
+ipcMain.handle('assistant:quickAnswer',(_e,message)=>adretAssistant.quickAnswer(message));
+ipcMain.handle('assistant:preferences',()=>adretAssistant.preferences());
+ipcMain.handle('assistant:savePreferences',(_e,value)=>adretAssistant.savePreferences(value));
+ipcMain.handle('assistant:guidance',(_e,value)=>adretAssistant.guidance(value));
 ipcMain.handle('assistant:warm',()=>require('./services/workspace-reflection.cjs').warm());
 ipcMain.handle('assistant:perform',async(e,input)=>{
-  const receipt=await apexAssistant.perform(input,e.sender.id,p=>startTimerFromUI(e,p));
+  const receipt=await adretAssistant.perform(input,e.sender.id,p=>startTimerFromUI(e,p));
   if(!receipt.dismissed)emit('focus:changed');
   return receipt;
 });
-ipcMain.handle('assistant:models',()=>apexAssistant.models());
-ipcMain.handle('assistant:history',()=>apexAssistant.history());
-ipcMain.handle('assistant:restore',(e,id)=>apexAssistant.restore(id,e.sender.id));
-ipcMain.handle('assistant:forget',(e,id)=>apexAssistant.forget(id,e.sender.id));
-ipcMain.handle('assistant:chat',(e,value)=>apexAssistant.chat(value,{
+ipcMain.handle('assistant:models',()=>adretAssistant.models());
+ipcMain.handle('assistant:history',()=>adretAssistant.history());
+ipcMain.handle('assistant:restore',(e,id)=>adretAssistant.restore(id,e.sender.id));
+ipcMain.handle('assistant:forget',(e,id)=>adretAssistant.forget(id,e.sender.id));
+ipcMain.handle('assistant:chat',(e,value)=>adretAssistant.chat(value,{
   owner:e.sender.id,canReadDiary:assistantAccess,
   onToken:text=>{if(!e.sender.isDestroyed())e.sender.send('assistant:partial',{request:value.request,text});},
 }));
-ipcMain.handle('assistant:saveReply',(e,value)=>apexAssistant.saveReply(value,{owner:e.sender.id,canReadDiary:assistantAccess}));
-ipcMain.handle('assistant:cancel',(e,id)=>apexAssistant.cancel(id,e.sender.id));
-ipcMain.handle('assistant:clear',(e,diaryOnly)=>apexAssistant.clear(e.sender.id,diaryOnly===true));
+ipcMain.handle('assistant:saveReply',(e,value)=>adretAssistant.saveReply(value,{owner:e.sender.id,canReadDiary:assistantAccess}));
+ipcMain.handle('assistant:cancel',(e,id)=>adretAssistant.cancel(id,e.sender.id));
+ipcMain.handle('assistant:clear',(e,diaryOnly)=>adretAssistant.clear(e.sender.id,diaryOnly===true));
 ipcMain.handle("dayNotes:get", (_e, date) => {
   const iso = date || today();
   if (!guardAny(iso)) return { locked: true };
@@ -1819,7 +1835,7 @@ ipcMain.handle("dayNotes:transcribe", async (_e, id) => {
   const item = journalMedia.get(id);
   const os = require("node:os");
   const ext = { "audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/mpeg": ".mp3", "audio/wav": ".wav" }[item.mime] || ".webm";
-  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "apex-journal-tx-"));
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "adret-journal-tx-"));
   const file = path.join(dir, `voice${ext}`);
   try {
     await fs.promises.writeFile(file, item.data);
@@ -1853,7 +1869,7 @@ ipcMain.handle("dayNotes:attachments:delete", (_e, id) => {
 });
 ipcMain.handle("dayNotes:hasPasscode", () => ({ set: db.hasDayNotePasscode() }));
 ipcMain.handle("dayNotes:setPasscode", (_e, { passcode }) => {
-  if (!BrowserWindow.fromWebContents(_e.sender)?.isFocused()) return {ok:false,error:'Focus Apex before changing the journal lock'};
+  if (!BrowserWindow.fromWebContents(_e.sender)?.isFocused()) return {ok:false,error:'Click the window before changing the journal lock'};
   if (db.hasDayNotePasscode() && !dayNotesIsUnlocked()) return {ok:false,error:'Unlock with your current passcode or use a recovery code first'};
   try {
     db.setDayNotePasscode(passcode);
@@ -1866,7 +1882,7 @@ ipcMain.handle("dayNotes:setPasscode", (_e, { passcode }) => {
 });
 ipcMain.handle("dayNotes:unlock", (_e, { passcode }) => {
   if (!BrowserWindow.fromWebContents(_e.sender)?.isFocused()) {
-    return { ok: false, error: "Return to Apex before unlocking the journal" };
+    return { ok: false, error: "Click the window before unlocking the journal" };
   }
   if (!db.hasDayNotePasscode()) return { ok: false, error: "No passcode set" };
   if (db.verifyDayNotePasscode(passcode)) {
@@ -1930,7 +1946,7 @@ ipcMain.handle("dayNotes:clearPasscode", (_e, { passcode }) => {
   }
   db.clearDayNotePasscode();
   _dayNotesUnlockedUntil = 0;
-  apexAssistant.savePreferences({diary:false});
+  adretAssistant.savePreferences({diary:false});
   emit('journal:locked', {saveFailed:false});
   return { ok: true };
 });
@@ -1961,14 +1977,43 @@ ipcMain.handle("goals:delete", (_e, id) => db.deleteWeeklyGoal(id));
 ipcMain.handle("goals:incrementProgress", (_e, id, by) => db.incrementGoalProgress(id, by ?? 1));
 ipcMain.handle("goals:resetWeek", () => db.resetWeeklyGoals());
 
-// --- SRM Academia timetable ---
-const srm = require("./services/srm.cjs");
-const academia = () => require("./services/srm-session.cjs");
-ipcMain.handle("srm:state", () => srm.state());
-ipcMain.handle("srm:signIn", () => academia().signIn(mainWindow));
-ipcMain.handle("srm:sync", () => academia().sync());
-ipcMain.handle("srm:setBatch", (_e, value) => srm.setBatch(value));
-ipcMain.handle("srm:signOut", () => academia().signOut());
+// --- plugins ---
+// Plugins read a college's own site. The user signs in there, Adret files what comes back.
+const plugins = require("./services/plugins.cjs");
+const pluginRun = () => require("./services/plugin-run.cjs");
+const pluginHome = () => path.join(process.env.ADRET_DB_DIR || path.join(app.getPath("documents"), "Adret"), "plugins");
+plugins.setHome(pluginHome());
+let chosenPlugin = null;
+const changedPlugin = (id, r) => { emit("plugins:changed", id); return r; };
+ipcMain.handle("plugins:list", () => plugins.list());
+ipcMain.handle("plugins:signIn", (_e, id) => pluginRun().signIn(id, mainWindow).then((r) => changedPlugin(id, r)));
+ipcMain.handle("plugins:sync", (_e, id) => pluginRun().sync(id).then((r) => changedPlugin(id, r)));
+ipcMain.handle("plugins:signOut", (_e, id, options) => pluginRun().signOut(id, options).then((r) => changedPlugin(id, r)));
+ipcMain.handle("plugins:setOn", (_e, id, on) => changedPlugin(id, plugins.setOn(id, on)));
+ipcMain.handle("plugins:setOption", (_e, id, key, value) => {
+  const state = plugins.setOption(id, key, value);
+  return state.connected ? pluginRun().sync(id).then((r) => changedPlugin(id, r)) : changedPlugin(id, state);
+});
+// Shows what a plugin asks for first; it is added only on the second call.
+ipcMain.handle("plugins:choose", async () => {
+  const picked = await dialog.showOpenDialog(mainWindow, { title: "Choose a plugin folder", properties: ["openDirectory"] });
+  if (picked.canceled || !picked.filePaths[0]) return null;
+  const { code, folder, ...about } = plugins.readFolder(picked.filePaths[0]);
+  chosenPlugin = folder;
+  return about;
+});
+ipcMain.handle("plugins:add", () => {
+  if (!chosenPlugin) throw new Error("Choose the folder again.");
+  const state = plugins.add(chosenPlugin);
+  chosenPlugin = null;
+  return changedPlugin(null, state);
+});
+ipcMain.handle("plugins:remove", async (_e, id) => {
+  plugins.remove(id);
+  await pluginRun().signOut(id);
+  return changedPlugin(id, null);
+});
+ipcMain.handle("plugins:openFolder", () => { fs.mkdirSync(pluginHome(), { recursive: true }); return shell.openPath(pluginHome()); });
 
 // --- schedule (timetable replacement) ---
 for(const name of ['saveEvent','removeEvent'])ipcMain.handle(`schedule:${name}`,(_e,value)=>require('./services/workspace-schedule.cjs')[name](value));
@@ -1983,9 +2028,6 @@ ipcMain.handle("schedule:replaceAll", (_e, rows) => db.replaceAllClasses(rows));
 ipcMain.handle("app:version",()=>app.getVersion());
 
 // --- course materials (syllabi etc as Ollama context) ---
-ipcMain.handle("courseMaterials:list", (_e, opts = {}) =>
-  db.listCourseMaterials(opts || {}),
-);
 ipcMain.handle("courseMaterials:context", (_e, opts = {}) => {
   const maxChars = Math.max(500, Math.min(20_000, +opts.maxChars || 6000));
   const items = db.listCourseMaterials({ includeBody: false }) || [];
@@ -1996,38 +2038,101 @@ ipcMain.handle("courseMaterials:context", (_e, opts = {}) => {
     total: items.length,
   };
 });
-ipcMain.handle("courseMaterials:upsert", (_e, p) =>
-  ({ ok: true, id: db.upsertCourseMaterial(p || {}) }),
-);
-ipcMain.handle("courseMaterials:delete", (_e, id) => {
-  db.deleteCourseMaterial(id);
-  return { ok: true };
-});
-ipcMain.handle("courseMaterials:setAi", (_e, id, on) => {
-  db.setCourseMaterialAi(id, !!on);
-  return { ok: true };
-});
-// Distinct course list pulled from the timetable so the user can attach
-// materials per course without typing the code by hand.
-ipcMain.handle("courseMaterials:knownCourses", () => {
-  const dbh = db._db();
-  const rows = dbh
-    .prepare(
-      `SELECT DISTINCT code, subject FROM classes
-         WHERE code IS NOT NULL AND TRIM(code) != ''
-         ORDER BY code ASC`,
-    )
-    .all();
-  return rows;
-});
-ipcMain.handle("courseMaterials:readFile", async (_e, filePath) => {
-  try {
-    const txt = fs.readFileSync(filePath, "utf8");
-    return { ok: true, body: txt.slice(0, 500_000) };
-  } catch (err) {
-    return { ok: false, error: err.message };
+// --- courses read from syllabus and course plan files, and the quiz on them ---
+const courseQuiz=require('./services/course-quiz.cjs');
+const courseDay=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const courseTry=fn=>async(...a)=>{try{return {ok:true,...await fn(...a)};}catch(error){return {ok:false,error:error.message};}};
+const courseFolder=require('./services/course-folder.cjs');
+// Files just read, by a short ref. The page gets their contents, never their paths.
+const courseRead=new Map();let courseRef=0,courseReader=null;
+async function readCourseFiles(list,{scans=()=>true}={}){
+  const files=[],known=courseQuiz.list(db._db(),courseDay());
+  courseReader?.abort();const run=courseReader=new AbortController();courseRead.clear();
+  for(const [i,file] of list.entries()){
+    if(run.signal.aborted)break;
+    emit('courses:reading',{done:i,total:list.length,name:path.basename(file.path)});
+    try{
+      const got=await require('./services/course-files.cjs').read(file.path,{scans:scans(file)});
+      const ref=String(++courseRef);courseRead.set(ref,{...file,text:got.text});
+      files.push({...courseQuiz.preview(got.text,got.name,known),ref,rel:file.rel||got.name,scanned:got.scanned});
+    }catch(error){files.push({name:path.basename(file.path),error:error.message,courses:[],dates:[]});if(file.rel)courseRead.set('x'+(++courseRef),file);}
   }
-});
+  emit('courses:reading',null);
+  // A loose file is matched against the saved courses and the ones found next to it.
+  const all=[...files.flatMap(f=>f.courses),...known].filter(c=>c.code);
+  for(const f of files)if(!f.error&&!f.courses.length)courseFolder.settle(f,courseRead.get(f.ref).text,all);
+  courseFolder.mine(files,known,db.listClasses().map(c=>({code:c.code,name:c.subject})));
+  return {files,stopped:run.signal.aborted};
+}
+const courseSaved=()=>{try{return JSON.parse(db.getSetting('courses.folder')||'null');}catch{return null;}};
+function courseFolderState(){
+  const saved=courseSaved();if(!saved)return null;
+  const name=path.basename(saved.path)||saved.path;
+  if(!fs.existsSync(saved.path))return {name,missing:true,total:0,fresh:0};
+  const files=courseFolder.scan(saved.path);
+  return {name,total:files.length,fresh:courseFolder.fresh(files,saved.seen).length};
+}
+async function readCourseFolder(root){
+  const saved=courseSaved(),seen=saved?.path===root?saved.seen:{};
+  const files=courseFolder.fresh(courseFolder.scan(root),seen);
+  if(!files.length)throw Error(saved?.path===root?'Nothing new in this folder':'No PDF, Word, PowerPoint, Excel or text files in this folder');
+  const got=await readCourseFiles(files.slice(0,courseFolder.BATCH),{scans:f=>f.likely});
+  return {...got,folder:root,left:Math.max(0,files.length-courseFolder.BATCH)};
+}
+let coursePending='';
+ipcMain.handle('courses:list',()=>courseQuiz.list(db._db(),courseDay()));
+ipcMain.handle('courses:pick',courseTry(async()=>{
+  const res=await dialog.showOpenDialog(mainWindow,{title:'Syllabus and course plans',properties:['openFile','multiSelections'],filters:[{name:'Course files',extensions:require('./services/course-files.cjs').TYPES}]});
+  coursePending='';return res.canceled?{files:[]}:await readCourseFiles(res.filePaths.slice(0,20).map(p=>({path:p})));
+}));
+ipcMain.handle('courses:folder',()=>courseFolderState());
+ipcMain.handle('courses:pickFolder',courseTry(async()=>{
+  const res=await dialog.showOpenDialog(mainWindow,{title:'Folder with your syllabus and course plans',properties:['openDirectory']});
+  if(res.canceled)return {files:[]};
+  const {folder,...got}=await readCourseFolder(res.filePaths[0]);coursePending=folder;return got;
+}));
+ipcMain.handle('courses:refresh',courseTry(async()=>{const saved=courseSaved();if(!saved)throw Error('Choose a folder first');const {folder,...got}=await readCourseFolder(saved.path);coursePending=folder;return got;}));
+ipcMain.handle('courses:forgetFolder',()=>{db.setSetting('courses.folder','');emit('courses:changed');return true;});
+ipcMain.handle('courses:stopReading',()=>{courseReader?.abort();return true;});
+ipcMain.handle('courses:read',courseTry(async(_e,paths)=>{coursePending='';return readCourseFiles((Array.isArray(paths)?paths:[]).filter(p=>typeof p==='string'&&path.isAbsolute(p)).slice(0,20).map(p=>({path:p})));}));
+ipcMain.handle('courses:save',courseTry((_e,p={})=>{
+  const result=courseQuiz.save(db._db(),{courses:p.courses||[],dates:p.dates||[]},p.tasks===false?null:x=>db.createTask({title:x.title,deadline:x.date+'T09:00:00',category:'Academics',priority:2,course_code:x.code,description:x.units.length?'Units '+x.units.join(', '):null,source:'course'}).id);
+  for(const n of p.notes||[]){
+    const file=courseRead.get(String(n.ref)),body=String(file?.text||n.body||'').slice(0,500_000),title=String(n.title||'').slice(0,160);
+    if(!n.code||!body)continue;
+    // The same file read again replaces its older text.
+    const old=db.listCourseMaterials({code:n.code}).find(m=>m.source==='file'&&(file?.rel&&m.source_path?m.source_path===file.rel:m.title===title));
+    db.upsertCourseMaterial({id:old?.id,course_code:n.code,course_name:n.course||null,kind:n.kind==='unit_plan'?'unit_plan':'notes',title,body,source:'file',source_path:file?.rel||null,include_in_ai:true});
+  }
+  if(coursePending){
+    const saved=courseSaved(),seen=saved?.path===coursePending?{...saved.seen}:{};
+    for(const f of courseRead.values())if(f.rel)seen[f.rel]=f.mark;
+    db.setSetting('courses.folder',JSON.stringify({path:coursePending,seen}));coursePending='';
+  }
+  courseRead.clear();
+  if(result.tasks)emit('quick:changed');
+  emit('courses:changed');return result;
+}));
+ipcMain.handle('courses:remove',courseTry((_e,code)=>{const done=courseQuiz.remove(db._db(),String(code));for(const m of db.listCourseMaterials({code:String(code),includeBody:false}))db.deleteCourseMaterial(m.id);emit('courses:changed');return {done};}));
+ipcMain.handle('courses:next',(_e,p={})=>courseQuiz.next(db._db(),{code:String(p.code),units:(p.units||[]).map(Number).filter(Boolean),count:Math.min(20,Math.max(1,+p.count||8))}));
+ipcMain.handle('courses:answer',(_e,id,right)=>courseQuiz.answered(db._db(),id,!!right));
+ipcMain.handle('courses:drop',(_e,id)=>courseQuiz.drop(db._db(),id));
+// Writes questions one by one and says so after each. A new request replaces the old one.
+let courseWriter=null;
+ipcMain.handle('courses:stop',()=>{courseWriter?.abort();courseWriter=null;return true;});
+ipcMain.handle('courses:write',courseTry(async(_e,p={})=>{
+  courseWriter?.abort();const run=courseWriter=new AbortController(),code=String(p.code),units=(p.units||[]).map(Number).filter(Boolean),want=Math.min(20,Math.max(1,+p.count||8));
+  if(!units.length)throw Error('Choose a unit');
+  const notes=db.listCourseMaterials({code}).filter(m=>m.include_in_ai&&m.kind==='notes').map(m=>m.body).join('\n').slice(0,400_000);
+  const chat=o=>ollama.chatOnDevice({...o,keepAlive:'15m',signal:run.signal});
+  let made=0;
+  for(let i=0;made<want&&i<want*3&&!run.signal.aborted;i++){
+    const got=await courseQuiz.write(db._db(),{code,unit:units[i%units.length],chat,notes,signal:run.signal}).catch(error=>{if(run.signal.aborted)return {kept:0};throw error;});
+    if(got.kept){made++;emit('courses:question',{code,made,want});}
+  }
+  if(courseWriter===run)courseWriter=null;
+  return {made,stopped:run.signal.aborted};
+}));
 
 // --- in-app notifications (class starts, deadlines, timer expiry) ---
 const notifier = require("./services/notifier.cjs");
@@ -2046,7 +2151,6 @@ ipcMain.handle("notifier:test",()=>notifier.test());
 ipcMain.handle("notifier:pause",(_e,until)=>notifier.pause(until));
 ipcMain.handle("notifier:setMethod",(_e,value)=>notifier.setMethod(value));
 
-ipcMain.handle("schedule:parseJson", (_e, jsonPath) => timetable.parseFromJson(jsonPath));
 ipcMain.handle("schedule:parseImages", async (_e, payload) => {
   return timetable.parseFromImages(payload || {});
 });
@@ -2055,7 +2159,6 @@ ipcMain.handle("schedule:setDayOrderForDate", (_e, isoDate, dayOrder) =>
   db.setDayOrderForDate(isoDate, dayOrder),
 );
 // legacy compatibility
-ipcMain.handle("timetable:load", (_e, folder) => timetable.load(folder));
 ipcMain.handle("timetable:today", () => timetable.today());
 
 // --- ollama ---
@@ -2083,8 +2186,8 @@ ipcMain.handle("ollama:plan", (_e, ctx) => {
 });
 ipcMain.handle("ollama:chat", (_e, { model, system, user }) =>
   // Wrap the UI-supplied role prompt with the shared personal-context layer
-  // so even Ask-Apex gets the profile + house rules.
-  ollama.chat({ model, system: ollama.buildSystem(system || "You are Apex, a helpful personal assistant."), user }),
+  // so even Ask-Adret gets the profile + house rules.
+  ollama.chat({ model, system: ollama.buildSystem(system || "You are a helpful personal assistant inside a day planner."), user }),
 );
 
 // ── Recall (timed on-device screen capture → local summary) ───────────────
@@ -2094,6 +2197,13 @@ ipcMain.handle("recall:status", () => recall.status());
 ipcMain.handle("recall:summaries", (_e, limit) => recall.recentSummaries(limit));
 ipcMain.handle("recall:delete", (_e, id) => recall.deleteSummary(id));
 ipcMain.handle("recall:clear", () => recall.clearSummaries());
+const recallHistory = require("./services/recall-history.cjs");
+ipcMain.handle("scenery:day", () => require("./services/scene-day.cjs").sceneDay());
+ipcMain.handle("recall:history", () => ({ ...recallHistory.history(), counts: recallHistory.counts() }));
+ipcMain.handle("recall:page", (_e, at) => recallHistory.page(at));
+ipcMain.handle("recall:one", (_e, id) => recallHistory.one(id));
+ipcMain.handle("recall:blocks", (_e, blocks) => recallHistory.blocks(blocks));
+ipcMain.handle("recall:clean", (_e, what) => (what === "all" ? recall.clearSummaries() : recallHistory.clean(what, recall.deleteSummary)));
 // Renderer streams base64 audio chunks here while a session is armed with audio.
 ipcMain.on("recall:pushAudio", (_e, b64) => { try { recall.pushAudio(b64); } catch {} });
 ipcMain.on("recall:audioState", (_e, st) => { try { recall.setAudioState(st); } catch {} });
@@ -2103,7 +2213,7 @@ ipcMain.handle("recall:hasGeminiKey", () => ({ has: recallModel.hasGeminiKey(), 
 ipcMain.handle("recall:testGeminiKey", () => recallModel.testGeminiKey());
 ipcMain.handle("recall:syncNow", () => recall.syncToCloud(50));
 
-// Streaming, multi-turn chat for the interactive Ask Apex drawer. Token
+// Streaming, multi-turn chat for the interactive Ask Adret drawer. Token
 // chunks are pushed to the renderer on a per-request channel; the awaited
 // invoke resolves with the final assembled message. An in-flight request can
 // be cancelled via ollama:chatStreamAbort using the same streamId.
@@ -2119,7 +2229,7 @@ ipcMain.handle("ollama:chatStream", async (e, payload = {}) => {
   try {
     const res = await ollama.chatStream({
       model,
-      system: ollama.buildSystem(system || "You are Apex, a helpful personal assistant."),
+      system: ollama.buildSystem(system || "You are a helpful personal assistant inside a day planner."),
       messages,
       temperature,
       signal: ctl.signal,
@@ -2155,7 +2265,7 @@ function harborStatus() {
       workspaceContext: db.getSetting("harbor.workspaceContext") !== "0",
     callsAt: db.getSetting("harbor.callsAt") || null,
     callMe: db.getSetting("harbor.callMe") || "",
-    helplines: harbor.HELPLINES,
+    helplines: harbor.helplines(),
   };
 }
 // Harbor reads private material, so it sits behind the journal lock: a
@@ -2198,15 +2308,6 @@ ipcMain.handle("harbor:importPath", (_e, kind, filePath) => {
     const buf = fs.readFileSync(String(filePath));
     if (kind === "chatgpt") {
       const r = harborStore.addSource("chatgpt", "ChatGPT history", harborIngest.parseChatGPT(buf));
-      return { ok: true, ...r, ...harborStatus() };
-    }
-    if (kind === "echo") {
-      const { items, displayName } = harborIngest.parseEcho(buf);
-      for (const s of harborStore.sources().filter((x) => x.kind === "echo")) harborStore.removeSource(s.id);
-      const r = harborStore.addSource("echo", "Echo memories", items);
-      if (displayName && !db.getSetting("harbor.callMe")) db.setSetting("harbor.callMe", displayName.slice(0, 40));
-      // The export is plaintext; don't leave it lying around.
-      try { fs.unlinkSync(String(filePath)); } catch {}
       return { ok: true, ...r, ...harborStatus() };
     }
     const { chatName, messages } = harborIngest.parseWhatsApp(buf, path.basename(String(filePath)));
@@ -2367,7 +2468,7 @@ ipcMain.handle("ollama:extractTasks", (_e, opts = {}) =>
 // falls back to base64 + Ollama vision for images. Returns the raw
 // extracted text so the renderer can hand it back to extractTasks for
 // structured-task synthesis.
-ipcMain.handle("apex:extractFromFile", async (_e, { path: filePath, model } = {}) => {
+ipcMain.handle("adret:extractFromFile", async (_e, { path: filePath, model } = {}) => {
   if (!filePath) return { ok: false, error: "no path" };
   try {
     const fsMod = require("node:fs/promises");
@@ -2381,7 +2482,7 @@ ipcMain.handle("apex:extractFromFile", async (_e, { path: filePath, model } = {}
     // characters. In that case fall back to rasterising each page with
     // `pdftoppm` and running the images through Ollama vision. That
     // covers the "image-only PDF" case which was the actual bug behind
-    // "Apex says it can't see the curriculum in my Hall Ticket".
+    // "Adret says it can't see the curriculum in my Hall Ticket".
     if (ext === "pdf") {
       const { spawn } = require("node:child_process");
       const os = require("node:os");
@@ -2414,7 +2515,7 @@ ipcMain.handle("apex:extractFromFile", async (_e, { path: filePath, model } = {}
       // Cap at 5 pages so we don't blow the model's context on a 50-page
       // doc. Each page is sent as its own vision message; we concatenate
       // results into one text block.
-      const tmpDir = await fsMod.mkdtemp(path.join(os.tmpdir(), "apex-pdf-"));
+      const tmpDir = await fsMod.mkdtemp(path.join(os.tmpdir(), "adret-pdf-"));
       const prefix = path.join(tmpDir, "page");
       const rasterised = await new Promise((resolve) => {
         const errs = [];
@@ -2551,6 +2652,22 @@ ipcMain.handle("ollama:best", async () => ({ model: await ollama.autoPickBest() 
 // Manual "Start Ollama" button in Settings.
 ipcMain.handle("ollama:start", () => ollama.ensureRunning({ timeoutMs: 15000 }));
 ipcMain.handle("ollama:ping", () => ollama.ping().then((ok) => ({ ok })));
+// Which models suit this PC, and getting them.
+const powerSaver = require("./services/power-saver.cjs");
+ipcMain.handle("power:state", () => powerSaver.state());
+ipcMain.handle("power:set", (_e, mode) => powerSaver.set(mode));
+ipcMain.handle("power:toggle", () => powerSaver.toggle());
+const aiSetup = require("./services/ai-setup.cjs");
+aiSetup.onChange((state) => emit("ai:changed", state));
+ipcMain.handle("ai:state", (_e, again) => aiSetup.state({ again: again === true }));
+ipcMain.handle("ai:get", (_e, names) => aiSetup.get(names));
+ipcMain.handle("ai:stop", () => aiSetup.stop());
+for (const name of ["start", "halt", "update", "uninstall", "remove", "rest"]) ipcMain.handle(`ai:${name}`, (_e, value) => aiSetup[name](value));
+ipcMain.handle("ai:folder", () => shell.openPath(require("./services/model-store.cjs").folder()));
+ipcMain.handle("ai:move", async () => {
+  const r = await dialog.showOpenDialog(mainWindow, { title: "Pick a folder for the AI models", properties: ["openDirectory", "createDirectory"] });
+  return r.canceled || !r.filePaths[0] ? aiSetup.state() : aiSetup.move(r.filePaths[0]);
+});
 ipcMain.handle("burnout:latestReport", () => db.latestBurnoutReport());
 ipcMain.handle("burnout:recent", (_e, days) => db.recentBurnoutReports(days || 7));
 
@@ -2645,10 +2762,6 @@ ipcMain.handle("cp:selfCached", () => cp.selfCached());
 ipcMain.handle("cp:leaderboard", (_e, platform, opts) =>
   db.cpLeaderboard(platform, opts || {}),
 );
-// --- nexttechlab ---
-ipcMain.handle("ntl:scrape", (_e, lab) => nexttechlab.scrapeLab(lab));
-ipcMain.handle("ntl:scrapeAll", () => nexttechlab.scrapeAll());
-ipcMain.handle("ntl:import", (_e, members) => db.importPeople(members));
 
 // --- interests / projects (still in db; Interests page was merged into Tasks) ---
 ipcMain.handle("interests:list", () => db.listInterests());
@@ -2827,6 +2940,13 @@ async function detectTimerContext() {
 }
 
 ipcMain.handle("timer:active", () => db.getActiveTimer());
+// A recap of the block, when the user turned that on. The one before may still be writing its summary.
+function recordFocus(timer, tries = 0) {
+  const plan = require("./services/recall-focus.cjs").plan({ timer, on: db.getSetting("recall.focus") === "1" });
+  if (!plan) return;
+  if (!recall.status().active) { recall.start(plan); return; }
+  if (tries < 8) setTimeout(() => { if (db.getActiveTimer()?.started_at === timer.started_at) recordFocus(timer, tries + 1); }, 30_000).unref?.();
+}
 async function startTimerFromUI(_e, p) {
   // If something is already running, finish it cleanly first.
   const existing = db.getActiveTimer();
@@ -2854,6 +2974,7 @@ async function startTimerFromUI(_e, p) {
   // (after the spotify service is required); guarded with typeof so we
   // don't blow up if the helper hasn't loaded yet.
   if (typeof _maybeStartFocusMusic === "function") _maybeStartFocusMusic(row);
+  recordFocus(row);
   return row;
 
 }
@@ -2875,19 +2996,6 @@ async function answerCheck(value){
 }
 ipcMain.handle('accountability:answer',(_e,value)=>answerCheck(value));
 ipcMain.handle('accountability:respond',(_e,value)=>{const result=accountability.respond(value);require('./services/desktop-alert.cjs').dismiss(value?.id);emit('accountability:changed');emit('focus:changed');return result;});
-ipcMain.handle('accountability:review',(event,value)=>accountability.review(value,event.sender.id));
-ipcMain.handle('accountability:applyReview',(event,token)=>{const result=accountability.applyReview(token,event.sender.id);emit('accountability:changed');return result;});
-ipcMain.handle('accountability:discardProof',(event,token)=>accountability.discardProof(token,event.sender.id));
-ipcMain.handle('accountability:pickProof',async event=>{
-  if(!accountability.preferences().aiReview)throw Error('Enable local AI exception review first');
-  const result=await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender),{title:'Choose proof for this local review',properties:['openFile'],filters:[{name:'Screenshot or text evidence',extensions:['png','jpg','jpeg','webp','txt','md','csv']}]});
-  if(result.canceled||!result.filePaths?.[0])return null;
-  const selected=result.filePaths[0],ext=path.extname(selected).toLowerCase(),mime={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.txt':'text/plain','.md':'text/plain','.csv':'text/plain'}[ext];
-  if(!mime)throw Error('Choose a supported screenshot or text file');
-  const size=fs.statSync(selected).size;if(size>6*1024*1024)throw Error('Choose a proof file under 6 MB');
-  const proofOwner=event.sender.id;event.sender.once('destroyed',()=>accountability.clearOwner(proofOwner));
-  return accountability.addProof({owner:event.sender.id,name:path.basename(selected),mime,buffer:fs.readFileSync(selected)});
-});
 let accountabilityPoll;
 function startAccountability(){
   accountability.initialize();
@@ -2904,7 +3012,7 @@ function startAccountability(){
     }
     // Over a full-screen game or film only a drift question is worth the interruption. The rest waits.
     if(foregroundProbe.isFullscreen()&&item.type!=='drift_prompt'&&!mainWindow?.isFocused())return;
-    // In Apex while it is in front, otherwise a notification. Never both.
+    // In Adret while it is in front, otherwise a notification. Never both.
     const inside=!!mainWindow?.isFocused()&&accountability.preferences().popups;
     if(!accountability.delivered(item,now,inside?'app':'card'))return;
     if(inside)emit('accountability:prompt',{...item,actions:checkActions.list(item),at:now.toISOString()});
@@ -2916,6 +3024,19 @@ function startAccountability(){
 ipcMain.handle('focus:state',()=>focusAssist.state());
 ipcMain.handle('focus:manual',(_e,value)=>{const result=focusAssist.manual(value);emit('focus:changed');return result;});
 ipcMain.handle('focus:history',(_e,value)=>focusAssist.history(value));
+// The buttons on the card shown when a timer runs out.
+async function afterTimer(action,timer){
+  if(db.getActiveTimer())return;
+  let next={mode:'rest',title:'Break',planned_minutes:5};
+  if(action==='again'){
+    const from=new Date(Date.now()-86400000).toLocaleDateString('en-CA');
+    const last=timer?.category==='productive'?timer:require('./services/session-log.cjs').history(from,today()).rows.find(r=>r.category==='productive');
+    const open=last?.task_id&&db.rawTask?.(last.task_id);
+    const title=last?.title||'Focus';
+    next={title,outcome:title,task_id:open&&!open.completed?last.task_id:undefined,planned_minutes:Number(timer?.category==='productive'&&timer.planned_minutes)||25};
+  }
+  await focusAssist.start(next,p=>startTimerFromUI(null,p));emit('focus:changed');
+}
 ipcMain.handle('focus:start',async(_e,value)=>{const result=await focusAssist.start(value,p=>startTimerFromUI(_e,p));emit('focus:changed');return result;});
 for(const name of ['checkIn','review'])ipcMain.handle(`focus:${name}`,(_e,value)=>{const result=focusAssist[name](value);emit('focus:changed');emit('accountability:changed');return result;});
 
@@ -2923,7 +3044,7 @@ for(const name of ['checkIn','review'])ipcMain.handle(`focus:${name}`,(_e,value)
 
 // Automatic reviews use the foreground tracker. Full-screen Recall is manual.
 
-// Raise + flash the Apex window — the same enforcement the Zen monitor uses on a
+// Raise + flash the Adret window — the same enforcement the Zen monitor uses on a
 // foreground violation (main.cjs zenTick). Registered as Recall's escalate hook
 // so a "drifted" verdict during a strict/locked Zen check-in is enforced, not
 // just shown.
@@ -3043,6 +3164,7 @@ function finishTimerToActivity(timer, reason) {
     todayMinutes = db._db().prepare(`SELECT COALESCE(SUM(minutes), 0) AS m FROM activity_sessions
       WHERE date = ? AND source = 'timer' AND category = 'productive'`).get(today()).m;
   } catch { /* best-effort */ }
+  if (reason === "completed" || reason === "expired") try { require("./services/notifier.cjs").timerDone(timer); } catch (e) { console.warn("[notifier.timer]", e.message); }
   emit("focus:finished", {
     title: timer.title || null, kind: timer.kind || null,
     category: timer.category || db.categoryForTimerKind(timer.kind),
@@ -3053,7 +3175,7 @@ function finishTimerToActivity(timer, reason) {
 }
 
 // --- Zen mode ---------------------------------------------------------------
-// Guarded focus lock. Strict mode raises Apex and emits a lock overlay when
+// Guarded focus lock. Strict mode raises Adret and emits a lock overlay when
 // the user moves into a blocked app; relaxed mode only records/nudges.
 let zenPoll = null;
 const shield = require("./services/shield.cjs");
@@ -3068,9 +3190,9 @@ function broadcastZen(payload, extra = {}) {
   emit("zen:update", { session: payload, ...extra });
 }
 
-function isApexWindow(fg) {
+function isAdretWindow(fg) {
   const appName = String(fg?.app || "").toLowerCase().replace(/\.exe$/, "");
-  return appName === "apex" || (appName === "electron" && /\bapex$/i.test(fg?.title || ""));
+  return isSelf(appName) || appName === "electron";
 }
 
 // A solved puzzle opens one app for a few minutes. Never in a locked block.
@@ -3090,7 +3212,7 @@ function zenPuzzle(input) {
 }
 
 function zenViolationReason(session, fg) {
-  if (!session || !fg || isApexWindow(fg)) return null;
+  if (!session || !fg || isAdretWindow(fg)) return null;
   if (session.mode !== "locked" && zenPass?.session === session.id && zenPass.app === fg.app && Date.now() < zenPass.until) return null;
   return shield.reason(session, fg, { skip: shield.config().skip, exempt: accountability.allowsApp });
 }
@@ -3252,7 +3374,7 @@ ipcMain.handle("shield:apps", () => shieldApps());
 async function shieldApps() {
   const from = new Date(Date.now() - 21 * 86400000), day = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}-${String(from.getDate()).padStart(2, "0")}`;
   const open = await listOpenApps(), used = db.topAppsRange(day, today(), 50).filter((a) => !/phone|mobile|android/i.test(a.sources || ""));
-  const seen = new Set(["apex", "electron", "explorer", "applicationframehost", "textinputhost", "systemsettings", "idle (away)"]), rows = [];
+  const seen = new Set([NAME.toLowerCase(), "electron", "explorer", "applicationframehost", "textinputhost", "systemsettings", "idle (away)"]), rows = [];
   for (const [items, isOpen] of [[open, true], [used, false]]) for (const { app } of items) {
     const key = String(app || "").toLowerCase().replace(/\.exe$/, "");
     if (!key || seen.has(key) || /^com\.|[\\/]/.test(key)) continue;
@@ -3479,14 +3601,9 @@ ipcMain.handle("battery:syncToActivity", (_e, duration) =>
   batteryReport.syncToActivity({ duration: duration ?? 14 }),
 );
 
-// --- calendar (SRM academic calendar HTML → day-order overrides) ---
-ipcMain.handle("calendar:parse", (_e, htmlPath) => calendar.parseCalendarHtml(htmlPath));
-ipcMain.handle("calendar:sync", (_e, htmlPath) => calendar.syncFromHtml(htmlPath));
-ipcMain.handle("calendar:list", (_e, limit) => calendar.listOverrides(limit));
 
 // --- import by link ---
 ipcMain.handle("import:preview", (_e, url) => importLinks.previewUrl(url));
-ipcMain.handle("import:previewNtl4", () => importLinks.previewNtl4());
 ipcMain.handle("import:commit", (_e, list) => importLinks.importCandidates(list));
 
 // --- repo detail + Ollama summary ---
@@ -3508,7 +3625,7 @@ ipcMain.handle("repo:exportAll", async (_e, options = {}) => {
         format === "md"
           ? "Export GitHub catalog for ChatGPT"
           : "Export GitHub repository catalog",
-      defaultPath: `apex-github-repos-${today()}.${extension}`,
+      defaultPath: `adret-github-repos-${today()}.${extension}`,
       filters: [
         {
           name: format === "md" ? "ChatGPT-ready Markdown" : "Structured JSON",
@@ -4000,13 +4117,7 @@ ipcMain.handle(
 // Defaults to the last 14 days; capped at 20 commits per call.
 ipcMain.handle("repo:recentCommits", async (_e, { fullName, days, limit } = {}) => {
   try {
-    const sinceDays = Math.max(1, Math.min(60, +days || 14));
-    const since = new Date(Date.now() - sinceDays * 24 * 3600 * 1000).toISOString();
-    const commits = await github.fetchCommits(fullName, {
-      since,
-      limit: Math.max(5, Math.min(40, +limit || 20)),
-    });
-    return { ok: true, commits };
+    return { ok: true, ...(await github.recentCommits(fullName, { days, limit })) };
   } catch (err) {
     return { ok: false, error: err.message, code: err.code };
   }

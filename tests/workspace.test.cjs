@@ -30,7 +30,7 @@ function fixture() {
   };
   const filename=require.resolve('../electron/services/db.cjs');
   require.cache[filename]={id:filename,filename,loaded:true,exports:db};
-  for(const mod of ['contests','insights','study','practice-catalog','assistant-actions','assistant-recap','notifier','reminders','patterns','nightly','day-recap','coaching','wrapped','routine','attention','notes-vault','cp','chat-history','practice','session-log','accountability','assistant','workspace','workspace-reflection','workspace-schedule','workspace-coach','focus-assist','srm','timetable','ollama'])delete require.cache[require.resolve(`../electron/services/${mod}.cjs`)];
+  for(const mod of ['assistant-brief','assistant-orders','quick-search','course-context','contests','insights','study','practice-catalog','assistant-actions','assistant-recap','notifier','reminders','patterns','nightly','day-recap','coaching','wrapped','routine','attention','notes-vault','cp','chat-history','practice','session-log','accountability','assistant','workspace','workspace-reflection','workspace-schedule','workspace-coach','focus-assist','tidy','plugins','timetable','ollama'])delete require.cache[require.resolve(`../electron/services/${mod}.cjs`)];
   return {connection,d,db,settings,workspace:require('../electron/services/workspace.cjs'),reflection:require('../electron/services/workspace-reflection.cjs')};
 }
 
@@ -38,7 +38,7 @@ test('new workspace preserves existing tasks and has no unsolicited starter data
   const {workspace,db}=fixture();const old=db.createTask({title:'Existing college work'});
   const result=workspace.list();assert.equal(result.tasks[0].id,old.id);assert.equal(result.lanes.length,0);assert.equal(result.resources.length,0);
   workspace.starterPlan();workspace.starterPlan();
-  const after=workspace.list();assert.equal(after.tasks.length,1);assert.equal(after.lanes.length,6);assert.equal(after.resources.length,3);assert.equal(after.lanes.filter(l=>l.primary_track).length,1);
+  const after=workspace.list();assert.equal(after.tasks.length,1);assert.equal(after.lanes.length,6);assert.equal(after.resources.length,0);assert.equal(after.lanes.filter(l=>l.primary_track).length,1);
 });
 test('pin limit is daily, idempotent, and completed tasks free a place',()=>{
   const {workspace,db,d}=fixture();const tasks=Array.from({length:4},(_,i)=>db.createTask({title:`Task ${i}`}));
@@ -318,28 +318,32 @@ const academiaSite=(rows,opts={})=>async address=>{
   if(name==='Academic_Planner_2026_27_ODD')return{status:200,url:address,text:`<div zmlvalue="${planner().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}">`};
   return{status:200,url:address,text:'<p>No such page'};
 };
-test('Academia timetable and planner become classes, and edits made in Apex survive the next update',async()=>{
-  const {db,d,settings}=fixture();const srm=require('../electron/services/srm.cjs');const now=new Date(2026,6,3,9);
-  assert.equal(srm.state().connected,false);assert.equal(srm.due(),false);
-  d.prepare("INSERT INTO classes(day_order,subject,start_time,end_time) VALUES (6,'Gym','07:00','08:00')").run();
+const pluginFiles=require('../electron/services/plugin-page.cjs');
+const academia=(plugins,rows,now,opts)=>plugins.sync('srm-academia',(p,told)=>pluginFiles.run(p,told,academiaSite(rows,opts)),now);
+test('Academia timetable and planner become classes, and edits made in Adret survive the next update',async()=>{
+  const {db,d}=fixture();const plugins=require('../electron/services/plugins.cjs');const now=new Date(2026,6,3,9),state=at=>plugins.state('srm-academia',at);
+  assert.equal(state().connected,false);assert.deepEqual(plugins.due(),[]);
+  d.prepare("INSERT INTO classes(day_order,subject,start_time,end_time) VALUES (6,'Gym','07:00','08:00'),(1,'Added by hand','18:30','19:00')").run();
   const rows=[['21CSC301T','Formal Language and Automata','Theory','A','TP 101'],['21CSC302L','Computer Networks','Lab Based Theory','P1-P2-','LAB 3']];
-  const r=await srm.sync(academiaSite(rows),now);
-  assert.equal(r.ok,true);assert.equal(r.courses,2);assert.equal(r.batch,2);assert.equal(r.semester,5);assert.equal(r.plannerUntil,'2026-08-31');
-  const one=d.prepare('SELECT * FROM classes WHERE day_order=1 ORDER BY start_time').all();
-  assert.deepEqual(one.map(c=>[c.subject,c.start_time,c.end_time,c.kind]),[['CN','08:00','09:40','lab'],['FLA','12:30','14:15','lecture']]);
-  assert.equal(d.prepare("SELECT COUNT(*) n FROM classes WHERE subject='Gym'").get().n,1);
+  const r=await academia(plugins,rows,now);
+  assert.equal(r.ok,true,r.error);assert.equal(r.courses,2);assert.equal(r.label,'Semester 5');assert.equal(r.daysUntil,'2026-08-31');assert.equal(plugins.institution(),'SRM Institute of Science and Technology');
+  const one=d.prepare("SELECT * FROM classes WHERE day_order=1 AND source='srm-academia' ORDER BY start_time").all();
+  assert.deepEqual(one.map(c=>[c.subject,c.start_time,c.end_time,c.kind,c.period]),[['CN','08:00','09:40','lab',1],['FLA','12:30','14:15','lecture',2]]);
+  assert.equal(d.prepare("SELECT COUNT(*) n FROM classes WHERE source IS NULL").get().n,2);
   assert.equal(d.prepare("SELECT day_order o FROM day_order_overrides WHERE date='2026-07-02'").get().o,null);
-  assert.ok(!settings['srm.lastStudentJson'].includes('Mobile'));
 
   d.prepare("UPDATE classes SET room='Moved' WHERE id=?").run(one[0].id);
-  assert.equal((await srm.sync(academiaSite(rows),now)).changed,false);
+  assert.equal((await academia(plugins,rows,now)).changed,false);
   assert.equal(d.prepare('SELECT room FROM classes WHERE id=?').get(one[0].id).room,'Moved');
-  assert.equal((await srm.sync(academiaSite([rows[0]]),now)).changed,true);
+  assert.equal((await academia(plugins,[rows[0]],now)).changed,true);
   assert.equal(d.prepare("SELECT COUNT(*) n FROM classes WHERE subject='CN'").get().n,0);
 
-  srm.setBatch(1);assert.equal(d.prepare('SELECT start_time s FROM classes WHERE day_order=1').get().s,'08:00');assert.throws(()=>srm.setBatch(3),/batch/);
-  assert.equal(srm.due(+now+3600e3),false);assert.equal(srm.due(+now+13*3600e3),true);
+  plugins.setOption('srm-academia','batch','1');await academia(plugins,[rows[0]],now);
+  assert.equal(d.prepare("SELECT start_time s FROM classes WHERE day_order=1 AND source='srm-academia'").get().s,'08:00');assert.throws(()=>plugins.setOption('srm-academia','batch','3'),/Batch 2/);
+  assert.deepEqual(plugins.due(+now+3600e3),[]);assert.deepEqual(plugins.due(+now+13*3600e3),['srm-academia']);
+  plugins.setOn('srm-academia',false);assert.deepEqual(plugins.due(+now+13*3600e3),[]);plugins.setOn('srm-academia',true);
 
+  d.prepare("DELETE FROM classes WHERE subject='Added by hand'").run();
   db.dayOrderForDate=iso=>d.prepare('SELECT day_order FROM day_order_overrides WHERE date=?').get(iso)?.day_order;
   db.classesForDayOrder=o=>o?d.prepare('SELECT * FROM classes WHERE day_order=?').all(o):[];db.listClassOverrides=()=>[];
   const tt=require('../electron/services/timetable.cjs');
@@ -350,24 +354,41 @@ test('Academia timetable and planner become classes, and edits made in Apex surv
   d.prepare("INSERT INTO day_order_overrides VALUES ('2027-01-11',1),('2026-12-14',1)").run();
   const on=iso=>tt.upcoming(1,iso)[0].classes.map(c=>c.subject);
   assert.deepEqual(on('2026-12-14'),['Gym','FLA']);assert.deepEqual(on('2027-01-11'),['Gym']);
-  assert.equal(srm.state(new Date(2026,11,31)).ended,false);assert.equal(srm.state(new Date(2027,0,11)).ended,true);
+  assert.equal(state(new Date(2026,11,31)).ended,false);assert.equal(state(new Date(2027,0,11)).ended,true);
   const next=async a=>{const r=await academiaSite([['21CSC400T','Compiler Design','Theory','A','TP 1']])(a);return{...r,text:r.text.replaceAll('2026-27-ODD','2026-27-EVEN')};};
-  const jan=await srm.sync(next,new Date(2027,0,12));assert.equal(jan.newCourses,true);assert.equal(jan.ended,false);
+  const jan=await plugins.sync('srm-academia',(p,told)=>pluginFiles.run(p,told,next),new Date(2027,0,12));assert.equal(jan.newCourses,true);assert.equal(jan.ended,false);
   assert.deepEqual(on('2027-01-11'),['Gym','CD']);
 });
 test('late lab hours are kept',()=>{
-  fixture();const srm=require('../electron/services/srm.cjs');
-  const rows=srm.buildClassesRows({Courses:[{'Course Code':'L1','Course Title':'Deep Learning',Slot:'L51-L52-','Course Type':'Practical'}]},2);
-  assert.deepEqual(rows.map(r=>[r.day_order,r.start_time,r.end_time,r.kind]),[[5,'16:50','18:10','lab']]);
+  const {classesOf}=require('../plugins/srm-academia/plugin.js');
+  const rows=classesOf([{code:'L1',title:'Deep Learning',slot:'L51-L52-',type:'Practical'}],2);
+  assert.deepEqual(rows.map(r=>[r.dayOrder,r.start,r.end,r.kind]),[[5,'16:50','18:10','lab']]);
 });
 test('Academia problems keep the saved classes and say what to do',async()=>{
-  const {d}=fixture();const srm=require('../electron/services/srm.cjs');const now=new Date(2026,6,3);const rows=[['X1','Operating Systems','Theory','A','1']];
-  const first=await srm.sync(academiaSite([],{signedOut:true}),now);assert.equal(first.needsLogin,true);assert.equal(srm.state().needsLogin,false);
-  assert.match((await srm.sync(academiaSite([]),now)).error,/not be published/);
-  await srm.sync(academiaSite(rows),now);const count=()=>d.prepare('SELECT COUNT(*) n FROM classes').get().n;const had=count();assert.ok(had>0);
-  assert.match((await srm.sync(academiaSite([],{offline:true}),now)).error,/could not be reached/);assert.equal(srm.state().needsLogin,false);
-  await srm.sync(academiaSite([],{signedOut:true}),now);assert.equal(srm.state().needsLogin,true);assert.equal(srm.due(+now+99*3600e3),false);assert.equal(count(),had);
-  assert.equal(srm.forget().connected,false);assert.equal(count(),had);
+  const {d}=fixture();const plugins=require('../electron/services/plugins.cjs');const now=new Date(2026,6,3);const rows=[['X1','Operating Systems','Theory','A','1']],state=()=>plugins.state('srm-academia');
+  const first=await academia(plugins,[],now,{signedOut:true});assert.equal(first.needsLogin,true);assert.equal(state().needsLogin,false);
+  assert.match((await academia(plugins,[],now)).error,/not be published/);
+  await academia(plugins,rows,now);const count=()=>d.prepare('SELECT COUNT(*) n FROM classes').get().n;const had=count();assert.ok(had>0);
+  assert.match((await academia(plugins,[],now,{offline:true})).error,/could not be reached/);assert.equal(state().needsLogin,false);assert.match(state().problem,/could not be reached/);
+  await academia(plugins,[],now,{signedOut:true});assert.equal(state().needsLogin,true);assert.deepEqual(plugins.due(+now+99*3600e3),[]);assert.equal(count(),had);
+  assert.equal(plugins.forget('srm-academia').connected,false);assert.equal(count(),had);
+  assert.equal(plugins.forget('srm-academia',{clear:true}).connected,false);assert.equal(count(),0);
+});
+test('an account from before there were plugins carries over, with its edits',async()=>{
+  const {d,settings}=fixture();const now=new Date(2026,6,3),rows=[['X1','Operating Systems','Theory','A','1']];
+  // What the old code left behind, made with the same rows.
+  let plugins=require('../electron/services/plugins.cjs');await academia(plugins,rows,now);
+  const marks=JSON.parse(settings['plugins.state'])['srm-academia'].marks;
+  Object.assign(settings,{'plugins.state':'','plugins.adopted':'','srm.syncedAt':now.toISOString(),'srm.savedClasses':marks.classes,'srm.savedPlanner':marks.days,'srm.termUntil':'2026-12-31','srm.plannerUntil':'2026-08-31','srm.batchChosen':'2',
+    'srm.lastStudentJson':JSON.stringify({Semester:5,Courses:[{'Course Code':'X1'}]})});
+  d.prepare("UPDATE classes SET source=NULL, room='Moved'").run();
+  d.prepare("INSERT INTO classes(day_order,subject,start_time,end_time) VALUES (1,'Added by hand','18:30','19:00')").run();
+  const s=plugins.state('srm-academia');assert.equal(s.connected,false,'nothing carries over until plugins are read');
+  const [p]=plugins.list().filter(x=>x.id==='srm-academia');
+  assert.deepEqual([p.on,p.connected,p.label,p.courses,p.until,p.chosen.batch],[true,true,'Semester 5',1,'2026-12-31','2']);
+  const again=await academia(plugins,rows,now);assert.equal(again.changed,false);assert.equal(again.newCourses,false);
+  assert.ok(d.prepare("SELECT room FROM classes WHERE source='srm-academia'").all().every(c=>c.room==='Moved'));
+  assert.equal(d.prepare("SELECT source FROM classes WHERE subject='Added by hand'").get().source,null);
 });
 test('intentional focus links an open task and never replaces an existing timer',async()=>{
   const {db,d}=fixture();const task=db.createTask({title:'Implement hashing'});
@@ -419,7 +440,10 @@ test('personal appointments and available hours bound suggested work blocks',()=
 function assistantModel(t,callback) {
   t.mock.method(global,'fetch',async(url,options)=>{
     if(url.endsWith('/tags'))return {ok:true,json:async()=>({models:[{name:'qwen3:4b'},{name:'gpt-oss:120b-cloud'}]})};
-    const payload=JSON.parse(options.body);callback?.(JSON.parse(payload.messages[1].content),options,payload);
+    const payload=JSON.parse(options.body);
+    // A local chat about your work gets plain lines in the system message, everything else gets JSON.
+    const last=payload.messages.at(-1).content;let value;try{value=JSON.parse(payload.messages[1].content);}catch{value={text:payload.messages[0].content};}
+    if(typeof value!=='object'||!value)value={text:payload.messages[0].content};callback?.(value,options,payload,last);
     return {ok:true,json:async()=>({message:{content:'One useful next step.'}})};
   });
 }
@@ -430,8 +454,7 @@ test('assistant work context is bounded and excludes journal entries, imports an
   const assistant=require('../electron/services/assistant.cjs');
   assert.deepEqual(assistant.preferences(),{workspace:true,notes:false,diary:false,cloud:false,model:'',journalLock:false});
   const result=await assistant.chat({message:'What next?',workspace:true,date:'2026-12-07'},{owner:1});
-  assert.equal(result.ok,true);assert.equal(result.provider,'local');assert.ok(evidence.plan.length);assert.ok(evidence.open_tasks.some(t=>t.title==='Existing task'));
-  assert.equal(evidence.diary,undefined);assert.equal(evidence.notes,undefined);assert.equal(evidence.importedChats,undefined);
+  assert.equal(result.ok,true);assert.equal(result.provider,'local');assert.match(evidence.text,/Tasks with no date:\n(?:- .*\n)*- Existing task, no date/);assert.match(evidence.text,/Projects and tracks:/);assert.ok(evidence.text.length<9000);
   assert.doesNotMatch(JSON.stringify(evidence),/Never send/);assert.equal(d.prepare('SELECT COUNT(*) AS n FROM day_notes').get().n,1);
 });
 test('assistant rejects disabled permissions, diary cloud and invalid scopes before networking',async t=>{
@@ -545,7 +568,7 @@ test('accountability nudges honor hours, rest, observed work, cooldown and globa
  settings['notifications.enabled']='0';assert.equal(a.due(new Date(now.getTime()+31*60000)),null);settings['notifications.enabled']='1';a.snooze(15,now);assert.equal(a.due(new Date(now.getTime()+5*60000)),null);assert.throws(()=>a.snooze(999),/supported/);
  a.savePreferences({enabled:false});assert.equal(a.due(new Date(now.getTime()+31*60000)),null);
 });
-test('a check-in sent as a notification is not shown again inside Apex',()=>{
+test('a check-in sent as a notification is not shown again inside Adret',()=>{
  const {workspace}=fixture();workspace.starterPlan();const a=require('../electron/services/accountability.cjs'),now=new Date('2026-12-10T18:15:00');
  const item=a.due(now);assert.equal(a.delivered(item,now,'card'),true);
  assert.equal(a.state(now).pending,null);
@@ -564,25 +587,8 @@ test('exceptions expire after restart, app allowances are scoped and reasons are
  a.grant({kind:'exam',reason:'Revision using lecture recordings',minutes:30,app:'Chrome'},'manual','',now);
  assert.equal(a.allowsApp('chrome.exe',new Date(now.getTime()+1000)),true);assert.equal(a.allowsApp('msedge.exe',new Date(now.getTime()+1000)),false);assert.equal(a.due(new Date(now.getTime()+60000)),null);
  delete require.cache[require.resolve('../electron/services/accountability.cjs')];a=require('../electron/services/accountability.cjs');assert.equal(a.active(new Date(now.getTime()+20*60000)).length,1);assert.equal(a.active(new Date(now.getTime()+31*60000)).length,0);
+ assert.equal(a.resume(new Date(now.getTime()+20*60000)).exceptions.length,0);
  assert.throws(()=>a.grant({kind:'exam',minutes:999,reason:'Exam'}),/5–180/);assert.throws(()=>a.savePreferences({enabled:'yes'}),/preference/);
-});
-test('local AI reviews use explicit proof only and proposals bind owner, duration and single apply',async t=>{
- const {d,db}=fixture();db.getActiveTimer=()=>null;const a=require('../electron/services/accountability.cjs');a.savePreferences({aiReview:true});let evidence,model;
- t.mock.method(global,'fetch',async(url,options)=>({ok:true,json:async()=>{if(url.endsWith('/tags'))return {models:[{name:'qwen3:4b'},{name:'gpt-oss:120b-cloud'}]};const body=JSON.parse(options.body);model=body.model;evidence=JSON.parse(body.messages[1].content);return {message:{content:JSON.stringify({decision:'allow',minutes:999,confidence:'medium',reason:'The supplied notice supports focused revision.'})}};}}));
- const proof=a.addProof({owner:1,name:'exam-notice.txt',mime:'text/plain',buffer:Buffer.from('PRIVATE-PROOF: Exam tomorrow at 09:00')});
- const input={kind:'exam',reason:'Revise for tomorrow',minutes:45,proofToken:proof.token,consent:true};
- assert.equal((await a.review({...input,consent:false},1)).ok,false);assert.equal((await a.review(input,2)).ok,false);
- const result=await a.review(input,1);assert.equal(result.ok,true);assert.equal(result.minutes,45);assert.equal(model,'qwen3:4b');assert.match(evidence.proof,/PRIVATE-PROOF/);assert.equal(evidence.diary,undefined);
- assert.throws(()=>a.applyReview(result.token,2),/expired/);const saved=a.applyReview(result.token,1);assert.equal(saved.exceptions.length,1);assert.equal(saved.exceptions[0].origin,'local_ai');assert.throws(()=>a.applyReview(result.token,1),/expired/);
- assert.doesNotMatch(JSON.stringify(d.prepare('SELECT * FROM accountability_events').all())+JSON.stringify(d.prepare('SELECT * FROM accountability_exceptions').all()),/PRIVATE-PROOF/);
-});
-test('proof images never use cloud, malformed reviews do not grant and manual control remains available',async t=>{
- const {db}=fixture();db.getActiveTimer=()=>null;const a=require('../electron/services/accountability.cjs');a.savePreferences({aiReview:true});let chats=0;
- t.mock.method(global,'fetch',async(url)=>({ok:true,json:async()=>url.endsWith('/tags')?{models:[{name:'gpt-oss:120b-cloud'}]}:(chats++,{message:{content:'bad'}})}));
- const png=Buffer.from('89504e470d0a1a0a','hex'),proof=a.addProof({owner:1,name:'exam.png',mime:'image/png',buffer:png});
- const result=await a.review({kind:'exam',reason:'Exam preparation',minutes:30,consent:true,proofToken:proof.token},1);assert.equal(result.ok,false);assert.match(result.error,/local vision/);assert.equal(chats,0);
- assert.throws(()=>a.addProof({owner:1,mime:'image/jpeg',buffer:Buffer.from('bad')}),/valid JPEG/);
- assert.equal(a.grant({kind:'leisure',reason:'A planned break with friends',minutes:30}).exceptions.length,1);
 });
 
 
@@ -595,12 +601,6 @@ test('quick answers use only the question and a local model even when cloud and 
  const {settings}=fixture();settings['ollama.model']='gpt-oss:120b-cloud';settings['profile.bio']='PRIVATE-PROFILE';settings['test.journalLock']='1';let payload;
  t.mock.method(global,'fetch',async(url,opts)=>({ok:true,json:async()=>{if(url.endsWith('/tags'))return {models:[{name:'qwen3:4b'},{name:'gpt-oss:120b-cloud'}]};payload=JSON.parse(opts.body);return {message:{content:'Use one small step.'}};}}));
  const a=require('../electron/services/assistant.cjs');a.savePreferences({cloud:true,diary:true,notes:true,workspace:true});assert.equal((await a.quickAnswer('What should a clear goal contain?')).ok,true);assert.equal(payload.model,'qwen3:4b');assert.deepEqual(JSON.parse(payload.messages[1].content),{question:'What should a clear goal contain?'});assert.doesNotMatch(JSON.stringify(payload),/PRIVATE-PROFILE/);
-});
-test('image evidence is attached only to a local vision model and malformed decisions never become allowances',async t=>{
- const {db,d}=fixture();db.getActiveTimer=()=>null;const a=require('../electron/services/accountability.cjs');a.savePreferences({aiReview:true});let payload,content='not json';
- t.mock.method(global,'fetch',async(url,opts)=>({ok:true,json:async()=>{if(url.endsWith('/tags'))return {models:[{name:'qwen3:4b'},{name:'qwen2.5vl:3b'},{name:'vision-cloud'}]};payload=JSON.parse(opts.body);return {message:{content}};}}));
- const buffer=Buffer.from('89504e470d0a1a0a','hex'),proof=a.addProof({owner:1,name:'example.png',mime:'image/png',buffer});const input={kind:'exam',reason:'Review the exam notice',minutes:30,consent:true,proofToken:proof.token};assert.equal((await a.review(input,1)).ok,false);assert.equal(a.active().length,0);assert.equal(payload.model,'qwen2.5vl:3b');assert.deepEqual(payload.messages[1].images,[buffer.toString('base64')]);
- content=JSON.stringify({decision:'allow',minutes:25,confidence:'low',reason:'The image needs context.'});let r=await a.review(input,1);assert.equal(r.decision,'needs_context');assert.throws(()=>a.applyReview(r.token,1),/needs more context/);content=JSON.stringify({decision:'allow',minutes:25,confidence:'medium',reason:'Relevant supplied context.'});r=await a.review(input,1);a.savePreferences({aiReview:false});assert.throws(()=>a.applyReview(r.token,1),/expired|disabled/);assert.equal(a.active().length,0);assert.doesNotMatch(JSON.stringify(d.prepare('SELECT * FROM accountability_events').all()),/89504e/);
 });
 test('old prompts disappear when work begins, checks are disabled, snoozed or acknowledged from Focus',()=>{
  const {db,workspace,d}=fixture();workspace.starterPlan();let timer=null;db.getActiveTimer=()=>timer;const a=require('../electron/services/accountability.cjs'),f=require('../electron/services/focus-assist.cjs');const now=new Date();
@@ -791,12 +791,11 @@ test('assistant receives saved session totals only with workspace context and ne
     const response=await assistant.chat({message:'Overview',date:'2026-12-10',workspace:enabled},{owner:1});
     assert.equal(response.ok,true);
     assert.doesNotMatch(JSON.stringify(evidence),/Sensitive/);
-    if(enabled)assert.deepEqual(evidence.saved_timer_seconds,{productive:0,leisure:300,rest:0});
-    else assert.equal(evidence.saved_timer_seconds,undefined);
+    assert.equal(/Now: /.test(evidence.text),true);if(!enabled)assert.doesNotMatch(evidence.text,/Tasks|Last 7 days/);
   }
 });
 
-test('floating timer stays out of Apex, respects fullscreen and detaches when closed',t=>{
+test('floating timer stays out of Adret, respects fullscreen and detaches when closed',t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const {EventEmitter}=require('node:events');
   const app=new EventEmitter(),hud=new EventEmitter();
@@ -821,7 +820,7 @@ test('floating timer stays out of Apex, respects fullscreen and detaches when cl
 });
 
 test('work history resumes in a new process, respects permission changes and supports deletion', async t=>{
-  fixture();let evidence;assistantModel(t,e=>{evidence=e;});
+  fixture();let sent;assistantModel(t,(_e,_o,payload)=>{sent=payload.messages;});
   const file=require.resolve('../electron/services/assistant.cjs');
   const first=require(file);
   const r=await first.chat({message:'Plan sorting practice',workspace:true},{owner:1});
@@ -831,7 +830,7 @@ test('work history resumes in a new process, respects permission changes and sup
   const restored=next.restore(r.threadId,3);
   assert.equal(restored.messages.length,2);
   const result=await next.chat({...restored.options,threadId:restored.id,message:'What was first?'},{owner:3});
-  assert.equal(result.saved,true);assert.equal(evidence.conversation[0].content,'Plan sorting practice');
+  assert.equal(result.saved,true);assert.equal(sent[1].content,'Plan sorting practice');
   assert.equal(next.history().chats.length,1);
   next.savePreferences({workspace:false,history:false});
   assert.throws(()=>next.restore(r.threadId,3),/workspace|plan/i);
@@ -861,6 +860,8 @@ test('automatic local chat streams only public response text and keeps the selec
 
 test('a reply that repeats the data is turned into words, greetings need no model and phone questions stay short',async t=>{
   const {plain,isData,smallTalk}=require('../electron/services/plain-reply.cjs');
+  assert.equal(plain('Start with the compiler assignment, due Wednesday. Nothing saved mentions that.','what next'),'Start with the compiler assignment, due Wednesday.');
+  assert.equal(plain('Nothing saved mentions that.','when is the exam'),'Nothing saved mentions that.');
   assert.equal(plain('{"next_step":"Set the practice rule and test it","area":"DSA and contests","target_minutes":45}'),'**DSA and contests**: Set the practice rule and test it.');
   assert.equal(plain('```json\n{"response":"Start with graphs."}\n```'),'Start with graphs.');
   assert.equal(plain('{"answer":"Read chapter two and then'),'Read chapter two and then');
@@ -929,7 +930,7 @@ test('LeetCode public contest history is separate from recent submissions and pr
 test('note image previews require a reference inside the configured vault',async t=>{
   const {settings}=fixture();
   const vault=require('../electron/services/notes-vault.cjs');
-  const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'apex-vault-test-'));
+  const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'adret-vault-test-'));
   settings['notes.vaultPath']=root;
   const files=['photo.png','other.png','draft.md'];
   t.after(()=>{for(const f of files)fs.unlinkSync(path.join(root,f));fs.rmdirSync(root);});
@@ -992,7 +993,7 @@ test('app-specific local checks require opt-in and a foreground productive timer
   assert.throws(()=>a.configure({screen:true}),/select an app/);
   a.configure({apps:['Brave.exe'],screen:true});
   assert.ok(a.eligible(win,live,0));
-  for(const change of [{exe:'other'},{title:'Private window'},{title:'Journal – Apex'},{title:'Password'}])
+  for(const change of [{exe:'other'},{title:'Private window'},{title:'Journal – Adret'},{title:'Password'}])
     assert.ok(!a.eligible({...win,...change},live,0));
   assert.ok(!a.eligible(win,live,60));assert.ok(!a.eligible(win,{...live,category:'leisure'},0));
   a.configure({apps:[]});assert.equal(a.options().screen,false);
@@ -1031,11 +1032,10 @@ test('activity context requires local work, opted-in summaries and workspace acc
   await assistant.chat({message:'next?',workspace:true},{owner:1});
   await assistant.chat({message:'next?',workspace:true,provider:'cloud'},{owner:1});
   await assistant.chat({message:'next?',workspace:false},{owner:1});
-  assert.equal(sent.length,4);assert.equal(sent[0].local_activity,undefined);
-  assert.equal(sent[1].local_activity[0].active_minutes,1);
-  assert.equal(sent[1].local_activity[0].topics[0],'LeetCode');
+  assert.equal(sent.length,4);assert.doesNotMatch(sent[0].text,/Apps today|work apps on this PC/);
+  assert.match(sent[1].text,/Apps today on this PC: .*1 min \(LeetCode\)/);
   assert.doesNotMatch(JSON.stringify(sent),/My private question/);
-  assert.equal(sent[2].local_activity,undefined);assert.equal(sent[3].local_activity,undefined);
+  assert.equal(sent[2].local_activity,undefined);assert.doesNotMatch(sent[3].text,/Apps today/);
 });
 
 test('screen check selects the matching window, stores a label only and skips a stale answer',async t=>{
@@ -1107,6 +1107,8 @@ test('Wrapped splits a live timer at midnight and agrees with the finished sessi
   d.prepare('UPDATE tasks SET completed=1,completed_at=? WHERE id=?').run(new Date(2026,11,11,23,58).toISOString(),t.id);
   const month=snapshot({period:'month'},now);
   assert.equal(month.totals.leisure,660);
+  // A running month is compared with the same days of the month before.
+  assert.deepEqual([month.before.from,month.before.to,month.before.seconds],['2026-11-01','2026-11-12',0]);
   assert.equal(month.tasks,1);
   assert.equal(month.days.length,12);
   assert.equal(month.days[10].tasks,1);
@@ -1188,7 +1190,7 @@ test('Wrapped uses distinct solved problems, sampled time and the current person
 test('Vault images resolve unique nested basenames and reject ambiguous names',async t=>{
   const {settings}=fixture();
   const vault=require('../electron/services/notes-vault.cjs');
-  const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'apex-vault-links-'));
+  const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'adret-vault-links-'));
   settings['notes.vaultPath']=root;
   fs.writeFileSync(path.join(root,'topic.md'),'![[Pasted file.png]]');
   t.after(()=>{
@@ -1714,24 +1716,18 @@ test('sheet order, saved acceptances and solved rotation work across both platfo
   assert.equal(cfLevel(471),800);assert.equal(cfLevel(1540),1600);
 });
 
-test('personal problem catalogue keeps free questions and uses rating bands with a cached fallback',async t=>{
+test('the Codeforces set uses rating bands with a cached fallback',async t=>{
   const {settings}=fixture(),catalog=require('../electron/services/practice-catalog.cjs');
   let requests=0;
   t.mock.method(require('../electron/services/cp.cjs'),'safeFetch',async(url,opts)=>{
     requests++;
-    if(requests>2)throw Error('Offline');
-    if(url.includes('leetcode')){
-      assert.equal(JSON.parse(opts.body).variables.filters.difficulty,'HARD');
-      const p={title:'One',titleSlug:'one',paidOnly:false,difficulty:'Hard',topicTags:[{slug:'dynamic-programming'}]};
-      return {ok:true,json:async()=>({data:{questionList:{data:[p,{...p,titleSlug:'private',paidOnly:true}]}}})};
-    }
+    if(requests>1)throw Error('Offline');
     return {ok:true,json:async()=>({status:'OK',result:{problems:[1000,1200,800,900].map(rating=>({index:'A',name:'Q',rating,contestId:rating,tags:['dp']}))}})};
   });
-  const q=await catalog.catalog({platform:'leetcode',target:'hard'});
-  assert.equal(q.rows.length,1);assert.equal(q.rows[0].topic,'Dynamic programming');
   const target={platform:'codeforces',target:800};
   assert.deepEqual((await catalog.catalog(target)).rows.map(r=>r.rating),[800,900]);
-  await catalog.catalog(target);assert.equal(requests,2);
+  await catalog.catalog(target);assert.equal(requests,1);
+  await assert.rejects(catalog.catalog({platform:'leetcode',target:'hard'}),/level/);
   const key='practice.catalog.codeforces.800';settings[key]=JSON.stringify({...JSON.parse(settings[key]),at:1});
   assert.equal((await catalog.catalog(target)).stale,true);
   await assert.rejects(catalog.catalog({...target,target:-10}),/level/);
@@ -1859,7 +1855,7 @@ test('a full Codeforces band still leaves room for nearby ratings',async t=>{
   const cp=require('../electron/services/cp.cjs'),catalog=require('../electron/services/practice-catalog.cjs');
   const problems=Array.from({length:1050},(_,i)=>({index:'B',contestId:i+1,rating:i<1000?800:900,name:'Item '+i}));
   t.mock.method(cp,'safeFetch',async()=>({ok:true,json:async()=>({status:'OK',result:{problems}})}));
-  const rows=await catalog.fetchList('codeforces',800);
+  const rows=await catalog.fetchList(800);
   assert.equal(rows.length,800);assert.equal(rows.filter(q=>q.rating===900).length,50);
 });
 test('the Network 24h range excludes older ISO timestamps and reaches past 40 repos',()=>{
@@ -1897,7 +1893,7 @@ test('popup escapes its content, does not take focus, and only its open link rou
   assert.equal(await show(),'popup');assert.equal(visible,true);
   assert.equal(window.opts.webPreferences.javascript,false);assert(!window.html.includes('<script>'));
   assert(window.html.includes('&lt;b&gt;hello&lt;/b&gt;'));
-  const click=path=>window.webContents.emit('will-navigate',{preventDefault(){}},'https://apex.invalid/'+path);
+  const click=path=>window.webContents.emit('will-navigate',{preventDefault(){}},'https://adret.invalid/'+path);
   click('dismiss');assert.equal(opened,0);assert(window.closed);
   await show();click('open');assert.equal(opened,1);assert(window.closed);
 });
@@ -1973,7 +1969,7 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   const puzzle=require('../electron/services/puzzle.cjs');
   const {zenTick:tick,zenPuzzle:solve}=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';({zenTick,zenPuzzle})',{
     require:n=>/shield/.test(n)?require('../electron/services/shield.cjs'):puzzle,Date,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
-    accountability:{allowsApp:()=>exempt},emit(){},notifier:{fire(){}},mainWindow:null,
+    isSelf:require('../electron/brand.cjs').isSelf,accountability:{allowsApp:()=>exempt},emit(){},notifier:{fire(){}},mainWindow:null,
     db:{activeZenSession:()=>session,recordZenViolation:e=>{log.push(e);return session;}}
   });
   await tick();assert.equal(log.length,0);
@@ -1984,7 +1980,7 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   exempt=true;session.blocked_apps=['brave'];
   fg.title='Private window - Gmail';await tick();
   assert.equal(log[1].reason,'blocked-app');assert.equal(log[1].title,'Window title hidden');
-  fg.app='Apex.exe';session.allowed_apps=['code'];await tick();assert.equal(log.length,2);
+  fg.app='Adret.exe';session.allowed_apps=['code'];await tick();assert.equal(log.length,2);
   fg.app='brave';session.blocked_apps=[];await tick();assert.equal(log[2].reason,'outside-allowlist');
   // A solved puzzle opens that one app; a locked block has no way out.
   session.mode='locked';assert.equal(solve().expired,true);session.mode='strict';
@@ -2203,4 +2199,34 @@ test('drift counts across apps, and a check-in stays quiet while the block goes 
  sample(+now+11*60000,1,feed,live);sample(+now+12*60000,1.5,game,live);
  const item=c.due(new Date(+now+13.5*60000));
  assert.equal(item.type,'drift_prompt');assert.match(item.message,/off this block, now in steam/);
+});
+test('finished tasks are cleared by age, and open ones are never touched',()=>{
+  const {db,d}=fixture();db.deleteTask=id=>d.prepare('DELETE FROM tasks WHERE id=?').run(id);
+  const tidy=require('../electron/services/tidy.cjs'),now=new Date(2026,11,28,12),ago=n=>new Date(+now-n*86400e3).toISOString();
+  for(const n of [0,3,10,40]){const t=db.createTask({title:'Done '+n});d.prepare('UPDATE tasks SET completed=1,completed_at=? WHERE id=?').run(ago(n),t.id);}
+  db.createTask({title:'Open'});const left=()=>d.prepare('SELECT title FROM tasks ORDER BY id').all().map(t=>t.title);
+  assert.deepEqual(tidy.taskCounts(now),{all:4,week:2,month:1});
+  assert.equal(tidy.clearTasks({days:30},now).count,1);assert.deepEqual(left(),['Done 0','Done 3','Done 10','Open']);
+  assert.equal(tidy.clearTasks({days:0},now).count,3);assert.deepEqual(left(),['Open']);assert.throws(()=>tidy.clearTasks({days:1}),/Choose/);
+});
+test('deleting a project takes its open steps, and keeps the finished ones',()=>{
+  const {workspace,db,d}=fixture();db.deleteTask=id=>d.prepare('DELETE FROM tasks WHERE id=?').run(id);db.toggleTask=id=>d.prepare('UPDATE tasks SET completed=1-completed WHERE id=?').run(id);
+  const tidy=require('../electron/services/tidy.cjs');
+  const lane=workspace.saveLane({title:'Site',kind:'project',status:'active',next_step:'Design'}).lanes[0].id,task=()=>workspace.milestones().find(m=>m.lane_id===lane&&m.current).id;
+  workspace.nextTask(lane);const design=task();workspace.stepStatus({lane,task:design,done:true});
+  workspace.nextTask({id:lane,previous:'Design',step:'Build'});const build=task();
+  tidy.removeStep({lane,task:build});assert.equal(workspace.list().lanes[0].next_step,'');assert.throws(()=>tidy.removeStep({lane,task:build}),/already gone/);
+  workspace.nextTask({id:lane,previous:'',step:'Ship'});
+  assert.equal(tidy.removeLane(lane).title,'Site');assert.equal(workspace.list().lanes.length,0);
+  assert.deepEqual(d.prepare('SELECT id,completed FROM tasks').all().map(t=>({...t})),[{id:design,completed:1}]);
+  for(const [title,kind,status] of [['A','project','completed'],['B','project','active'],['C','learning','completed']])workspace.saveLane({title,kind,status});
+  assert.equal(tidy.clearLanes('projects').count,1);assert.deepEqual(workspace.list().lanes.map(l=>l.title).sort(),['B','C']);assert.throws(()=>tidy.clearLanes('all'),/Choose/);
+});
+test('a track loses only the chosen item, and library items are safe',()=>{
+  const {workspace,db,d}=fixture();db.deleteTask=id=>d.prepare('DELETE FROM tasks WHERE id=?').run(id);
+  const tidy=require('../electron/services/tidy.cjs'),plan=require('../electron/services/study-plan.cjs');workspace.list();
+  const item=(key,title)=>({key,title,goal:'g',type:'t',steps:[[25,'read']]});
+  plan.importTracks(d,[{title:'Backend',kind:'learning',outcome:'',minutes:50,weekdays:[1],order:1,items:[item('b1','HTTP'),item('b2','Django')]}]);
+  tidy.removeItem('b1');assert.equal(workspace.list().lanes[0].next_step,'Django');assert.throws(()=>tidy.removeItem('b1'),/library/);
+  tidy.removeItem('b2');assert.equal(workspace.list().lanes[0].next_step,'');
 });

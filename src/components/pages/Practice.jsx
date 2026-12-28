@@ -1,9 +1,12 @@
-import {Tile} from '../ui/Art.jsx';
+import {sure} from '../../lib/ask.js';
+import {Spot,Tile} from '../ui/Art.jsx';
 import Drills from '../workspace/Drills.jsx';
 import PracticeSet from '../workspace/PracticeSet.jsx';
 import {acceptedBank,revisitOrder,parseSheet,solvedSlugs,cfLevel,nextInSheet} from '../../lib/sheets.mjs';
 import {Options,usePage} from '../ui/Options.jsx';
+import {More} from '../ui/Rows.jsx';
 import PracticeProfiles from '../workspace/PracticeProfiles.jsx';
+import LeetCodeLink from '../workspace/LeetCodeLink.jsx';
 import Fold from '../ui/Fold.jsx';
 import {NextContests,SolveWeeks,TopicMap} from '../workspace/PracticeOverview.jsx';
 import {rankProblems,solvedCount,practicePlan,submissionDays,topicProgress} from '../../lib/practice.mjs';
@@ -12,10 +15,11 @@ import api from "../../lib/api.js";
 import {
   SegmentedTabs,
   PageHeader,
-  SectionHeading,
 } from "../ui/ProductUI.jsx";
 
 const RESULTS={retry:'Retry',hint:'Used a hint',solved:'Solved'};
+const capital=s=>String(s||'').replace(/^./,c=>c.toUpperCase());
+const shortDay=d=>new Date(d+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'});
 const PLATFORM_LABELS = {
   leetcode: "LeetCode",
   codeforces: "Codeforces",
@@ -61,8 +65,8 @@ export const QUESTION_BANK = [
   ["Word Ladder", "word-ladder", "Graphs", "hard"],
   ["Climbing Stairs", "climbing-stairs", "Dynamic programming", "easy"],
   ["House Robber", "house-robber", "Dynamic programming", "medium"],
-  ["Edit Distance", "edit-distance", "Dynamic programming", "hard"],
-  ["Maximum Subarray", "maximum-subarray", "Greedy", "medium"],
+  ["Edit Distance", "edit-distance", "Dynamic programming", "medium"],
+  ["Maximum Subarray", "maximum-subarray", "Dynamic programming", "medium"],
   ["Jump Game", "jump-game", "Greedy", "medium"],
   ["Candy", "candy", "Greedy", "hard"],
   ["Valid Anagram", "valid-anagram", "Strings", "easy"],
@@ -135,14 +139,13 @@ export default function Practice({go}) {
   const [notes,setNotes]=useState(drafts);
   const [attempts,setAttempts]=useState({latest:[],recent:[],today:{}});
   const [ledger,ledgerSet]=useState([]);
-  const [sheet,setSheet]=useState(()=>{try{return parseSheet(localStorage.getItem('apex.practice.sheet')||'');}catch{return [];}});
-  const [source,sourceSet]=useState(()=>sheet.length&&localStorage.getItem('apex.practice.source')==='sheet'?'sheet':'smart');
-  const [fetchedLevel,setFetchedLevel]=useState(null);
-  const [fetching,fetchSet]=useState(false),[remote,remoteSet]=useState([]);
+  const [sheet,setSheet]=useState(()=>{try{return parseSheet(localStorage.getItem('adret.practice.sheet')||'');}catch{return [];}});
+  const [source,sourceSet]=useState(()=>{const s=localStorage.getItem('adret.practice.source');return s==='sheet'&&sheet.length?s:s==='codeforces'?s:'smart';});
+  const [picked,pickedSet]=useState(null),[lcSolved,lcSolvedSet]=useState([]),[lc,lcSet]=useState(null);
   const [savedBank,saveBank]=useState(()=>{
-    try{return JSON.parse(localStorage.getItem('apex.practice.extras')||'[]').filter(q=>parseSheet(q.url)[0]?.url===q.url&&parseSheet(q.url)[0]?.slug===q.slug);}catch{return [];}
+    try{return JSON.parse(localStorage.getItem('adret.practice.extras')||'[]').filter(q=>parseSheet(q.url)[0]?.url===q.url&&parseSheet(q.url)[0]?.slug===q.slug);}catch{return [];}
   });
-  const [selected,setSelected]=useState(()=>sessionStorage.getItem('apex.practice.problem')||'');
+  const [selected,setSelected]=useState(()=>sessionStorage.getItem('adret.practice.problem')||'');
   const [result,setResult]=useState(()=>verdicts[selected]||'');
   const [query,setQuery]=useState('');
   const [running,setRunning]=useState(null);
@@ -170,6 +173,8 @@ export default function Practice({go}) {
   const [loading, setLoading] = useState(true);
   const [savingProfiles, setSavingProfiles] = useState(false);
   const [message, setMessage] = useState("");
+  // What happened floats over the page for a moment, so nothing below it moves.
+  useEffect(()=>{if(!message)return undefined;const id=setTimeout(()=>setMessage(''),6000);return()=>clearTimeout(id);},[message]);
 
   const [difficulty, setDifficulty] = useState("smart");
 
@@ -247,7 +252,7 @@ export default function Practice({go}) {
     return()=>{alive=false;};
   },[data]);
   const [revision,updateImports]=useState(0);
-  const importKey=k=>'apex.solved.'+k+'.'+String(handles[k]||'').toLowerCase();
+  const importKey=k=>'adret.solved.'+k+'.'+String(handles[k]||'').toLowerCase();
   const imported=useMemo(()=>['leetcode','codeforces'].flatMap(k=>{
     if(!handles[k])return [];
     try{return parseSheet(localStorage.getItem(importKey(k))||'').filter(q=>q.platform===k).map(q=>({...q,topic:'Imported solve'}));}
@@ -259,50 +264,71 @@ export default function Practice({go}) {
     if(!rows.length&&source==='revisit')switchSource('smart');
   }
   const accepted=useMemo(()=>acceptedBank([...ledger,...submissions]),[ledger,submissions]);
-  const known=useMemo(()=>new Set([...imported.map(q=>q.slug),...solvedSlugs([...ledger,...submissions],attempts.latest),...(attempts.solved||[]).map(a=>a.slug)]),[ledger,submissions,attempts,imported]);
-  const catalog=useMemo(()=>new Map([...imported,...accepted,...sheet,...savedBank,...remote,...QUESTION_BANK].map(q=>[q.slug,q])),[imported,accepted,sheet,savedBank,remote]);
+  const known=useMemo(()=>new Set([...imported.map(q=>q.slug),...lcSolved.map(q=>q.slug),...solvedSlugs([...ledger,...submissions],attempts.latest),...(attempts.solved||[]).map(a=>a.slug)]),[ledger,submissions,attempts,imported,lcSolved]);
+  const [found,foundSet]=useState([]),[library,librarySet]=useState([]);
+  const [fills,setFills]=useState(0);
+  const rows=picked?.rows||[];
+  const catalog=useMemo(()=>new Map([...imported,...accepted,...sheet,...savedBank,...QUESTION_BANK,...lcSolved,...library,...found,...rows].map(q=>[q.slug,q])),[imported,accepted,sheet,savedBank,lcSolved,library,found,picked]);
+  // Names, levels and topics for problems that arrive as bare links.
+  const bare=useMemo(()=>[...new Set([...sheet.map(q=>q.slug),...submissions.filter(s=>s.platform==='leetcode').map(s=>s.problem_id),...attempts.latest.map(a=>a.slug)])].join(),[sheet,submissions,attempts.latest]);
+  useEffect(()=>{
+    let live=true;if(bare)api.practice.lookup?.(bare.split(',')).then(r=>{if(live)librarySet(r||[]);}).catch(()=>{});
+    return()=>{live=false;};
+  },[bare,picked?.size]);
+  const loadSolved=()=>Promise.all([api.practice.solved?.(),api.practice.lcState?.()]).then(([list,state])=>{lcSolvedSet(list||[]);lcSet(state||null);}).catch(()=>{});
+  useEffect(()=>{loadSolved();},[data]);
   const revisit=revisitOrder([...catalog.values()],known,attempts.latest,today);
   const ordered=sheet.map(q=>catalog.get(q.slug));
   const target=cfLevel(data?.codeforces?.rating);
   const plan=useMemo(()=>practicePlan([...catalog.values()],{tracks,rating:data?.leetcode?.rating,submissions,latest:attempts.latest,today}),[tracks,data,submissions,attempts.latest,today,catalog]);
   const desiredDifficulty=difficulty==='smart'?plan.level:difficulty;
-  const online=source==='leetcode'||source==='codeforces';
-  const remoteTopics=remote.filter(q=>!tracks.length||q.tracks.some(t=>tracks.includes(t)));
-  const bank=source==='revisit'&&revisit.length?revisit:source==='sheet'?ordered:online?remoteTopics.length?remoteTopics:remote:QUESTION_BANK;
+  const ask=JSON.stringify({source,level:difficulty,plan:plan.level,tracks,target,rating:data?.leetcode?.rating||0,weak:plan.topics.map(t=>({topic:t.topic,score:t.score}))});
+  const cfDone=(data?.codeforces?.submissions||[]).length;
+  useEffect(()=>{
+    if(loading||source==='sheet'||source==='revisit')return;
+    let live=true,again;
+    const solved=[...known].filter(s=>source==='codeforces'===s.startsWith('cf-'));
+    api.practice.picks?.({...JSON.parse(ask),solved,limit:12}).then(r=>{if(!live)return;pickedSet(r||{rows:[]});if(r?.filling)again=setTimeout(()=>setFills(n=>n+1),4000);if(r?.stale)setMessage('Offline, using saved problems from '+new Date(r.at).toLocaleDateString()+'.');})
+      .catch(e=>{if(!live)return;pickedSet({rows:[]});if(source==='codeforces')setMessage(e.message.replace(/^.*?Error: /,''));});
+    return()=>{live=false;clearTimeout(again);};
+  },[ask,known.size,cfDone,loading,fills]);
+  const bank=source==='revisit'&&revisit.length?revisit:source==='sheet'?ordered:rows.length?rows:source==='codeforces'?[]:QUESTION_BANK;
   const dueSlugs=new Set(attempts.latest.filter(a=>a.review_on<=today).map(a=>a.slug));
-  const priority=q=>dueSlugs.has(q.slug)?0:known.has(q.slug)?2:1;
-  const questionPool=source==='revisit'?bank:source==='sheet'?nextInSheet(ordered,known):online?
-    [...bank].sort((a,b)=>priority(a)-priority(b)):
-    rankProblems(bank,{tracks,difficulty:desiredDifficulty,submissions:[...ledger,...submissions],latest:attempts.latest,today,plan:difficulty==='smart'?plan:null});
+  const dueNow=[...dueSlugs].map(s=>catalog.get(s)).filter(q=>q&&(q.platform==='codeforces')===(source==='codeforces')&&(!tracks.length||tracks.includes(q.topic)));
+  const questionPool=source==='revisit'?bank:source==='sheet'?nextInSheet(ordered,known):rows.length||source==='codeforces'?
+    [...dueNow,...rows.filter(q=>!dueSlugs.has(q.slug))]:
+    rankProblems(bank,{tracks,difficulty:desiredDifficulty,submissions:[...ledger,...submissions,...[...known].map(s=>({platform:'leetcode',problem_id:s,verdict:'Accepted'}))],latest:attempts.latest,today,plan:difficulty==='smart'?plan:null});
   const recommendation=catalog.get(selected)||questionPool[0]||QUESTION_BANK[0];
   const position=questionPool.findIndex(q=>q.slug===recommendation.slug);
   const upcoming=Array.from({length:Math.min(5,questionPool.length-(position>=0?1:0))},(_,i)=>questionPool[(position+1+i)%questionPool.length]);
-  const allMatches=bank.filter(q=>(q.title+' '+q.topic+' '+q.difficulty).toLowerCase().includes(query.toLowerCase().trim()));
+  useEffect(()=>{
+    let live=true;const text=query.trim();
+    if(!text){foundSet([]);return;}
+    const wait=setTimeout(()=>api.practice.search?.(text).then(r=>{if(live)foundSet(r||[]);}).catch(()=>{}),120);
+    return()=>{live=false;clearTimeout(wait);};
+  },[query]);
+  const typed=query.toLowerCase().trim();
+  const allMatches=[...new Map([...bank.filter(q=>(q.title+' '+q.topic+' '+q.difficulty).toLowerCase().includes(typed)),...(typed?found:[])].map(q=>[q.slug,q])).values()];
   const done=ordered.filter(q=>known.has(q.slug)).length;
   function switchSource(value){
-    localStorage.setItem('apex.practice.source',value);sourceSet(value);choose('');setQuery('');
+    if(value!==source)pickedSet(null);
+    localStorage.setItem('adret.practice.source',value);sourceSet(value);choose('');setQuery('');
   }
   function saveSheet(rows){
-    localStorage.setItem('apex.practice.sheet',rows.map(q=>q.url).join('\n'));
+    localStorage.setItem('adret.practice.sheet',rows.map(q=>q.url).join('\n'));
     setSheet(rows);switchSource('sheet');
   }
-  async function loadBank(platform,level=desiredDifficulty){
-    if(platform==='sheet'||platform==='smart'||platform==='revisit'){switchSource(platform);return;}
-    if(fetching)return;
-    fetchSet(true);setMessage('Loading '+PLATFORM_LABELS[platform]+' problems…');
-    try{
-      const result=await api.practice.catalog({platform,target:platform==='codeforces'?target:level});
-      if(!result?.rows?.length)throw Error('No problems returned. Your current set is unchanged.');
-      setFetchedLevel(platform==='codeforces'?target:level);remoteSet(result.rows);switchSource(platform);
-      if(!result.rows.some(q=>!tracks.length||q.tracks?.some(t=>tracks.includes(t))))setMessage('No matches for those topics. Showing all fetched problems.');
-      if(result.stale)setMessage('Offline · using saved problems from '+new Date(result.at).toLocaleDateString());
-      return true;
-    }catch(e){setMessage(PLATFORM_LABELS[platform]+(/429|rate.limit/i.test(e.message)?' rate limited this request. Try later.':/DENIED|access denied/i.test(e.message)?' network access was denied. Check Windows network permissions.':' could not be reached. Your current set is unchanged.'));}finally{fetchSet(false);}
+  const lcTotal=data?.leetcode?.totalSolved||0,lcKnown=lcTotal?[...known].filter(k=>!k.startsWith('cf-')).length:0;
+  // LeetCode shows others only the last twenty solves, so until the list is read picks can repeat.
+  const blind=source==='smart'&&lcTotal>0&&lcKnown<lcTotal*.95;
+  function listRead(r){
+    if(r?.ok)setMessage('All '+r.count+' solved problems are in. None of them will be picked again.');
+    loadSolved();
   }
   function remember(q){
     if(!q||QUESTION_BANK.some(p=>p.slug===q.slug))return;
     const list=[q,...savedBank.filter(p=>p.slug!==q.slug)];
-    localStorage.setItem('apex.practice.extras',JSON.stringify(list));saveBank(list);
+    localStorage.setItem('adret.practice.extras',JSON.stringify(list));saveBank(list);
   }
   const [matches,moreMatches]=usePage(allMatches,8,query);
   const focusMinutes={hard:50,medium:35,easy:25}[recommendation.difficulty]||35;
@@ -320,7 +346,10 @@ export default function Practice({go}) {
   });
   const activeDays=useMemo(()=>submissionDays([...ledger,...submissions],attempts.solved||[],data?.leetcode?.days,localIsoDate),[ledger,submissions,attempts,data]);
   const totals=['leetcode','codeforces'].filter(k=>data?.[k]?.totalSolved!=null).map(k=>({name:PLATFORM_LABELS[k],solved:data[k].totalSolved,rating:data[k].rating&&Math.round(data[k].rating)}));
-  const solvedToday=solvedCount(submissions,today,localIsoDate);
+  const solvedNow=Math.max(attempts.today.solved||0,solvedCount(submissions,today,localIsoDate));
+  // Topics and level choose the problem, except in a sheet or among solved ones.
+  const picks=source!=='sheet'&&source!=='revisit';
+  const why=recommendation.why||(!rows.length&&source==='smart'&&difficulty==='smart'&&signal?signal.count+(signal.count===1?' problem':' problems')+' to revisit in '+signal.topic+'.':'');
   const learning=notes[recommendation.slug]||'';
   function setLearning(value){
     drafts={...drafts,[recommendation.slug]:value};
@@ -329,7 +358,7 @@ export default function Practice({go}) {
   function choose(slug){
     if(slug)remember(catalog.get(slug));
     setSelected(slug);setResult(verdicts[slug]||'');setMessage('');
-    sessionStorage.setItem('apex.practice.problem',slug);
+    sessionStorage.setItem('adret.practice.problem',slug);
   }
   function next(){
     const i=questionPool.findIndex(q=>q.slug===recommendation.slug);
@@ -344,12 +373,12 @@ export default function Practice({go}) {
       const saved=await api.practice.record({slug:recommendation.slug,verdict:result,note:learning});
       const latest=saved.latest.find(a=>a.slug===recommendation.slug);
       delete verdicts[recommendation.slug];choose(recommendation.slug);setAttempts(saved);setLearning('');setResult('');
-      if(saved.completedTask)window.dispatchEvent(new Event('apex:tasks-changed'));
+      if(saved.completedTask)window.dispatchEvent(new Event('adret:tasks-changed'));
       setMessage(recommendation.title+' saved · '+(saved.completedTask?'Planner task completed · ':'')+'review on '+latest.review_on);
     }catch(e){setMessage(e.message);}finally{setPending(false);}
   }
   async function undo(id){
-    if(pending||!confirm('Remove this attempt and its note?'))return;
+    if(pending||!await sure('Remove this attempt and its note?'))return;
     setPending(true);
     try{setAttempts(await api.practice.remove(id));setMessage('Attempt removed.');}
     catch(e){setMessage(e.message);}finally{setPending(false);}
@@ -361,7 +390,7 @@ export default function Practice({go}) {
   // loop or replace the last usable snapshot with a zero.
   useEffect(()=>{
     if(loading||showProfiles||!activePlatforms.length||!data)return;
-    const now=Date.now(),key='apex.cp.lastAttempt.'+JSON.stringify(handles);
+    const now=Date.now(),key='adret.cp.lastAttempt.'+JSON.stringify(handles);
     const stale=activePlatforms.some(k=>now-(Date.parse(data[k]?.fetched_at||data.cached_at)||0)>6*3600000);
     if(!stale||now-Number(sessionStorage.getItem(key))<900000)return;
     sessionStorage.setItem(key,String(now));
@@ -370,9 +399,9 @@ export default function Practice({go}) {
   const [reviewView,setReviewView]=useState('queue');
   useEffect(()=>{
     const dueNow=()=>{setView('review');setReviewView('due');};
-    if(sessionStorage.getItem('apex.practice.due')){sessionStorage.removeItem('apex.practice.due');dueNow();}
-    window.addEventListener('apex:practice-due',dueNow);
-    return()=>window.removeEventListener('apex:practice-due',dueNow);
+    if(sessionStorage.getItem('adret.practice.due')){sessionStorage.removeItem('adret.practice.due');dueNow();}
+    window.addEventListener('adret:practice-due',dueNow);
+    return()=>window.removeEventListener('adret:practice-due',dueNow);
   },[]);
   const reviewRows=reviewView==='history'?attempts.recent:reviewView==='due'?due:attempts.latest;
   const [reviews,pager]=usePage(reviewRows,7,reviewView);
@@ -395,13 +424,12 @@ export default function Practice({go}) {
       if(tasks.some(t=>t.links?.includes(link)||t.links?.includes(row.url))){setMessage('Already in Planner.');return;}
       await api.tasks.create({title:'Retry '+row.title,description:[PLATFORM_LABELS[key],row.rating,...(row.tags||[])].filter(Boolean).join(' · '),
         category:'DSA',tags:['practice',key],links:[link],estimated_minutes:35,source:'practice'});
-      window.dispatchEvent(new Event('apex:tasks-changed'));
+      window.dispatchEvent(new Event('adret:tasks-changed'));
       setMessage('Scheduled '+row.title+' to Planner.');
     }catch(e){setMessage(e.message);}finally{setPending(false);}
   }
   async function refresh(silent=false) {
     setLoading(true);
-    if(silent!==true)setMessage("Refreshing coding profiles...");
     try {
       const result = await api.cp.self();
       if (result?.results) {
@@ -430,7 +458,6 @@ export default function Practice({go}) {
       setHandles(next);
       setData(old=>Object.fromEntries(Object.entries(old||{}).filter(([k,v])=>next[k]&&next[k]===v?.handle)));
       setShowProfiles(false);
-      setMessage("Profiles saved. Fetching your latest stats...");
       await refresh();
     } catch(error){setMessage(error.message||'Could not save profiles.');} finally {
       setSavingProfiles(false);
@@ -470,8 +497,8 @@ export default function Practice({go}) {
     try {
       const task=await linkedTask();
       remember(recommendation);
-      sessionStorage.setItem('apex.practice.problem',recommendation.slug);
-      const result=await api.focus.start({task_id:task?.id,title:`Solve: ${recommendation.title}`,outcome:`Implement ${recommendation.title} and explain the time and space complexity.`,planned_minutes:focusMinutes,checkin_minutes:Number(localStorage.getItem('apex.block.check')??10)});
+      sessionStorage.setItem('adret.practice.problem',recommendation.slug);
+      const result=await api.focus.start({task_id:task?.id,title:`Solve: ${recommendation.title}`,outcome:`Implement ${recommendation.title} and explain the time and space complexity.`,planned_minutes:focusMinutes,checkin_minutes:Number(localStorage.getItem('adret.block.check')??10)});
       if(result?.ok===false)throw Error(result.error);
       await api.ext.open(recommendation.url);
       go?.('focus');
@@ -492,7 +519,7 @@ export default function Practice({go}) {
       tags: ["practice", recommendation.platform, recommendation.topic.toLowerCase()],
       links: [recommendation.url],
     });
-    window.dispatchEvent(new Event("apex:tasks-changed"));
+    window.dispatchEvent(new Event("adret:tasks-changed"));
     setMessage(`Added “${recommendation.title}” to Planner.`);
     }catch(e){setMessage(e.message);}finally{setPending(false);}
   }
@@ -507,146 +534,88 @@ export default function Practice({go}) {
       <PageHeader
         eyebrow="Practice"
 
-        actions={view!=='activity'?<button className="ghost small" onClick={()=>{
-          sessionStorage.setItem('apex.workspaceTab','Learning');sessionStorage.setItem('study.group','DSA');go('today');
-        }}>Study library ↗</button>:<div className="desk-row">
-          {activePlatforms.length>0&&<button type="button" className="ghost small" onClick={refresh} disabled={loading}>{loading?'Refreshing…':'Refresh stats'}</button>}
-          <Options label="Manage" width={210}>{close=><>
-            <button type="button" className="ghost small" onClick={()=>{close();setShowProfiles(!showProfiles);}}>Edit accounts</button>
-            <button type="button" className="ghost small" onClick={()=>{close();importRoadmap();}}>Import roadmap</button>
-          </>}</Options>
-        </div>}
       ><SegmentedTabs items={[{key:'session',label:'Practice'},{key:'review',label:'Review'+(due.length?' ('+due.length+')':'')},{key:'flash',label:'Drills'},{key:'activity',label:'Profiles'}]} value={view} onChange={v=>{setView(v);setMessage('');}} label="Practice view"/></PageHeader>
-      {message && <div className="product-notice" role="status">{message}</div>}
+      {message && <div className="page-toast" role="status" key={message}><span>{message}</span><button type="button" className="ghost small" aria-label="Dismiss" onClick={()=>setMessage('')}>×</button></div>}
 
       {view==='activity' && (showProfiles||(!activePlatforms.length&&!loading)) && (
-        <form className="product-panel practice-profile-setup" onSubmit={saveProfiles}>
-          <SectionHeading
-            title="Your coding profiles"
-            detail="Add a username to see public results here. All accounts are optional."
-          />
-          <div className="practice-profile-fields">
-            {Object.keys(PLATFORM_LABELS).map((key) => (
-              <label key={key}>
-                <span>{PLATFORM_LABELS[key]} username</span>
-                <input
-                  value={draftHandles[key] || ""}
-                  onChange={(event) => setDraftHandles((current) => ({ ...current, [key]: event.target.value }))}
-                  placeholder="Username"
-                  autoCapitalize="none"
-                  spellCheck="false"
-                />
-              </label>
-            ))}
-          </div>
-          <div className="row practice-profile-actions">
-            <button type="submit" className="primary" disabled={savingProfiles}>
-              {savingProfiles ? "Saving..." : "Save and refresh"}
-            </button>
-            {activePlatforms.length > 0 && (
-              <button type="button" className="ghost" onClick={() => setShowProfiles(false)}>Cancel</button>
-            )}
-          </div>
+        <form className="set-card profile-form" onSubmit={saveProfiles}>
+          <header><h3>Your profiles</h3></header>
+          {Object.keys(PLATFORM_LABELS).map((key) => (
+            <label key={key}><Tile kind={key}/><span>{PLATFORM_LABELS[key]}</span>
+              <input value={draftHandles[key] || ""} onChange={(event) => setDraftHandles((current) => ({ ...current, [key]: event.target.value }))}
+                placeholder="Username" autoCapitalize="none" spellCheck="false"/></label>
+          ))}
+          <footer>{activePlatforms.length > 0 && <button type="button" className="ghost" onClick={() => setShowProfiles(false)}>Cancel</button>}
+            <button type="submit" className="primary" disabled={savingProfiles||(!activePlatforms.length&&!Object.values(draftHandles).some(v=>String(v||'').trim()))}>{savingProfiles ? "Saving…" : "Save"}</button></footer>
         </form>
       )}
 
       {view==='flash'&&<Drills/>}
-      {view==='session'&&<><div className="desk-row problem-heading"><PracticeSet revisit={revisit.length} mode={source} level={desiredDifficulty} target={target} load={loadBank} busy={fetching} sheet={sheet} count={done} save={saveSheet} tracks={tracks} refreshing={loading}/>
-        {source!=='sheet'&&source!=='revisit'&&source!=='codeforces'&&<Options label="Difficulty" align="start" width={400}>
-        <section className="practice-tracks">
-          <div className="practice-difficulty" role="group" aria-label="Problem difficulty">
-            {["smart", "easy", "medium", "hard"].map((level) => (
-              <button
-                type="button"
-                key={level}
-                className={difficulty === level ? "active" : ""}
-                disabled={fetching}
-                onClick={async()=>{
-                  if(source==='leetcode'){
-                    if(!await loadBank('leetcode',level==='smart'?plan.level:level))return;
-                  }else switchSource('smart');
-                  setDifficulty(level);
-                  api.settings.set('practice.difficulty',level).catch(e=>setMessage(e.message));
-                }}
-              >
-                {level === "smart" ? "Smart" : level}
-              </button>
-            ))}
-          </div>
-          <details className="subtle"><summary>How picks work</summary>
-            <p>Smart starts from your LeetCode rating. Three independent solves or three hints and retries in your last five problems can move the level by one.</p>
-            <p>Due reviews come first across levels. For new problems, Smart considers recent hints, retries and unsuccessful submissions visible on your connected profiles. Each problem counts once per topic.</p>
-          </details>
-        </section>
-
-        </Options>}
-        <span className="subtle">{source==='revisit'?revisit.length+' solved · due reviews first':source==='sheet'?done+' / '+sheet.length+' solved':(tracks.length>2?tracks.length+' topics':tracks.join(', ')||'All topics')+' · '+(source==='codeforces'?'CF '+Math.max(800,fetchedLevel-100)+'-'+Math.min(3500,fetchedLevel+100):online?fetchedLevel:desiredDifficulty)+' · '+questionPool.length+' problems'}</span>
-        {(attempts.today.solved>0||solvedToday>0)&&<span className="spacer subtle">{Math.max(attempts.today.solved||0,solvedToday)} solved today</span>}</div>
-        {online&&!remoteTopics.length&&<p className="subtle">No matches for those topics. Showing all fetched problems.</p>}
-        {source==='sheet'&&<progress className="sheet-progress" aria-label="Sheet progress" value={done} max={sheet.length}/>}
-        <div className="practice-grid"><section className="product-panel practice-recommendation">
-          <div className="block-between">
-            <h2 className="practice-title"><Tile kind={recommendation.platform}/>{recommendation.title}</h2>
-            <Options label="Browse problems" width={390} className="bank-menu">{close=><>
-              <input type="search" value={query} data-first aria-label="Search problem bank" placeholder="Search by title, topic or difficulty" onChange={e=>setQuery(e.target.value)}/>
-              {matches.map(q=><button key={q.slug} type="button" className="ghost small bank-option" aria-pressed={recommendation.slug===q.slug}
-                onClick={()=>{choose(q.slug);setQuery('');close();}}><span>{q.title}</span><small>{known.has(q.slug)?'Solved':q.rating||q.difficulty}</small></button>)}
-              {!matches.length&&<p>No matches</p>}{moreMatches}
-            </>}</Options>
-            <button type="button" className="ghost small" disabled={!upcoming.length} onClick={next}>Next problem</button>
-          </div>
-          <div className="practice-rec-meta">
-            <span className={`practice-difficulty-badge ${recommendation?.difficulty}`}>{recommendation?.difficulty}</span>
-            <span>{PLATFORM_LABELS[recommendation.platform]}{recommendation.rating?' · '+recommendation.rating:''}</span>
-            <span>{recommendation?.topic}</span>
-            {known.has(recommendation.slug)&&<span>Previously solved</span>}
-            <span>{focusMinutes} min</span>
-            {source!=='sheet'&&recommendation.platform==='leetcode'&&difficulty==='smart'&&!!data?.leetcode?.rating&&<span>Your rating · {data.leetcode.rating}</span>}
-          </div>
-          {source==='smart'&&difficulty==='smart'&&!selected&&!previous&&<div className="practice-signal">
-            {signal?<span>{signal.topic} · {signal.count} {signal.count===1?'problem':'problems'} to revisit in the last 30 days</span>:null}
-            {plan.reason.startsWith('One level')&&<span>{plan.reason}</span>}
-          </div>}
-          {source==='smart'&&recommendation.difficulty!==desiredDifficulty&&!selected&&!previous&&<p>No {desiredDifficulty} problems in these topics. Showing {recommendation.difficulty} instead.</p>}
-          {previous&&<p className="last-attempt">{RESULTS[previous.verdict]} · {previous.day} · {previous.review_on<=today?'Due for review':'Next review '+previous.review_on}{previous.note&&<span>{previous.note}</span>}</p>}
-          <div className="practice-rec-actions">
-                        {running?<button className="ghost" onClick={()=>go('focus')}>View running timer</button>:
-              <button type="button" className="primary" disabled={pending} onClick={startSolve}>Start with timer</button>}
-            <button type="button" className={running?"primary":"ghost"} onClick={()=>api.ext.open(recommendation.url)}>Open ↗</button>
-            <button type="button" className="ghost" onClick={()=>{choose(recommendation.slug);sessionStorage.setItem('apex.assistantStart',JSON.stringify({message:'Give me one hint for '+recommendation.title+' ('+recommendation.topic+'). Ask me about my approach before revealing a solution.',isolated:true}));go?.('assistant');}}>Hint</button>
-            <button type="button" className="ghost" disabled={pending} onClick={saveProblem}>Add to Planner</button>
-          </div>
-          <div className="attempt-form">
-            <div className="block-between"><h3>How did it go?</h3><div className="block-actions">{Object.entries(RESULTS).map(([key,label])=><button key={key} className="ghost small" type="button" aria-pressed={result===key} disabled={pending} onClick={()=>{choose(recommendation.slug);verdicts[recommendation.slug]=key;setResult(key);}}>{label}</button>)}</div></div>
-            {(result||learning)&&<textarea aria-label="Practice reflection"  rows={2} value={learning} onChange={e=>setLearning(e.target.value)} maxLength={6000} placeholder="Pattern, mistake or edge case (optional)"/>}
-            {result&&<div className="block-actions"><button type="button" className="primary" disabled={pending||!result} onClick={record}>Save attempt</button>
-              <small>{result?'Review in '+({retry:1,hint:3,solved:7}[result])+(result==='retry'?' day':' days'):'Select a result to schedule a review.'}</small>
-              {learning.trim()&&<button type="button" className="ghost small" disabled={savingLearning} onClick={async()=>{setSavingLearning(true);try{await api.notes.create({title:'Practice · '+recommendation.title,body:recommendation.url+'\n\n'+learning.trim()+'\n\n#practice'});setMessage('Copied to Notes.');}catch(e){setMessage(e.message);}finally{setSavingLearning(false);}}}>Copy to Notes</button>}</div>}
-          </div>
-          <TopicMap topics={topicMap} active={source==='sheet'||source==='revisit'?[]:tracks} onPick={t=>source==='sheet'||source==='revisit'?drill(t):toggleTrack(t)} onClear={()=>{choose('');setTracks([]);api.settings.set('practice.preferredTracks','[]');}}/>
-        </section>
-        <aside className="training-queue">
-          <div className="block-between"><strong>Up next</strong></div>
-          {upcoming.map(q=><button key={q.slug} disabled={pending} onClick={()=>choose(q.slug)}>
-            <Tile kind={q.platform||'dsa'}/><div><strong>{q.title}</strong>
-            <small>{[q.topic,q.rating||q.difficulty,dueSlugs.has(q.slug)?'Review due':known.has(q.slug)?'Solved':''].filter(Boolean).join(' · ')}</small></div></button>)}
-          {!upcoming.length&&<p>End of this set. Change topics or revisit a solve.</p>}
-          <button onClick={()=>{setReviewView(due.length?'due':'history');setView('review');}}><strong>{due.length?due.length+' due for review':'Attempt history'}</strong> →</button>
-        </aside></div><div className="practice-grid practice-foot"><SolveWeeks days={activeDays} today={today} totals={totals}/><NextContests/></div></>}
+      {view==='session'&&<div className="solve">
+        <div className="solve-bar">
+          <PracticeSet revisit={revisit.length} mode={source} level={difficulty==='smart'&&picked?.aim?'around '+picked.aim.rating:desiredDifficulty} target={target} load={switchSource} sheet={sheet} count={done} save={saveSheet}/>
+          {picks&&source!=='codeforces'&&<Options label={difficulty==='smart'?'Smart level':capital(difficulty)} title="Level" align="start" width={190}>{close=><div className="menu-list">
+            {['smart','easy','medium','hard'].map(level=><button type="button" key={level} aria-pressed={difficulty===level} onClick={()=>{
+              close();choose('');setDifficulty(level);
+              api.settings.set('practice.difficulty',level).catch(e=>setMessage(e.message));
+            }}>{capital(level)}{level==='smart'&&<small>{picked?.aim?'Around '+picked.aim.rating:capital(plan.level)}</small>}</button>)}
+          </div>}</Options>}
+          {picks&&<Options label={!tracks.length?'All topics':tracks.length===1?tracks[0]:tracks.length+' topics'} title="Topics" align="start" width={440}>
+            <TopicMap topics={topicMap} active={tracks} onPick={toggleTrack} onClear={()=>{choose('');setTracks([]);api.settings.set('practice.preferredTracks','[]');}}/></Options>}
+          {source==='sheet'&&<progress className="sheet-progress" aria-label="Sheet progress" value={done} max={sheet.length}/>}
+          {solvedNow>0&&<small>{solvedNow} solved today</small>}
+          <Options label="Find a problem" width={390} className="bank-menu">{close=><>
+            <input type="search" value={query} data-first aria-label="Search problems" placeholder="Title, topic or level" onChange={e=>setQuery(e.target.value)}/>
+            <div className="menu-list">{matches.map(q=><button key={q.slug} type="button" aria-pressed={recommendation.slug===q.slug}
+              onClick={()=>{choose(q.slug);setQuery('');close();}}><span>{q.title}</span><small>{known.has(q.slug)?'Solved':q.rating||capital(q.difficulty)}</small></button>)}</div>
+            {!matches.length&&<p>No matches</p>}{moreMatches}
+          </>}</Options>
+        </div>
+        {blind&&<LeetCodeLink quiet link={lc||{}} known={lcKnown} total={lcTotal} onRead={listRead}/>}
+        {picks&&(loading||!picked)?<Spot name="cards" title="Choosing problems"/>:source==='codeforces'&&!questionPool.length&&!selected?<Spot name="lens" title="Codeforces could not be reached" action={<button type="button" className="ghost small" onClick={()=>setFills(n=>n+1)}>Try again</button>}/>:
+        <div className="solve-cols">
+          <section className="solve-card">
+            <header><Tile kind={recommendation.platform}/><div><h2>{recommendation.title}</h2>
+              <p><b data-level={recommendation.difficulty}>{recommendation.rating||capital(recommendation.difficulty)}</b><span>{recommendation.topic}</span><span>{focusMinutes} min</span>{known.has(recommendation.slug)&&<span>Solved before</span>}</p></div>
+              <Options dots label="More for this problem" width={190}>{close=><div className="menu-list"><button type="button" disabled={pending} onClick={()=>{close();saveProblem();}}>Add to Planner</button>
+                {upcoming.length>0&&<button type="button" onClick={()=>{close();next();}}>Skip this one</button>}</div>}</Options></header>
+            {previous?<p className="solve-note">{RESULTS[previous.verdict]} on {shortDay(previous.day)}{previous.review_on<=today?', due for review':''}{previous.note&&<q>{previous.note}</q>}</p>
+              :why&&<p className="solve-note">{why}</p>}
+            <div className="solve-go">
+              {running?<button type="button" className="primary" onClick={()=>api.ext.open(recommendation.url)}>Open problem ↗</button>:<>
+                <button type="button" className="primary" disabled={pending} onClick={startSolve}>Start {focusMinutes} min</button>
+                <button type="button" className="ghost" onClick={()=>api.ext.open(recommendation.url)}>Open ↗</button></>}
+              <button type="button" className="ghost" onClick={()=>{choose(recommendation.slug);sessionStorage.setItem('adret.assistantStart',JSON.stringify({message:'Give me one hint for '+recommendation.title+' ('+recommendation.topic+'). Ask me about my approach before revealing a solution.',isolated:true}));go?.('assistant');}}>Get a hint</button>
+            </div>
+            <div className="solve-result"><div role="group" aria-label="How did it go?"><h3>How did it go?</h3>
+              {Object.entries(RESULTS).map(([key,label])=><button key={key} data-verdict={key} type="button" aria-pressed={result===key} disabled={pending} onClick={()=>{choose(recommendation.slug);verdicts[recommendation.slug]=key;setResult(key);}}>{label}</button>)}</div>
+              {(result||learning)&&<textarea aria-label="What to remember" rows={2} value={learning} onChange={e=>setLearning(e.target.value)} maxLength={6000} placeholder="Pattern, mistake or edge case"/>}
+              {result&&<footer><button type="button" className="primary" disabled={pending} onClick={record}>Save, review in {({retry:'1 day',hint:'3 days',solved:'7 days'})[result]}</button>
+                {learning.trim()&&<button type="button" className="ghost" disabled={savingLearning} onClick={async()=>{setSavingLearning(true);try{await api.notes.create({title:'Practice · '+recommendation.title,body:recommendation.url+'\n\n'+learning.trim()+'\n\n#practice'});setMessage('Copied to Notes.');}catch(e){setMessage(e.message);}finally{setSavingLearning(false);}}}>Copy to Notes</button>}</footer>}
+            </div>
+          </section>
+          <aside className="solve-next"><h3>Up next</h3>
+            {upcoming.map(q=><button type="button" key={q.slug} disabled={pending} onClick={()=>choose(q.slug)}>
+              <Tile kind={q.platform||'dsa'}/><span><strong>{q.title}</strong>
+              <small>{[q.topic,q.rating||capital(q.difficulty),dueSlugs.has(q.slug)?'Review due':known.has(q.slug)?'Solved':''].filter(Boolean).join(' · ')}</small></span></button>)}
+            {!upcoming.length&&<p>That was the last one in this set.</p>}
+          </aside>
+        </div>}
+        <div className="solve-foot"><SolveWeeks days={activeDays} today={today} totals={totals} onLink={activePlatforms.length?null:()=>setView('activity')}/><NextContests/></div></div>}
       {view==='review'&&<section className="review-desk">
         <div className="desk-row">
           <SegmentedTabs label="Review list" items={[{key:'queue',label:'Scheduled'},{key:'due',label:'Due now ('+due.length+')'},{key:'history',label:'History'}]} value={reviewView} onChange={setReviewView}/>
           {reviewRows.length>0&&<span className="subtle spacer">{reviewRows.length}</span>}
         </div>
-        {!!plan.topics.length&&<details className="drill-list" open={reviewView==='queue'&&!due.length}>
-          <summary>Topics to revisit · last 30 days</summary>
+        {!!plan.topics.length&&<More title="Topics to revisit" hint="last 30 days" open={reviewView==='queue'&&!due.length}><div className="drill-list">
           {plan.topics.slice(0,4).map(t=><div className="desk-row" key={t.topic}>
             <span className="fill"><strong>{t.topic}</strong>
               <small>{[t.retry&&t.retry+(t.retry===1?' retry':' retries'),t.hint&&t.hint+' with hints',t.cf&&t.cf+' unsolved on Codeforces',t.remote&&t.remote+' unsolved on LeetCode'].filter(Boolean).join(' · ')}</small>
             </span><button type="button" className="ghost small" onClick={()=>drill(t.topic)}>Practice topic</button>
           </div>)}
-        </details>}
-        {!reviews.length&&<p className="subtle">{reviewView==='due'?'Nothing due.':'No attempts yet.'}{attempts.latest.length>0&&' Next review '+attempts.latest[0].review_on+'.'}</p>}
+        </div></More>}
+        {!reviews.length&&(attempts.latest.length?<Spot name="cup" title="Nothing to review now">Next one {new Date(attempts.latest[0].review_on+'T12:00:00').toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})}.</Spot>
+          :<Spot name="cards" title="No attempts yet" action={<button type="button" className="ghost small" onClick={()=>setView('session')}>Pick a problem</button>}>Mark how a problem went, and it comes back here when it is time to try again.</Spot>)}
         {reviews.map(a=>{
           const problem=catalog.get(a.slug);
           const overdue=a.review_on<=today;
@@ -662,10 +631,10 @@ export default function Practice({go}) {
           </article>;
         })}{pager}
       </section>}
-      {view==='activity'&&!showProfiles&&activePlatforms.length>0&&<PracticeProfiles imported={imported} saveSolved={saveSolved} loadBank={async k=>{
-        setView('session');
-        if(await loadBank(k,plan.level)&&k==='leetcode')setDifficulty('smart');
-      }} data={data} accounts={activePlatforms} openProfile={openProfile} onPractice={practiceFromProfile} onSchedule={scheduleRetry} pending={pending}/>}
+      {view==='activity'&&!showProfiles&&activePlatforms.length>0&&<PracticeProfiles imported={imported} solvedList={lcSolved} saveSolved={saveSolved} loadBank={k=>{
+        setView('session');switchSource(k==='codeforces'?k:'smart');
+        if(k==='leetcode')setDifficulty('smart');
+      }} link={{...lc,known:lcKnown,total:lcTotal,onRead:listRead}} data={data} accounts={activePlatforms} loading={loading} refresh={refresh} edit={()=>setShowProfiles(true)} importRoadmap={importRoadmap} openProfile={openProfile} onPractice={practiceFromProfile} onSchedule={scheduleRetry} pending={pending}/>}
       {view==='activity'&&!!roadmap?.roadmapTotal&&<Fold name="practice.roadmap" title="Roadmap" summary={roadmap.roadmapDone+' / '+roadmap.roadmapTotal}><button type="button" className="ghost small" onClick={()=>go('plan')}>Open Planner</button></Fold>}
     </div>
   );

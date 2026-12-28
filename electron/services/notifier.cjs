@@ -37,18 +37,25 @@ function picture(kind,payload){
   return path.join(__dirname,'..','assets','alerts',name+'.png');
 }
 const pausedUntil=()=>{const t=+db.getSetting('notifications.pausedUntil')||0;return t>Date.now()?t:0;};
-function dispatch({title,body,kind,payload,actions,tag},result){
+// Set by main.cjs: true while the timer is already on screen, in Adret or in the overlay.
+let _timerSeen=()=>false;
+const watchTimer=fn=>{_timerSeen=fn;};
+function dispatch({title,body,kind,payload,actions,tag,ring,time},result){
   const allowed=()=>kind==='test'||(_enabled&&!pausedUntil()&&_kindEnabled(switchOf(kind,payload)));
   if(!allowed()||!available())return false;
   const mode=method();
   const display=()=>kind!=='test'&&db.getSetting('notifications.private')==='1'?
-    {title:'Apex',body:'Open Apex to view this notification.',icon:picture()}:{title,body,icon:picture(kind,payload)};
+    {title:'New notification',body:'Open the app to read it.',icon:picture()}:{title,body,icon:picture(kind,payload)};
   function click(action){for(const fn of _onClickHandlers){try{fn({kind,payload,action});}catch{}}}
-  // Windows toasts cannot carry buttons, so anything with answers uses the Apex card.
+  // Windows toasts cannot carry buttons, so anything with answers uses the Adret card. So does the timer, to match its overlay.
   const colors=db.getSetting('ui.cardColors');
-  const asks=actions?.length&&_popup&&mode!=='windows';
+  const mine=kind?.startsWith('timer-');
+  const asks=(actions?.length||mine)&&_popup&&mode!=='windows';
   const show=async()=>{
-    if(asks)return _popup({...display(),actions,tag,colors},click);
+    if(asks){
+      if(mine)try{require('electron').shell.beep();}catch{}
+      return _popup({...display(),actions,tag,colors,...(db.getSetting('notifications.private')==='1'?{}:{ring,time})},click);
+    }
     if(mode!=='popup'){
       try{return await alerts.windows(_Notification,display(),()=>click());}
       catch(error){if(mode==='windows'||!_popup||!allowed())throw error;}
@@ -57,7 +64,7 @@ function dispatch({title,body,kind,payload,actions,tag},result){
   };
   function finish(channel){
     last={ok:!!channel,channel,at:Date.now(),kind};
-    if(!channel)last.error='Alert failed. Try Apex popups under Notifications.';
+    if(!channel)last.error='Alert failed. Try cards on screen under Notifications.';
     try{db.setSetting('notifications.lastDelivery',JSON.stringify(last));}catch{}
     try{result?.(last);}catch(e){console.warn('[notifier.receipt]',e.message);}
   }
@@ -67,7 +74,7 @@ function dispatch({title,body,kind,payload,actions,tag},result){
 function test(){
   return new Promise(resolve=>{
     if(!dispatch({kind:'test',title:'Notifications work',body:'Reminders will look like this.'},resolve))
-      resolve({ok:false,error:'This alert method is unavailable. Choose Apex popup.'});
+      resolve({ok:false,error:'This alert method is unavailable. Choose the card on screen.'});
   });
 }
 const _seenKeys = new Set();
@@ -199,7 +206,7 @@ function _checkTimer(now) {
   // timer with the same kind/title gets fresh notifications.
   if (remainingSec > 0 && remainingSec <= 60) {
     const key = `timer:lowwarn:${t.started_at}`;
-    if (!_alreadySeen(key)) {
+    if (!_alreadySeen(key) && !_timerSeen()) {
       withReceipt({
         title: '1 minute left',
         body: t.title,
@@ -207,17 +214,23 @@ function _checkTimer(now) {
         payload: { timer: t },
       },()=>_markSeen(key),key);
     }
-  } else if (remainingSec <= 0) {
-    const key = `timer:expired:${t.started_at}`;
-    if (!_alreadySeen(key)) {
-      withReceipt({
-        title: t.category==='rest'?'Break finished':t.category==='leisure'?'Leisure finished':'Timer finished',
-        body: `${total/60} min saved for ${t.title}`,
-        kind: 'timer-expired',
-        payload: { timer: t },
-      },()=>_markSeen(key),key);
-    }
-  }
+  } else if (remainingSec <= 0) timerDone(t);
+}
+/** The card for a timer that ran its course. Quiet when the overlay or Adret already shows it. */
+function timerDone(t) {
+  const key = `timer:expired:${t.started_at}`;
+  if (!_enabled || !_kindEnabled('timer') || _alreadySeen(key)) return;
+  if (_timerSeen()) { _markSeen(key); return; }
+  const minutes = (t.planned_minutes || 0) + (t.extended_minutes || 0);
+  const work = !['rest', 'leisure'].includes(t.category);
+  withReceipt({
+    title: t.category === 'rest' ? 'Break over' : t.category === 'leisure' ? 'Leisure over' : 'Focus done',
+    body: work || !/^(break|leisure)$/i.test(t.title || '') ? t.title : 'Ready when you are',
+    kind: 'timer-expired',
+    payload: { timer: t },
+    ring: true, time: minutes < 60 ? minutes + 'm' : Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + minutes % 60 + 'm' : ''),
+    actions: work ? [{ id: 'dismiss', label: 'Dismiss' }, { id: 'break', label: 'Break' }, { id: 'again', label: 'Repeat', main: true }] : [{ id: 'dismiss', label: 'Dismiss' }, { id: 'again', label: 'Back to focus', main: true }],
+  }, () => _markSeen(key), key);
 }
 
 // ─── Morning digest ─────────────────────────────────────────────────────
@@ -257,7 +270,7 @@ function _checkMorningDigest(now) {
 
   withReceipt({
     title: parts.join(', ') || 'Nothing scheduled today',
-    body: topTask ? `First: ${topTask.title}` : 'Open Apex to pick something.',
+    body: topTask ? `First: ${topTask.title}` : 'Pick something to start with.',
     kind: 'morning',
   }, () => reminders.delivered(key, +now), key);
 }
@@ -527,7 +540,7 @@ function attach(NotificationClass,popup=null) { _Notification = NotificationClas
 function onClick(handler) { _onClickHandlers.push(handler); }
 
 module.exports = {
-  pause,briefing,routeFor:kind=>look(kind)[1],
+  watchTimer,timerDone,pause,briefing,routeFor:kind=>look(kind)[1],
   inbox:()=>({items:reminders.inbox(),enabled:_enabled&&_kindEnabled('personal')&&available()}),
   change(input){reminders.change(input);return this.inbox();},
   setPrivate(on){db.setSetting('notifications.private',on?'1':'0');return getStatus();},

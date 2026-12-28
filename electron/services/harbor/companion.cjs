@@ -7,12 +7,7 @@ const store = require("./store.cjs");
 
 const CRISIS = /(kill(ing)? myself|suicid|end (it all|my life|everything)|want(ed)? to die|wanna die|don'?t want to (live|be alive|exist|wake up)|no (reason|point) (to|in) (live|living)|better off (dead|without me)|self[- ]?harm|cut(ting)? myself|hurt(ing)? myself|overdose|jump off|mar ?ja(na|unga|ungi|aun)|marna chaht|jeena nahi|zinda nahi rehna|khatam kar (du|doon|lena)|khud ?kushi)/i;
 
-// India first (the user is in India); 112 is the national emergency number.
-const HELPLINES = [
-  { name: "Tele-MANAS", number: "14416", note: "Free, 24×7, government mental-health line (also 1-800-891-4416)" },
-  { name: "KIRAN", number: "18005990019", display: "1800-599-0019", note: "Free, 24×7 mental-health helpline" },
-  { name: "Emergency", number: "112", note: "If you might act on these thoughts" },
-];
+const { helplines, inWords } = require("./helplines.cjs");
 
 function isCrisis(text) { return CRISIS.test(String(text || "")); }
 
@@ -38,7 +33,7 @@ function syncJournal() {
   }
   if (!items.length) return { count: 0 };
   db.setSetting("harbor.journal", "1");
-  return store.addSource("journal", "Apex journal", items);
+  return store.addSource("journal", "Your journal", items);
 }
 
 // The material for one reply: what's relevant to what they said, kind words
@@ -49,7 +44,7 @@ function gather(userText) {
   for (const r of store.search(userText, { limit: 5 })) {
     const label = r.kind === "journal" ? `your journal, ${day(r.at)}`
       : r.kind === "chatgpt" ? `you, to ChatGPT ("${clip(r.title, 40)}"), ${day(r.at)}`
-      : r.kind === "echo" ? `your Echo memory "${clip(r.title, 40)}"${r.at ? `, ${day(r.at)}` : ""}`
+      : r.kind !== "whatsapp" ? `your own note "${clip(r.title, 40)}"${r.at ? `, ${day(r.at)}` : ""}`
       : `${r.who || "chat"}, WhatsApp, ${day(r.at)}`;
     add(r, label);
   }
@@ -71,7 +66,7 @@ function gather(userText) {
 function systemPrompt({ refs, people }, crisis) {
   const name = db.getSetting("harbor.callMe") || "";
   const lines = [
-    "You are Harbor, a calm, warm companion inside the user's private Apex app on their own PC.",
+    "You are Harbor, a calm, warm companion inside the user's private planner on their own PC.",
     "You are an AI. Never claim to be, or speak as, any real person from their chats - you may quote what someone actually said, attributed to them.",
     name ? `Call the user ${name}.` : "",
     "",
@@ -86,7 +81,7 @@ function systemPrompt({ refs, people }, crisis) {
     "- If they want to vent, mostly listen and reflect. Gently encourage real connection with the people who show up for them; you are a bridge, not a replacement.",
   ];
   if (crisis) {
-    lines.push("", "SAFETY: The user may be in danger. Respond with deep care and seriousness. Tell them clearly that you want them to be safe right now, ask them to call Tele-MANAS 14416 or KIRAN 1800-599-0019 (free, 24x7) or 112 if they might act on it, and to reach one trusted person from PEOPLE now. Stay with them; do not change the subject.");
+    lines.push("", `SAFETY: The user may be in danger. Respond with deep care and seriousness. Tell them clearly that you want them to be safe right now, ask them to call ${inWords()}, and to reach one trusted person from PEOPLE now. Stay with them; do not change the subject.`);
   }
   lines.push("", "CONTEXT (private, from the user's own records):");
   refs.forEach((r, i) => lines.push(`[${i + 1}] ${r.label}: "${clip(r.text, 320)}"`));
@@ -105,8 +100,7 @@ function systemPrompt({ refs, people }, crisis) {
 
 // Harbor's prompt carries private records, so it only ever runs on a model
 // on this PC: Ollama "-cloud" models (and anything not installed) are
-// skipped, even if Apex itself is set to use one.
-const LOCAL_RANK = ["qwen3:4b-instruct", "qwen3", "llama3.1", "llama3.2", "llama3.3", "qwen2.5", "gemma3", "mistral"];
+// skipped, even if Adret itself is set to use one.
 const isCloud = (name) => /(^|[:-])cloud\b/i.test(String(name || ""));
 async function localModel(preferred) {
   try { require('../workspace-reflection.cjs').localHost(); } catch { return null; }
@@ -114,11 +108,7 @@ async function localModel(preferred) {
   const { models = [] } = (await ollama.listModels?.()) || {};
   const local = models.filter((m) => !isCloud(m) && !/embed|coder|vl\b|r2ai|qwen-re|0\.6b/i.test(m));
   if (preferred && local.includes(preferred)) return preferred;
-  for (const name of LOCAL_RANK) {
-    const hit = local.find((m) => m === name || m.startsWith(name));
-    if (hit) return hit;
-  }
-  return local[0] || null;
+  return require('../local-models.cjs').pick(local, 'chat');
 }
 
 // Small local models sometimes "remember" things that never happened. Drop
@@ -163,12 +153,12 @@ async function reply(messages, { onDelta, signal, model } = {}) {
     // Even without the model, a low moment gets something real back.
     const a = ctx.refs.find((r) => r.warmth > 0);
     const fallback = crisis
-      ? "I'm really glad you told me. Your safety matters most right now. Please call Tele-MANAS on 14416 or KIRAN on 1800-599-0019 (both free, any hour), or 112 if you might act on these thoughts, and reach someone you trust now."
+      ? `I'm really glad you told me. Your safety matters most right now. Please call ${inWords()}, and reach someone you trust now.`
       : `I can't reach the local AI right now (${res.error}). But here's something real${a ? ` - ${a.who} once told you: "${clip(a.text, 160)}"` : ""}. Take one slow breath, drink some water, and if it helps, message someone below.`;
-    return { ok: false, error: res.error, content: fallback, refs, crisis, helplines: crisis ? HELPLINES : [] };
+    return { ok: false, error: res.error, content: fallback, refs, crisis, helplines: crisis ? helplines() : [] };
   }
   const content = sanitize(res.content, refs.length) || "I'm here, and I'm listening. What's been the hardest part?";
-  return { ok: true, content, model: res.model, refs, crisis, helplines: crisis ? HELPLINES : [] };
+  return { ok: true, content, model: res.model, refs, crisis, helplines: crisis ? helplines() : [] };
 }
 
-module.exports = { reply, isCrisis, syncJournal, gather, systemPrompt, localModel, sanitize, HELPLINES };
+module.exports = { reply, isCrisis, syncJournal, gather, systemPrompt, localModel, sanitize, helplines };

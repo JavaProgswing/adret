@@ -9,30 +9,73 @@ function paint(colors,dark){
   try{const own=typeof colors==='string'?JSON.parse(colors):colors;for(const k of Object.keys(out))if(/^#[0-9a-f]{3,8}$/i.test(own?.[k]))out[k]=own[k];}catch{}
   return out;
 }
+const WIDE=344,EDGE=12; // the card, and the clear border its shadow falls on
 function arrange(){
   const {x,y,width,height}=require('electron').screen.getPrimaryDisplay().workArea;
-  let bottom=y+height-16;
+  let bottom=y+height-16+EDGE;
   for(const w of visible){
     if(w.isDestroyed())continue;
     bottom-=w.tall;
-    w.setBounds({x:x+width-382,y:bottom,width:366,height:w.tall});bottom-=10;
+    w.setBounds({x:x+width-WIDE-EDGE-16,y:bottom,width:WIDE+EDGE*2,height:w.tall});bottom-=10-EDGE*2;
   }
+}
+// The font Adret uses, so a card reads like the timer it sits next to.
+let font;
+function typeface(){
+  if(font!==undefined)return font;
+  font='';
+  try{
+    const fs=require('node:fs'),dir=require('node:path').join(__dirname,'..','..','dist','assets');
+    const file=fs.readdirSync(dir).find(f=>/^inter-latin-wght-normal.*\.woff2$/.test(f));
+    if(file)font='data:font/woff2;base64,'+fs.readFileSync(require('node:path').join(dir,file)).toString('base64');
+  }catch{}
+  return font;
+}
+/** Card height for its text: one or two lines, with or without buttons. */
+const tallFor=(body,asks)=>(String(body||'').length>44?78:62)+(asks?42:0);
+/** The page itself. `ring` draws the timer's ring, `time` its clock. */
+function page({title,body,image,actions=[],ring=false,time='',tall},c){
+  const asks=actions.length>0;
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+    <style>${typeface()?`@font-face{font-family:Inter;font-weight:100 900;src:url(${typeface()})}`:''}
+    *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:transparent;user-select:none}
+    body{padding:${EDGE}px;font:12px/1.4 Inter,"Segoe UI",sans-serif;color:${c.text}}
+    main{position:relative;height:${tall}px;border:1px solid ${c.line};border-radius:16px;background:${c.bg};box-shadow:0 3px 12px rgb(0 0 0/.26);overflow:hidden}
+    .open{display:flex;align-items:center;gap:11px;height:${tall-(asks?42:0)-2}px;padding:0 34px 0 10px;color:inherit;text-decoration:none}
+    .open:hover{background:color-mix(in srgb,${c.text} 5%,transparent)}
+    .mark{position:relative;flex:none;display:grid;place-items:center;width:40px;height:40px}.mark img{width:38px;height:38px}
+    .ring img{width:22px;height:22px}.ring svg{position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke:${c.fill};stroke-width:3.4}
+    .ring circle+circle{stroke:hsl(155 55% 52%);stroke-linecap:round}
+    div{flex:1;min-width:0}strong{display:block;font-size:13.5px;font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    span{color:${c.dim};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+    time{flex:none;font-size:20px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+    .close{position:absolute;right:5px;top:4px;width:24px;height:24px;border-radius:8px;text-align:center;font-size:16px;line-height:23px;color:${c.dim};text-decoration:none}
+    .close:hover{background:${c.fill};color:${c.text}}
+    nav{display:flex;gap:6px;padding:0 10px}nav a{flex:1;padding:6px;border-radius:9px;background:color-mix(in srgb,${c.text} 9%,transparent);color:inherit;font-weight:500;font-size:12.5px;text-align:center;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    nav a:hover{background:color-mix(in srgb,${c.text} 16%,transparent)}nav .main{background:${c.main};color:${c.label}}nav .main:hover{background:color-mix(in srgb,${c.main} 86%,${c.text})}
+    @keyframes in{from{opacity:0;transform:translateY(14px)}}@keyframes fill{from{stroke-dashoffset:100}}@keyframes pop{0%{transform:scale(.3) rotate(-30deg);opacity:0}65%{transform:scale(1.18)}}
+    main{animation:in .34s cubic-bezier(.2,1.25,.4,1)}.mark img{animation:pop .42s cubic-bezier(.2,.9,.3,1) .1s backwards}.ring circle+circle{animation:fill .9s ease-out .1s backwards}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+    <main><a class="open" href="https://adret.invalid/open"><i class="mark${ring?' ring':''}">${ring?'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><circle cx="20" cy="20" r="18" pathLength="100" stroke-dasharray="100"/></svg>':''}${image?`<img alt="" src="${image}">`:''}</i>
+      <div><strong>${escape(title)}</strong><span>${escape(body)}</span></div>${time?`<time>${escape(time)}</time>`:''}</a>
+    <a class="close" aria-label="Dismiss" href="https://adret.invalid/dismiss">×</a>
+    ${asks?`<nav>${actions.map(a=>`<a class="${a.main?'main':''}" href="https://adret.invalid/do/${encodeURIComponent(a.id)}">${escape(a.label)}</a>`).join('')}</nav>`:''}</main>`;
 }
 // Close the card for something already answered elsewhere.
 function dismiss(tag){for(const w of [...visible])if(tag&&w.tag===tag&&!w.isDestroyed())w.destroy();}
 // With `actions` the card carries answer buttons, waits longer and stays above full-screen windows.
-function popup({title,body,icon,actions=[],tag,colors},onClick){
+function popup({title,body,icon,actions=[],tag,colors,ring,time},onClick){
   const {BrowserWindow,nativeTheme}=require('electron');
-  const asks=actions.length>0;
+  const asks=actions.length>0,tall=tallFor(body,asks);
   const c=paint(colors,nativeTheme.shouldUseDarkColors);
   let image='';
   try{image='data:image/png;base64,'+require('node:fs').readFileSync(icon).toString('base64');}catch{}
   return new Promise((resolve,reject)=>{
-    const win=new BrowserWindow({width:366,height:asks?142:96,show:false,frame:false,skipTaskbar:true,resizable:false,
-      fullscreenable:false,alwaysOnTop:true,backgroundColor:c.bg,
+    const win=new BrowserWindow({width:WIDE+EDGE*2,height:tall+EDGE*2,show:false,frame:false,transparent:true,hasShadow:false,skipTaskbar:true,resizable:false,
+      fullscreenable:false,alwaysOnTop:true,backgroundColor:'#00000000',
       webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,javascript:false}});
     let shown=false;
-    win.tag=tag;win.tall=asks?142:96;
+    win.tag=tag;win.tall=tall+EDGE*2;
     if(asks)win.setAlwaysOnTop(true,'screen-saver');
     const close=()=>{if(!win.isDestroyed())win.destroy();};
     const timeout=setTimeout(close,6000);
@@ -40,15 +83,15 @@ function popup({title,body,icon,actions=[],tag,colors},onClick){
       clearTimeout(timeout);
       const i=visible.indexOf(win);if(i>=0)visible.splice(i,1);
       arrange();
-      if(!shown)reject(Error('Could not display the Apex popup.'));
+      if(!shown)reject(Error('Could not show the card.'));
     });
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     win.webContents.on('will-navigate',(event,url)=>{
       event.preventDefault();close();
-      if(url==='https://apex.invalid/open')return onClick();
-      // Closing a question answers it, so it does not come back inside Apex.
-      if(asks&&url==='https://apex.invalid/dismiss')return onClick('dismiss');
-      const picked=actions.find(a=>url==='https://apex.invalid/do/'+a.id);
+      if(url==='https://adret.invalid/open')return onClick();
+      // Closing a question answers it, so it does not come back inside Adret.
+      if(asks&&url==='https://adret.invalid/dismiss')return onClick('dismiss');
+      const picked=actions.find(a=>url==='https://adret.invalid/do/'+a.id);
       if(picked)onClick(picked.id);
     });
     win.once('ready-to-show',()=>{
@@ -59,20 +102,7 @@ function popup({title,body,icon,actions=[],tag,colors},onClick){
       win.showInactive();shown=true;resolve('popup');
       setTimeout(close,asks?45000:15000).unref();
     });
-    const html=`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-      <style>*{box-sizing:border-box}body{margin:0;font:13px/1.4 "Segoe UI",sans-serif;color:${c.text}}
-      .open{display:flex;align-items:center;gap:14px;height:96px;padding:0 40px 0 16px;color:inherit;text-decoration:none}
-      body::after{content:'';position:fixed;inset:0;border:1px solid ${c.line};pointer-events:none}
-      ${asks?'':'.open:hover'}{background:${c.fill}}img{flex:none;width:44px;height:44px}div{min-width:0}
-      strong{display:block;font-size:14px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-      span{color:${c.dim};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-      .close{position:absolute;right:6px;top:4px;padding:2px 8px;font-size:18px;color:${c.dim};text-decoration:none}
-      nav{display:flex;gap:7px;padding:0 14px 0 74px;margin-top:-6px}nav a{padding:7px 12px;border-radius:8px;background:${c.fill};color:inherit;font-weight:550;text-decoration:none;white-space:nowrap}
-      nav a:hover{background:color-mix(in srgb,${c.dim} 30%,${c.bg})}nav .main{background:${c.main};color:${c.label}}nav .main:hover{background:color-mix(in srgb,${c.main} 86%,${c.text})}
-      @keyframes in{from{opacity:0;transform:translateY(10px)}}body>*{animation:in .22s ease-out}@media(prefers-reduced-motion:reduce){body>*{animation:none}}</style>
-      <a class="open" href="https://apex.invalid/open">${image?`<img alt="" src="${image}">`:''}<div><strong>${escape(title)}</strong><span>${escape(body)}</span></div></a>
-      <a class="close" aria-label="Dismiss" href="https://apex.invalid/dismiss">×</a>
-      ${asks?`<nav>${actions.map(a=>`<a class="${a.main?'main':''}" href="https://apex.invalid/do/${encodeURIComponent(a.id)}">${escape(a.label)}</a>`).join('')}</nav>`:''}`;
+    const html=page({title,body,image,actions,ring,time,tall},c);
     win.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html)).catch(close);
   });
 }
@@ -96,4 +126,4 @@ function windows(Notification,display,clicked){
     try{toast.show();}catch{fail();}
   });
 }
-module.exports={windows,popup,dismiss,paint};
+module.exports={windows,popup,dismiss,paint,page,tallFor};

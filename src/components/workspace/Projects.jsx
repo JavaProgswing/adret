@@ -1,4 +1,5 @@
-import {Tile} from '../ui/Art.jsx';
+import {sure} from '../../lib/ask.js';
+import {Spot,Tile} from '../ui/Art.jsx';
 import {Options,usePage} from '../ui/Options.jsx';
 import React,{useState,useEffect} from 'react';
 import api from '../../lib/api.js';
@@ -7,7 +8,7 @@ import {duration} from '../../hooks/useSessionLog.js';
 import {CheckButton,localDay} from './WorkspaceControls.jsx';
 
 const spent=seconds=>seconds>=60?duration(seconds):'';
-/** Notes about a project, without the lines Apex keeps for itself. */
+/** Notes about a project, without the lines Adret keeps for itself. */
 const about=text=>String(text||'').split('\n').filter(line=>!/^\s*(Path|Inventory status):/i.test(line)).join('\n').trim();
 const pathOf=text=>text?.match(/(?:^|\n)Path: ([A-Za-z]:\\[^\n]+)/)?.[1]?.trim();
 
@@ -26,10 +27,11 @@ function Steps({lane,rows,task,act,busy,reload}){
     {row&&!row.completed&&!row.current&&active&&<button type="button" className="ghost small" disabled={busy}
       onClick={()=>act(()=>api.workspace.nextTask({id:lane.id,previous:lane.next_step,step:row.step}),'Next step updated')}>Do next</button>}
     <small>{spent(row?.seconds)}</small>
+    {row&&<button type="button" className="step-remove" aria-label={'Remove '+text} title="Remove" disabled={busy} onClick={()=>act(async()=>{await api.tidy.removeStep({lane:lane.id,task:row.id});reload();},'Step removed')}>✕</button>}
   </div>;
   async function add(e){
     e.preventDefault();
-    if(await act(()=>api.workspace.nextTask({id:lane.id,previous:lane.next_step,step:title.trim()}),'Step added')){setTitle('');window.dispatchEvent(new Event('apex:tasks-changed'));reload();}
+    if(await act(()=>api.workspace.nextTask({id:lane.id,previous:lane.next_step,step:title.trim()}),'Step added')){setTitle('');window.dispatchEvent(new Event('adret:tasks-changed'));reload();}
   }
   return <div className="step-items">
     {loose&&line(null,loose)}{open.map(r=>line(r,r.title))}
@@ -41,12 +43,12 @@ function Steps({lane,rows,task,act,busy,reload}){
 }
 
 export default function Projects({studyLanes=[],openStudy,cards,linked,busy,timer,act,edit,focus,go}){
-  const [filter,setFilter]=useState('active'),[search,setSearch]=useState(()=>sessionStorage.getItem('apex.projectSearch')||'');
+  const [filter,setFilter]=useState('active'),[search,setSearch]=useState(()=>sessionStorage.getItem('adret.projectSearch')||'');
   useEffect(()=>{
-    sessionStorage.removeItem('apex.projectSearch');
+    sessionStorage.removeItem('adret.projectSearch');
     const find=e=>{setFilter('active');setSearch(e.detail);};
-    window.addEventListener('apex:projects',find);
-    return()=>window.removeEventListener('apex:projects',find);
+    window.addEventListener('adret:projects',find);
+    return()=>window.removeEventListener('adret:projects',find);
   },[]);
   const [version,reload]=useState(0);
   const [history,setHistory]=useState([]),[steps,setSteps]=useState([]),[failed,fail]=useState(false);
@@ -66,8 +68,15 @@ export default function Projects({studyLanes=[],openStudy,cards,linked,busy,time
   show.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||b.id-a.id);
   const [visible,pages]=usePage(show,12,filter+search);
   const save=(l,changes)=>act(()=>api.workspace.saveLane({id:l.id,...changes}));
+  async function remove(l){
+    if(await sure('Delete “'+l.title+'” and its open steps? Finished steps and time stay in your history.'))act(()=>api.tidy.removeLane(l.id),'Project deleted');
+  }
+  async function clearDone(){
+    const n=show.length;
+    if(await sure('Delete '+n+(n===1?' finished project':' finished projects')+'? Time spent stays in your history.'))act(()=>api.tidy.clearLanes('projects'),'Finished projects deleted');
+  }
   function ask(l){
-    sessionStorage.setItem('apex.assistantStart',JSON.stringify({isolated:true,message:[
+    sessionStorage.setItem('adret.assistantStart',JSON.stringify({isolated:true,message:[
       'Suggest three steps for '+l.title+'.',l.outcome&&'Goal: '+l.outcome,l.next_step&&'Current step: '+l.next_step,l.due&&'Due: '+l.due
     ].filter(Boolean).join('\n').slice(0,2500)}));
     go('assistant');
@@ -76,10 +85,11 @@ export default function Projects({studyLanes=[],openStudy,cards,linked,busy,time
     <div className="project-toolbar">
       <SegmentedTabs label="Status" value={filter} onChange={setFilter} items={statuses.map(key=>({key,label:key[0].toUpperCase()+key.slice(1)+' '+cards.filter(l=>l.status===key).length}))}/>
       {(show.length>5||search)&&<input type="search" aria-label="Search projects and steps" placeholder="Search" value={search} onChange={e=>setSearch(e.target.value)}/>}
+      {filter==='completed'&&show.length>0&&!search&&<button className="ghost small danger" disabled={busy} onClick={clearDone}>Delete all</button>}
       <button className="ghost small" onClick={()=>edit()}>+ Project</button>
     </div>
     {failed&&<p role="alert">Could not load linked steps.</p>}
-    {!show.length&&<p className="muted">{search?'No matches.':'No '+filter+' projects.'}</p>}
+    {!show.length&&<Spot name={search?'lens':'blocks'} title={search?'No matches':'No '+filter+' projects'}/>}
     {visible.map(l=>{
       const rows=steps.filter(t=>t.lane_id===l.id);
       const task=linked.find(t=>t.lane_id===l.id);
@@ -103,11 +113,12 @@ export default function Projects({studyLanes=[],openStudy,cards,linked,busy,time
             {rows.length>0&&<span className="work-progress"><progress aria-label={'Steps done in '+l.title} max={total} value={done}/><small>{done}/{total}</small></span>}
             <Options dots label={'Options for '+l.title} width={205}>{close=><>
               {active&&activeStep&&<button className="ghost small" disabled={busy||!!timer} onClick={()=>{close();focus(l,task);}}>Set timer</button>}
-              {active&&<button className="ghost small" onClick={()=>{close();ask(l);}}>Ask Apex for steps</button>}
+              {active&&<button className="ghost small" onClick={()=>{close();ask(l);}}>Suggest steps</button>}
               <button className="ghost small" onClick={()=>{close();edit(l);}}>Edit</button>
               {active&&l.kind==='learning'&&!l.primary_track&&<button className="ghost small" disabled={busy} onClick={()=>{close();save(l,{primary_track:1});}}>Make main</button>}
               {active&&<button className="ghost small" disabled={busy} onClick={()=>{close();save(l,{status:'parked'});}}>Park</button>}
               <button className="ghost small" disabled={busy} onClick={()=>{close();save(l,{status:active?'completed':'active'});}}>{active?'Finish':filter==='parked'?'Resume':'Reopen'}</button>
+              <button className="ghost small danger" disabled={busy} onClick={()=>{close();remove(l);}}>Delete</button>
             </>}</Options>
           </span>
         </div>

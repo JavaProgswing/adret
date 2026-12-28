@@ -24,7 +24,7 @@ function span(d,from,to){
     if(!FUN(r.app))continue;
     out.fun+=r.m;out.days.get(r.date).fun+=r.m;out.apps.set(r.app,(out.apps.get(r.app)||0)+r.m);
   }
-  for(const r of d.prepare("SELECT date,sum(minutes) m FROM activity_sessions WHERE source='desktop' AND category='productive' AND app<>'Apex' AND date BETWEEN ? AND ? GROUP BY date").all(from,to)){
+  for(const r of d.prepare("SELECT date,sum(minutes) m FROM activity_sessions WHERE source='desktop' AND category='productive' AND lower(app)<>'adret' AND date BETWEEN ? AND ? GROUP BY date").all(from,to)){
     out.pc+=r.m;out.days.get(r.date).pc=r.m;
   }
   for(const r of d.prepare("SELECT date,sum(minutes) m FROM activity_sessions WHERE source='timer' AND category='productive' AND date BETWEEN ? AND ? GROUP BY date").all(from,to)){
@@ -56,7 +56,7 @@ function trackRows(d,from,today){
 /** The two-hour window with the most work-app time over four weeks, if it is a real habit. */
 function bestWindow(d,today){
   const hours=Array(24).fill(0),seen=Array.from({length:24},()=>new Set());
-  for(const r of d.prepare("SELECT date,started_at,minutes FROM activity_sessions WHERE source='desktop' AND category='productive' AND app<>'Apex' AND date BETWEEN ? AND ?").all(shift(today,-28),shift(today,-1))){
+  for(const r of d.prepare("SELECT date,started_at,minutes FROM activity_sessions WHERE source='desktop' AND category='productive' AND lower(app)<>'adret' AND date BETWEEN ? AND ?").all(shift(today,-28),shift(today,-1))){
     const h=new Date(r.started_at).getHours();
     if(!Number.isInteger(h))continue;
     hours[h]+=r.minutes;seen[h].add(r.date);
@@ -84,7 +84,7 @@ function report(now=new Date()){
     add('phone',time(week.fun/7)+' a day on social, video and games',app[0]+' alone took '+time(app[1])+' in seven days'+(top?.target?'. That is '+Math.round(app[1]/top.target)+' sittings of '+top.title:'')+'.'+(change===null||Math.abs(change)<10?'':' All of it is '+(change>0?'up ':'down ')+Math.abs(change)+'% on the week before.'),{kind:'limits',label:'Set limits'});
   }
   if(week.pc>=300&&week.timed<week.pc*0.3)
-    add('untimed',time(week.pc)+' in work apps, '+(week.timed>=1?'only '+time(week.timed):'none')+' of it timed','Without a timer Apex cannot tell which track the time went to, so your tracks look idle.',{kind:'focus',label:'Set a timer'});
+    add('untimed',time(week.pc)+' in work apps, '+(week.timed>=1?'only '+time(week.timed):'none')+' of it timed','Without a timer nothing shows which track the time went to, so your tracks look idle.',{kind:'focus',label:'Set a timer'});
   const goal=d.prepare("SELECT id,title,deadline FROM tasks WHERE completed=0 AND COALESCE(kind,'task')='task' AND deadline IS NOT NULL AND date(deadline,'localtime')>=? ORDER BY deadline LIMIT 1").get(today);
   if(goal){
     const due=day(new Date(goal.deadline.length===10?goal.deadline+'T12:00:00':goal.deadline)),left=Math.round((new Date(due+'T12:00:00')-new Date(today+'T12:00:00'))/86400000);
@@ -137,9 +137,55 @@ function nextUp(now){
   return ['**'+plain(t.title)+'**  \n'+why(t)[0].toUpperCase()+why(t).slice(1)+'.'+(first?'  \nStart with: '+plain(first)+'.':''),
     rest.length?'**Then**\n\n'+rest.slice(0,2).map(x=>'- '+plain(x.title)+': '+why(x)).join('\n'):''].filter(Boolean).join('\n\n');
 }
+/** The saved task a question names, open or finished in the last month. */
+function namedTask(words){
+  const {terms,score,root}=require('./quick-search.cjs'),list=terms(words).map(root);if(!list.length)return null;
+  const rows=db._db().prepare("SELECT id,title,completed,completed_at,deadline FROM tasks WHERE COALESCE(kind,'task')='task' AND (completed=0 OR date(completed_at)>=date('now','-30 days'))").all();
+  return rows.map(t=>({t,n:score(list,t.title)})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n||b.t.id-a.t.id)[0]?.t||null;
+}
+function tasksDone(from,to){
+  return db._db().prepare("SELECT title,date(completed_at,'localtime') on_day FROM tasks WHERE completed=1 AND COALESCE(kind,'task')='task' AND date(completed_at,'localtime') BETWEEN ? AND ? ORDER BY completed_at").all(from,to);
+}
+/** Questions about the task list that a small model gets wrong. */
+function aboutTasks(text,now){
+  const today=day(now),on=t=>t.on?(t.on<today?'overdue since '+short(t.on):t.on===today?'due today':t.on===shift(today,1)?'due tomorrow':'due '+short(t.on)):'no date';
+  const rows=()=>dueTasks().sort((a,b)=>String(a.on||'9').localeCompare(String(b.on||'9')));
+  let m;
+  if((m=text.match(/^(?:what|which(?: tasks?| things?)?|show(?: me)?(?: what)?|list(?: what)?)\b.{0,16}\b(?:did|have|had|has)?\s*i(?:'ve)?\s*(?:finish|complete|done|do|get done|tick)(?:ed)?(?: off)?\b(.{0,24})$/i))&&/\b(today|yesterday|this week|so far|last week)\b/i.test(m[1])){
+    const last=/last week/i.test(m[1]),from=/yesterday/i.test(m[1])?shift(today,-1):last?shift(today,-(weekday(today)+6)%7-7):/week/i.test(m[1])?shift(today,-(weekday(today)+6)%7):today,to=/yesterday/i.test(m[1])?from:last?shift(from,6):today;
+    const list=tasksDone(from,to),t=db._db().prepare("SELECT sum(minutes) m FROM activity_sessions WHERE source='timer' AND category='productive' AND date BETWEEN ? AND ?").get(from,to).m||0;
+    return [list.length?list.map(x=>'- '+plain(x.title)+(from===to?'':': '+short(x.on_day))).join('\n'):'No task was ticked off '+(from===to?(from===today?'today':'yesterday'):'in that week')+'.',t>=1?time(t)+' of timed focus.':''].filter(Boolean).join('\n\n');
+  }
+  if((m=text.match(/^(?:did|have|has) (?:i|we) (?:already )?(?:finish(?:ed)?|completed?|done?|submit(?:ted)?|sent|send) (.+)$/i))||(m=text.match(/^(?:is|was) (.+?) (?:done|finished|complete|completed|submitted)$/i))){
+    const t=namedTask(m[1]);if(!t)return null;
+    if(t.completed)return 'Yes. **'+plain(t.title)+'** was ticked off on '+short(day(new Date(t.completed_at.replace(' ','T')+(/Z|[+-]\d\d:/.test(t.completed_at)?'':'Z'))))+'.';
+    const open=dueTasks().find(x=>x.id===t.id);return 'Not yet. **'+plain(t.title)+'** is still open'+(open?.on?', '+on(open):'')+'.';
+  }
+  if(/\b(?:no|without(?: an?)?|missing(?: an?)?) (?:due )?(?:deadlines?|dates?|due dates?)\b/i.test(text)&&/\b(?:tasks?|which|what|anything|things)\b/i.test(text)){
+    const list=rows().filter(t=>!t.on);return list.length?list.slice(0,12).map(t=>'- '+plain(t.title)).join('\n'):'Every open task has a date.';
+  }
+  if(/\b(?:miss(?:ed)?|late|overdue|forgot(?:ten)?|past due)\b/i.test(text)&&/^(?:any|did|do|have|am|what|which|is there|show|list|anything)\b/i.test(text)&&!/\b(?:class|bus|train|call|sleep|because|why)\b/i.test(text)){
+    const list=rows().filter(t=>t.on&&t.on<today);return list.length?'**Overdue**\n\n'+list.slice(0,12).map(t=>'- '+plain(t.title)+': '+short(t.on)).join('\n'):'Nothing is overdue.';
+  }
+  if((m=text.match(/^(?:do i have |is there |have i got |what(?:'s| is| do i have)? |anything )(?:anything |something |stuff |due |on |for |planned |happening )*(today|tomorrow|(?:on |this )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))$/i))){
+    const at=/today/i.test(m[1])?today:/tomorrow/i.test(m[1])?shift(today,1):require('./when.cjs').read(m[1],now)?.date;if(!at)return null;
+    const due=rows().filter(t=>t.on===at),events=schedule.events(at);
+    if(!due.length&&!events.length)return 'Nothing is due or planned '+(at===today?'today':at===shift(today,1)?'tomorrow':'on '+short(at))+'.';
+    return [...events.map(e=>'- **'+e.start_time+'** '+plain(e.title)),...due.map(t=>'- '+plain(t.title)+': '+on(t))].join('\n');
+  }
+  // A short gap: what fits, soonest first.
+  const gap=text.match(/\b(\d{1,3})\s*(min(?:ute)?s?|m|h(?:ou)?rs?|hr?)\b/i);
+  if(gap&&/\b(?:what|which|something|anything)\b/i.test(text)&&/\b(?:do|fit|small|quick|finish|start|now)\b/i.test(text)&&/\b(?:i have|i've got|got|in|free|with|only)\b/i.test(text)&&!/\bexplain|practi[cs]e|question|problem|code\b/i.test(text)){
+    const n=+gap[1]*(/^h/i.test(gap[2])?60:1),fit=rows().filter(t=>!t.estimated_minutes||t.estimated_minutes<=n).slice(0,3);
+    if(fit.length)return '**'+plain(fit[0].title)+'**  \n'+on(fit[0])[0].toUpperCase()+on(fit[0]).slice(1)+(fit[0].estimated_minutes?', about '+time(fit[0].estimated_minutes):'')+'.'+(fit.length>1?'\n\n**Or**\n\n'+fit.slice(1).map(t=>'- '+plain(t.title)+': '+on(t)).join('\n'):'');
+  }
+  return null;
+}
 /** Questions with one right answer are answered from the rows, instantly and offline. */
 function answer(message,now=new Date()){
   const text=message.trim();
+  const listed=text.length<140?aboutTasks(text.replace(/[?!.\s]+$/,'').replace(/^(?:hey |so |and |ok |okay |pls |please )+/i,''),now):null;
+  if(listed)return listed;
   if(/^(?:please |can you |help me )*(?:plan|schedule|organi[sz]e) (?:out )?(?:the )?(?:rest of )?(?:my |the )?(?:day|today|evening|afternoon)\b.{0,25}$/i.test(text)){
     const plan=dayPlan(now);
     if(!plan.rows.length&&!plan.left.length)return 'Nothing is planned or due today, and no track is set for this weekday. Set track days in **Today → Learning → Order and days**.';
@@ -180,4 +226,4 @@ function answer(message,now=new Date()){
 }
 /** Shown after a greeting. Empty when nothing is open. */
 function next(now=new Date()){return dueTasks().length?nextUp(now):'';}
-module.exports={report,dayPlan,answer,next};
+module.exports={tasksDone,report,dayPlan,answer,next};

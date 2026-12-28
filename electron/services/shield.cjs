@@ -1,5 +1,6 @@
 // The rules that protect a focus timer: how strict, and what counts as a distraction.
 // One set for every timer, whether it starts here, in the quick bar or on the phone.
+const {isSelf}=require('../brand.cjs');
 const db=require('./db.cjs');
 const limits=require('./limits.cjs');
 const attention=require('./attention.cjs');
@@ -9,13 +10,13 @@ const GROUPS=[{key:'social',label:'Social feeds'},{key:'video',label:'Video and 
 const BROWSER=/^(brave|chrome|firefox|msedge|opera|vivaldi|arc|safari)$/;
 const TOPICS={'Social feeds':'social',Reddit:'social',Streaming:'video',YouTube:'video',Games:'games'};
 const token=v=>String(v||'').toLowerCase().replace(/\.exe$/i,'').replace(/\s+/g,' ').trim().slice(0,60);
-const list=v=>[...new Set((Array.isArray(v)?v:[]).map(token).filter(t=>t.length>1&&t!=='apex'))].slice(0,40);
+const list=v=>[...new Set((Array.isArray(v)?v:[]).map(token).filter(t=>t.length>1&&!isSelf(t)))].slice(0,40);
 const words=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 
 function config(){
   let saved={};
   try{saved=JSON.parse(db.getSetting('shield.config')||'{}');}catch{/* start from the defaults */}
-  // The older "bring Apex forward" switch did the same job for plain timers.
+  // The older "bring Adret forward" switch did the same job for plain timers.
   const mode=MODES.includes(saved.mode)?saved.mode:db.getSetting('timer.strictGuard')==='1'?'strict':'off';
   return {mode,only:saved.only===true,skip:GROUPS.map(g=>g.key).filter(k=>saved.skip?.includes?.(k)),blocked:list(saved.blocked),allowed:list(saved.allowed)};
 }

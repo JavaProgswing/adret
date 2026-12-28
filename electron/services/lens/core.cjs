@@ -844,8 +844,6 @@ const WRITE_SYSTEM = `You are an expert programmer. The picture shows a programm
 Reply with only the finished, correct code in one code block. Use the names, inputs and outputs the task gives, handle edge cases, choose an efficient method, and add the imports it needs. No explanation. If starter code is shown, complete it exactly in that form. Otherwise write a plain function with the name asked for, not a class. Use the language the task or the page names, otherwise Python.`;
 const WRITES =
   /\b(?:write|implement|complete|create|develop|design|code)\b(?:\W+\w+){0,8}?\W+(?:function|program|method|class|code|script|quer(?:y|ies)|algorithm|statement|procedure|struct|regex)\b|\breturn (?:the|an?|all|true|its) .{0,200}\b(?:example|constraints|input)\b|\b(?:input|constraints)\s*:.{0,300}\boutput\s*:/is;
-const ABOUT_CODE =
-  /\b(?:output|print(?:s|ed)?|result|value|return(?:s|ed)?|happens?|error|bug|complexity|wrong|missing)\b.{0,60}\b(?:code|program|function|snippet|script|statement|expression|query|loop|line|method)\b|\b(?:what|which|find|line)\b.{0,60}\b(?:is|gets|be|does|the|this|will|contains?)\b.{0,30}\b(?:printed|print|bug|output|error)\b/i;
 const CODE_LINE =
   /^\s*(?:\d{1,3}\s+)?(?:def |class \w+|return\b|import |from \w+ import|#include|using namespace|public |private |static |void |int |float |double |char |bool |string |let |const |var |function\b|if ?\(|elif |else\b ?[:{]|for ?\(|for \w+ in |while\b.*[:({]|print ?[(f]|printf|console ?\.|system ?\. ?out|cout|std ?::|select\b.+\bfrom\b|[}{]\s*$)|[;{]\s*$|\w ?(?:\+|-|\*)?= ?[\w"'[{(].*(?:;|\)|\])\s*$|=>|\+\+|&&|\|\|/i;
 const ASKS =

@@ -51,8 +51,8 @@ test("appendUnderHeading creates the section at the end", () => {
 test("appendUnderHeading adds to the end of the section's own list", () => {
   const doc = "## Captured\n- one\n\n## Other\n- keep\n";
   assert.equal(md.appendUnderHeading(doc, "## Captured", ["- two"]), "## Captured\n- one\n- two\n\n## Other\n- keep\n");
-  const withSub = "## Focus\n- 09:00 x\n\n### Apex summary\n- y\n## Next\n";
-  assert.equal(md.appendUnderHeading(withSub, "## Focus", ["- z"]), "## Focus\n- 09:00 x\n- z\n\n### Apex summary\n- y\n## Next\n");
+  const withSub = "## Focus\n- 09:00 x\n\n### Adret summary\n- y\n## Next\n";
+  assert.equal(md.appendUnderHeading(withSub, "## Focus", ["- z"]), "## Focus\n- 09:00 x\n- z\n\n### Adret summary\n- y\n## Next\n");
 });
 
 test("headings inside code fences are ignored", () => {
@@ -62,10 +62,10 @@ test("headings inside code fences are ignored", () => {
 });
 
 test("replaceSection replaces only the body and is idempotent", () => {
-  const doc = "# D\n### Apex summary\n- old 1\n- old 2\n\n## Notes\nmine\n";
-  const once = md.replaceSection(doc, "### Apex summary", ["- new"]);
-  assert.equal(once, "# D\n### Apex summary\n- new\n\n## Notes\nmine\n");
-  assert.equal(md.replaceSection(once, "### Apex summary", ["- new"]), once);
+  const doc = "# D\n### Adret summary\n- old 1\n- old 2\n\n## Notes\nmine\n";
+  const once = md.replaceSection(doc, "### Adret summary", ["- new"]);
+  assert.equal(once, "# D\n### Adret summary\n- new\n\n## Notes\nmine\n");
+  assert.equal(md.replaceSection(once, "### Adret summary", ["- new"]), once);
 });
 
 test("heading match is case-insensitive and level-exact; #tags are not headings", () => {

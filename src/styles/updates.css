@@ -14,7 +14,7 @@
 .app .journal-helper,.app .contact-work{display:grid;gap:14px;padding:18px;border:1px solid var(--border);background:var(--bg-elev);border-radius:14px;min-width:0}
 .app .journal-helper{margin:10px 0 18px;background:color-mix(in srgb,var(--accent) 4%,var(--bg-elev))}
 .app .journal-helper .desk-row,.app .projects-board .desk-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.app .journal-helper small,.app .repo-digest small,.app .directory-entry small,.app .step-bar small,.app .project-progress,.app .project-row small{font-size:12px;line-height:1.55;color:var(--text-dim)}
+.app .journal-helper small,.app .repo-digest small,.app .directory-entry small,.app .project-progress,.app .project-row small{font-size:12px;line-height:1.55;color:var(--text-dim)}
 .app .journal-helper label{display:inline-flex;align-items:center;gap:8px;font-size:13px}
 .app .journal-conversation{max-height:32vh;overflow:auto;overflow-wrap:anywhere}
 .app .journal-conversation:empty{display:none}
@@ -29,7 +29,6 @@
 .app .directory-entry .person-info,.app .person-open>span{min-width:0}
 .app .directory-entry .person-open{background:none;box-shadow:none;border:0;border-radius:4px;padding:0;margin:0;height:auto;min-height:0;min-width:0;white-space:normal;color:var(--text);text-align:left;font-size:14px;font-weight:550;line-height:1.5;overflow-wrap:anywhere}
 .app .directory-entry .person-open{display:flex;align-items:center;gap:12px;justify-content:flex-start}
-.app .directory-entry .person-open .avatar{height:36px;width:36px;border-radius:50%;flex:none}
 .app .directory-entry .person-open:hover strong{text-decoration:underline;text-underline-offset:3px}
 .app .repo-digest p{font-size:14px;line-height:1.55;overflow-wrap:anywhere;margin:5px 0 0}
 .app .repo-digest{padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--accent) 7%,transparent);margin:12px 0}
@@ -41,9 +40,6 @@
 .app .projects-board{container-type:inline-size}
 .app .projects-board .project-row{display:grid;gap:12px;padding:18px 20px}
 .app .projects-board .project-row p,.app .projects-board .project-row h3{margin:0}
-.app .project-row .step-bar{background:color-mix(in srgb,var(--text) 4%,transparent);border-radius:10px;padding:10px 14px}
-.app .step-bar .fill{min-width:150px}
-.app .step-bar strong{display:block;overflow-wrap:anywhere;font-size:14px;line-height:1.55}
 .app .project-row .project-progress{display:flex;align-items:center;gap:10px}
 .app .project-row .project-progress:empty{display:none}
 .app .project-row progress{appearance:none;max-width:130px;height:6px;border:none;border-radius:8px;overflow:hidden}
@@ -51,11 +47,10 @@
 .app .project-row progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
 .app .project-row .project-steps{margin:0;border:none;padding:0}
 .app .project-row .late{color:var(--rose,var(--text))}
-.app .project-row .step-links{justify-content:space-between}
 @container(max-width:765px){.app .network-page .directory-entry{grid-template-columns:minmax(0,1fr) auto;gap:8px}.app .directory-entry .person-info{grid-row:2;grid-column:1/-1;padding-left:48px}}
 @container(max-width:480px){.app .network-page .directory-entry{grid-template-columns:minmax(0,1fr)}.app .directory-entry .desk-row{padding-left:48px}}
 
-.app .record-detail .desk-row,.app .diary-range,.app .chat-scope,.app .rank-actions,.app .rank-search,.app .rank-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.app .record-detail .desk-row,.app .diary-range,.app .rank-search,.app .rank-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .app .record-detail .desk-row label,.app .diary-range label{width:auto;flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;max-width:100%}
 .app .record-detail .desk-row input{width:72px;max-width:72px;min-width:0}
 .app .record-detail .desk-row button{white-space:normal;height:auto;min-height:34px}
@@ -63,26 +58,13 @@
 .app .time-hub :where(.product-panel,.saved-sessions,.record-list,.record-detail,.record-toggle>*){min-width:0;max-width:100%;overflow-wrap:anywhere}
 .app .diary-range select{width:auto;max-width:100%;font-size:14px;padding:8px 12px}
 .app .diary-range label{font-size:13px}
-.app .diary-range small,.app .training-queue small,.app .rank-search small{color:var(--text-dim)}
-.app .journal-conversation,.app .assistant-working{overflow-wrap:anywhere;white-space:normal;line-height:1.6}
-.app .journal-helper .assistant-guidance,.app .chat-pane .assistant-guidance{padding:10px 14px;margin:0;min-width:0}
-.app .practice-grid{display:grid;grid-template-columns: minmax(0,1.9fr) minmax(245px,1fr);gap:18px;align-items:start}
-.app .practice-grid .practice-recommendation{order:0;margin:0;min-width:0;padding:22px;display:grid;gap:18px;border-top:3px solid var(--accent)}
-.app .practice-grid .practice-title{font-size:clamp(21px,2vw,29px);overflow-wrap:anywhere;line-height:1.25;flex-basis:100%;margin:0}
-.app .practice-grid .block-between,.app .practice-grid .block-actions{flex-wrap:wrap;justify-content:flex-start;gap:10px}
-.app .training-queue{border:1px solid var(--border);border-radius:15px;padding:0 16px;background:var(--bg-elev);min-width:0}
-.app .training-queue>.block-between{padding:16px 0;justify-content:space-between}
-.app .training-queue>button{display:flex;align-items:center;justify-content:flex-start;gap:14px;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid var(--border);height:auto;border-radius:0;padding:12px 2px;white-space:normal;line-height:1.4;overflow-wrap:anywhere}
-.app .training-queue>button>span,.app .training-queue>button:last-child,.app .project-mark{color:var(--accent)}
-.app .training-queue>button:hover{background:color-mix(in srgb,var(--accent) 9%,transparent)}
-.app .training-queue small{display:block;font-weight:400;margin-top:3px}
+.app .diary-range small,.app .rank-search small{color:var(--text-dim)}
+.app .journal-conversation{overflow-wrap:anywhere;white-space:normal;line-height:1.6}
+.app .project-mark{color:var(--accent)}
 .app .projects-board .project-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,415px),1fr));gap:16px;align-items:start}
 .app .projects-board .project-row{margin:0;min-width:0;border:1px solid var(--border);border-radius:16px;background:var(--bg-elev);overflow-wrap:anywhere}
 .app .project-mark,.app .rank-num{display:grid;place-items:center;border-radius:11px;width:36px;height:36px;background:color-mix(in srgb,var(--accent) 13%,transparent);font-weight:700;flex:none}
 .app .projects-board .project-progress{flex-wrap:wrap}
-.app .rank-actions{align-items:flex-start;margin:12px 0}
-.app .rank-actions details{flex:1;min-width:0}
-.app .rank-actions summary{padding:8px;cursor:pointer}
 .app .rank-board{max-width:94vw;max-height:88vh;overflow:auto}
 .app .rank-board .chip-row{gap:6px;flex-wrap:wrap}
 .app .rank-search,.app .rank-title{justify-content:space-between;margin:10px 0}
@@ -93,6 +75,3 @@
 .app .rank-num[data-rank="1"]{background:#f6c75d;color:#382600}
 .app .rank-num[data-rank="2"]{background:#ccd6ea;color:#2f3b54}
 .app .rank-num[data-rank="3"]{background:#db996b;color:#351d0d}
-@media(max-width:1090px){.app .practice-grid{grid-template-columns:minmax(0,1fr)}}
-
-.app .block-panel form label.manual-toggle{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:13px;cursor:pointer}.app .block-panel form label.manual-toggle input{width:15px;height:15px}

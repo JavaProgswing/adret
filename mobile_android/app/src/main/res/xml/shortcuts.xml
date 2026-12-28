@@ -2,29 +2,29 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="focus" android:enabled="true" android:icon="@drawable/cut_focus"
         android:shortcutShortLabel="@string/cut_focus" android:shortcutLongLabel="@string/cut_focus_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.yashasvi.apex.mobile"
-            android:targetClass="dev.yashasvi.apex.mobile.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.adret.mobile"
+            android:targetClass="dev.adret.mobile.MainActivity">
             <extra android:name="do" android:value="focus" />
         </intent>
     </shortcut>
     <shortcut android:shortcutId="add" android:enabled="true" android:icon="@drawable/cut_add"
         android:shortcutShortLabel="@string/cut_add" android:shortcutLongLabel="@string/cut_add_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.yashasvi.apex.mobile"
-            android:targetClass="dev.yashasvi.apex.mobile.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.adret.mobile"
+            android:targetClass="dev.adret.mobile.MainActivity">
             <extra android:name="do" android:value="add" />
         </intent>
     </shortcut>
     <shortcut android:shortcutId="search" android:enabled="true" android:icon="@drawable/cut_search"
         android:shortcutShortLabel="@string/cut_search" android:shortcutLongLabel="@string/cut_search_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.yashasvi.apex.mobile"
-            android:targetClass="dev.yashasvi.apex.mobile.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.adret.mobile"
+            android:targetClass="dev.adret.mobile.MainActivity">
             <extra android:name="do" android:value="search" />
         </intent>
     </shortcut>
     <shortcut android:shortcutId="journal" android:enabled="true" android:icon="@drawable/cut_journal"
         android:shortcutShortLabel="@string/cut_journal" android:shortcutLongLabel="@string/cut_journal_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.yashasvi.apex.mobile"
-            android:targetClass="dev.yashasvi.apex.mobile.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="dev.adret.mobile"
+            android:targetClass="dev.adret.mobile.MainActivity">
             <extra android:name="do" android:value="journal" />
         </intent>
     </shortcut>

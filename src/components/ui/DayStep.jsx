@@ -8,7 +8,8 @@ function label(day,days){
   const today=localDay(),short=(d,year)=>at(d).toLocaleDateString([],{day:'numeric',month:'short',...(year?{year:'numeric'}:{})});
   const old=at(day).getFullYear()!==new Date().getFullYear();
   if(days===1)return day===today?'Today':day===shiftDay(today,-1)?'Yesterday':at(day).toLocaleDateString([],{weekday:'short',day:'numeric',month:'short',...(old?{year:'numeric'}:{})});
-  return short(shiftDay(day,1-days))+' to '+short(day,old);
+  const from=shiftDay(day,1-days),spans=from.slice(0,4)!==day.slice(0,4);
+  return short(from,spans)+' to '+short(day,old||spans);
 }
 /** Steps through saved days. `value` is the last day shown and `days` how many it covers. */
 export default function DayStep({value,days=1,first,onChange}){

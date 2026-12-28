@@ -1,8 +1,9 @@
-// Apex — Ollama integration. Talks to the local Ollama daemon at
+// Adret — Ollama integration. Talks to the local Ollama daemon at
 // http://127.0.0.1:11434. Used for the day planner, burnout analysis,
-// evening review, the freeform Ask-Apex chat, and repo summaries.
+// evening review, the freeform Ask-Adret chat, and repo summaries.
 
 const db = require('./db.cjs');
+const saver = require('./power-saver.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
@@ -59,7 +60,7 @@ function _expandWindowsPaths() {
 
 // Node's spawn() reports a missing executable asynchronously through the
 // child's "error" event. A try/catch around spawn is not enough and used to
-// make Apex wait the full timeout for a process that never started.
+// make Adret wait the full timeout for a process that never started.
 function launchDetached(command, args = []) {
   return new Promise((resolve) => {
     let settled = false;
@@ -87,12 +88,12 @@ function launchDetached(command, args = []) {
   });
 }
 
-// Windows: start a console program with a hidden console that outlives Apex.
+// Windows: start a console program with a hidden console that outlives Adret.
 //
 // `spawn(..., { detached: true })` gives the child NO console, so every
 // `ollama runner` the daemon starts for a model got its own visible console
 // window - the "cmd windows spam". Non-detached children hide properly but
-// sit in libuv's kill-on-close job, so Ollama would die with Apex.
+// sit in libuv's kill-on-close job, so Ollama would die with Adret.
 // Start-Process from a hidden PowerShell avoids both: the daemon breaks away
 // from the job (libuv allows silent breakaway) and its runners inherit a
 // hidden console.
@@ -122,16 +123,23 @@ function findOnPath(name) {
   return null;
 }
 
+/** Ollama's program is on this PC, running or not. */
+function installed() {
+  if (process.platform === 'win32') return _expandWindowsPaths().some((p) => /\.exe$/i.test(p) && fs.existsSync(p)) || !!findOnPath('ollama.exe');
+  return !!findOnPath('ollama');
+}
+
 let ensureRunningPromise = null;
 let lastLaunchAt = 0;
 
-async function _ensureRunning({ timeoutMs = 20000 } = {}) {
+async function _ensureRunning({ timeoutMs = 20000, now = false } = {}) {
   const tried = [];
   if (await ping()) return { ok: true, already: true, started: false, tried };
 
   // A daemon we launched a moment ago may still be loading; don't stack a
   // second one on top of it, just wait for it.
-  const recentlyLaunched = Date.now() - lastLaunchAt < 30_000;
+  // `now`: Adret itself just stopped the last one.
+  const recentlyLaunched = !now && Date.now() - lastLaunchAt < 30_000;
   let launched = recentlyLaunched;
   let err = null;
 
@@ -181,7 +189,7 @@ async function _ensureRunning({ timeoutMs = 20000 } = {}) {
 }
 async function ensureRunning(options = {}) {
   // Renderer startup and Settings can ask at nearly the same time. Share one
-  // attempt so Apex never launches duplicate daemons or duplicate windows.
+  // attempt so Adret never launches duplicate daemons or duplicate windows.
   if (ensureRunningPromise) return ensureRunningPromise;
   ensureRunningPromise = _ensureRunning(options);
   try {
@@ -197,26 +205,17 @@ async function listModels({localOnly=false}={}) {
     const res = await fetch(`${endpoint}/api/tags`,localOnly?{redirect:"error",signal:AbortSignal.timeout(3000)}:{});
     if (!res.ok) throw new Error(`Ollama returned ${res.status}`);
     const data = await res.json();
+    localModels.learn({ models: data.models });
     return { ok: true, models: (data.models || []).map((m) => m.name) };
   } catch (err) {
     return { ok: false, error: err.message, models: [] };
   }
 }
 
-// Chat models that run on this PC, best first. "-cloud" tags are served by
-// ollama.com and spend its quota, so they never count as local.
-const ON_DEVICE_RANK = [
-  'qwen3:4b-instruct', 'qwen3.5', 'qwen3:4b', 'llama3.3', 'llama3.2', 'llama3.1',
-  'llama3', 'gemma3', 'qwen2.5', 'qwen2', 'mistral', 'phi3', 'gemma2',
-];
-function _bestOnDevice(installed) {
-  const usable = installed.filter((m) => !/cloud|embed/i.test(m));
-  for (const name of ON_DEVICE_RANK) {
-    const found = usable.find((m) => m.startsWith(name));
-    if (found) return found;
-  }
-  return usable[0] || null;
-}
+// Chat models that run on this PC. "-cloud" tags are served by ollama.com and
+// spend its quota, so they never count as local. The order is in local-models.cjs.
+const localModels = require('./local-models.cjs');
+const _bestOnDevice = (installed) => localModels.pick(installed, 'chat');
 
 // Pick the best CHAT model:
 //   (1) caller-supplied (if actually installed),
@@ -239,7 +238,7 @@ async function onDeviceModel() {
   return _bestOnDevice(models);
 }
 
-// chat() restricted to a model on this PC, with room for Apex's long prompts.
+// chat() restricted to a model on this PC, with room for Adret's long prompts.
 async function chatOnDevice(opts) {
   const model = await onDeviceModel();
   if (!model) return { ok: false, error: 'No on-device Ollama model is available. Start Ollama, or run `ollama pull qwen3:4b`.' };
@@ -258,14 +257,14 @@ async function autoPickBest() {
 }
 
 // Personal context — user-tunable in Settings → Ollama. We prepend a compact
-// profile to every system prompt so generic models feel like "your" Apex.
+// profile to every system prompt so generic models feel like "your" Adret.
 //
 // v1.1 additions:
 //   • `user.aboutMe`          — free-form prompt the user can paste from
 //                              another LLM ("write a profile of me as if I
 //                              were briefing my own assistant"). When set,
 //                              it's the FIRST thing the model sees.
-//   • Live snapshot           — current SRM courses (subjects + codes),
+//   • Live snapshot           — current courses (subjects + codes),
 //                              today's class subjects, today's open tasks
 //                              (count + top 5), active timer summary,
 //                              today's totals. Pulled fresh on every call,
@@ -284,7 +283,7 @@ function personalContext({ live = true } = {}) {
   const aboutMe = (db.getSetting('user.aboutMe') || '').toString().trim();
 
   const name = profile.name || (db.getSetting('harbor.callMe') || '').toString().trim();
-  const college = profile.college || (db.getSetting('srm.lastStudentJson') ? 'SRM Institute of Science and Technology' : '');
+  const college = profile.college || require('./plugins.cjs').institution();
   const major = profile.major || 'Computer Science';
   const year = profile.year ? `Year ${profile.year}` : 'undergraduate';
   const interests = Array.isArray(profile.interests) && profile.interests.length
@@ -500,15 +499,16 @@ async function chat({ model, system, user, json = false, schema, temperature = 0
           userMsg,
         ].filter(Boolean),
         stream: false,
-        ...(think === undefined ? {} : { think }),
-        ...(keepAlive ? { keep_alive: keepAlive } : {}),
+        ...(think !== undefined ? { think } : /^qwen3/.test(chosen) ? { think: false } : {}),
+        ...saver.keep(chosen, keepAlive),
         // Structured outputs: a JSON-Schema object constrains the model to a
         // valid shape (far more reliable than the bare `'json'` string). Fall
         // back to loose JSON mode, then free text.
         format: schema || (json ? 'json' : undefined),
         options: {
           temperature,
-          ...(Number.isFinite(numCtx) ? { num_ctx: Math.max(1, Math.floor(numCtx)) } : {}),
+          // One size for every local call: a different one makes Ollama load the model again.
+          ...(Number.isFinite(numCtx) ? { num_ctx: Math.max(1, Math.floor(numCtx)) } : /cloud/i.test(chosen) ? {} : { num_ctx: 8192 }),
           ...(Number.isFinite(numPredict) ? { num_predict: Math.max(1, Math.floor(numPredict)) } : {}),
         },
       }),
@@ -534,16 +534,16 @@ async function chat({ model, system, user, json = false, schema, temperature = 0
 // chatStream — multi-turn streaming chat. Accepts a full `messages` array
 // (role/content turns) plus an optional `system` prompt, streams Ollama's
 // NDJSON response, and invokes `onDelta(piece)` for every token chunk. An
-// AbortSignal can cancel mid-stream. Used by the interactive Ask Apex drawer.
+// AbortSignal can cancel mid-stream. Used by the interactive Ask Adret drawer.
 // Returns { ok, content, model, aborted? }.
 // ───────────────────────────────────────────────────────────────────────────
 // Load a local model before it is needed. An empty prompt loads without writing.
 async function warm(model, { numCtx = 8192, keepAlive = '15m' } = {}) {
-  if (!model || /cloud/i.test(model)) return;
+  if (!model || /cloud/i.test(model) || saver.active()) return;
   try {
     await fetch(`${host()}/api/generate`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
-      body: JSON.stringify({ model, prompt: '', stream: false, keep_alive: keepAlive, options: { num_ctx: numCtx } }),
+      body: JSON.stringify({ model, prompt: '', stream: false, ...saver.keep(model, keepAlive), options: { num_ctx: numCtx } }),
     });
   } catch { /* the real request reports a connection problem */ }
 }
@@ -574,8 +574,8 @@ async function chatStream({ model, system, messages = [], temperature = 0.4, num
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: chosen, messages: msgs, stream: true,
-        ...(think === undefined ? {} : { think }),
-        ...(keepAlive ? { keep_alive: keepAlive } : {}),
+        ...(think !== undefined ? { think } : /^qwen3/.test(chosen) ? { think: false } : {}),
+        ...saver.keep(chosen, keepAlive),
         // Local models default to 4096 tokens, which a long conversation outgrows.
         options: { temperature, ...(numCtx ? { num_ctx: numCtx } : /cloud/i.test(chosen) ? {} : { num_ctx: 8192 }), ...(numPredict ? { num_predict: numPredict } : {}) },
       }),
@@ -636,7 +636,7 @@ async function planDay({
   signal,
 }) {
   const nowHHMM = new Date(nowIso || Date.now()).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  const system = buildSystem(`You are Apex, a calm, precise personal day planner.
+  const system = buildSystem(`You are a calm, precise personal day planner.
 Output ONLY valid JSON. No preamble. No markdown.
 Hard constraints:
 - THE PLAN STARTS AT ${nowHHMM} (the current time). The FIRST block's "start"
@@ -783,7 +783,7 @@ async function embed(text, { model } = {}) {
 }
 
 async function decideIntervention({ snapshot, model } = {}) {
-  const system = buildSystem(`You are Apex's focus guardian. You watch the user's
+  const system = buildSystem(`You are the user's focus guardian. You watch the user's
 live desktop and decide — ONLY when it clearly helps — whether to step in.
 Bias strongly toward silence: intervene only on a REAL conflict between what
 they're doing now and what today needs. Output ONLY valid JSON.
@@ -989,7 +989,7 @@ Return JSON:
   const parsed = safeParseJson(resp.content);
   if (parsed.ok) {
     const iso = new Date().toISOString().slice(0, 10);
-    try { db.saveBurnoutReport(iso, parsed); } catch (e) { /* non-fatal */ }
+    try { db.saveBurnoutReport(iso, parsed); } catch { /* non-fatal */ }
   }
   return parsed;
 }
@@ -1409,12 +1409,7 @@ async function summarizeRecentChanges({repo,commits}){
 // reject a fine model than silently send images to a chat-only model that
 // will ignore them and return zero rows.
 function isVisionModel(name) {
-  if (!name) return false;
-  // qwen[\d.]*-?vl covers all Qwen-VL spellings: the real Ollama tag is
-  // "qwen2.5vl" (no hyphen), plus qwen2-vl / qwen2.5-vl variants.
-  return /vision|llava|minicpm-v|bakllava|cogvlm|moondream|qwen[\d.]*-?vl/i.test(
-    name,
-  );
+  return localModels.sees(name);
 }
 
 async function ocrTimetable({ imagesBase64, hint, model }) {
@@ -1425,37 +1420,20 @@ async function ocrTimetable({ imagesBase64, hint, model }) {
   // override it — a chat-only model would silently drop the images and
   // produce zero rows, which is confusing as hell.
   const installed = await cachedModels();
-  const visionRank = [
-    'llama3.2-vision', 'llama3.2-vision:11b', 'llama3.2-vision:90b',
-    'minicpm-v', 'llava', 'llava-llama3', 'llava-phi3', 'bakllava',
-    'moondream', 'qwen2.5vl', 'qwen2.5-vl', 'qwen2-vl',
-  ];
-  const matchInstalled = (name) =>
-    installed.find((m) => m === name || m.startsWith(name + ':'));
-
   let chosen = null;
   // 1) Honour the user's pick if it actually IS vision-capable.
   if (model && installed.includes(model) && isVisionModel(model)) {
     chosen = model;
   }
-  // 2) Otherwise fall back to the first installed vision model from our rank.
-  if (!chosen) {
-    for (const v of visionRank) {
-      const found = matchInstalled(v);
-      if (found) { chosen = found; break; }
-    }
-  }
-  // 3) Final fallback: any installed model that smells vision-capable.
-  if (!chosen) {
-    chosen = installed.find(isVisionModel) || null;
-  }
+  // 2) Otherwise the best installed one.
+  if (!chosen) chosen = localModels.pick(installed, 'picture');
 
   if (!chosen) {
     return {
       ok: false,
       error:
-        'No Ollama vision model installed. Run `ollama pull llama3.2-vision` ' +
-        '(or `minicpm-v` / `moondream` for smaller alternatives), then try again.',
+        'No Ollama vision model installed. Run `ollama pull qwen3.5:4b` ' +
+        '(or `qwen2.5vl:3b`, which is smaller), then try again.',
       installed,
     };
   }
@@ -1469,12 +1447,12 @@ async function ocrTimetable({ imagesBase64, hint, model }) {
   }
 
   const system = `You are a precise OCR + structuring assistant.
-You will be shown an image (or images) of a college timetable, often from SRM.
+You will be shown an image (or images) of a college timetable.
 Extract every class you can see and return ONLY valid JSON of the following shape.
 Do not invent classes. If something is unreadable, OMIT it rather than guessing.
 Combine consecutive cells of the same course into a single row with a single
 start_time and end_time.
-Times must be 24-hour "HH:MM" format. Remember SRM afternoon slots are PM
+Times must be 24-hour "HH:MM" format. Afternoon slots are PM
 (e.g. "01:20" drawn with no suffix usually means 13:20 if it sits in the
 afternoon columns).
 Day orders are 1..5 (Mon..Fri in most timetables; use the header you see).
@@ -1485,8 +1463,8 @@ otherwise infer from row position (top=1).`;
     `Return JSON exactly:\n\n` +
     `{\n` +
     `  "rows": [\n` +
-    `    { "day_order": 1, "period": 1, "subject": "PQT", "code": "21MAB204T", ` +
-    `"room": "TP 205", "faculty": null, "start_time": "08:00", "end_time": "09:40", ` +
+    `    { "day_order": 1, "period": 1, "subject": "Calculus", "code": "MA101", ` +
+    `"room": "B 205", "faculty": null, "start_time": "08:00", "end_time": "09:40", ` +
     `"kind": "lecture" }\n` +
     `  ]\n` +
     `}\n\n` +
@@ -1524,16 +1502,9 @@ async function analyzeImages({ imagesBase64, prompt, system, model, temperature 
     return { ok: false, error: 'No images provided' };
   }
   const installed = await cachedModels();
-  const visionRank = [
-    'qwen2.5vl', 'qwen2.5-vl', 'qwen2-vl', 'llama3.2-vision', 'minicpm-v',
-    'llava', 'llava-llama3', 'llava-phi3', 'bakllava', 'moondream',
-  ];
-  const matchInstalled = (name) => installed.find((m) => m === name || m.startsWith(name + ':'));
-  let chosen = (model && installed.includes(model) && isVisionModel(model)) ? model : null;
-  if (!chosen) for (const v of visionRank) { const f = matchInstalled(v); if (f) { chosen = f; break; } }
-  if (!chosen) chosen = installed.find(isVisionModel) || null;
+  const chosen = (model && installed.includes(model) && isVisionModel(model)) ? model : localModels.pick(installed, 'picture');
   if (!chosen) {
-    return { ok: false, error: 'No vision model installed. Run `ollama pull qwen2.5-vl` (or llava / minicpm-v).' };
+    return { ok: false, error: 'No vision model installed. Run `ollama pull qwen3.5:4b`.' };
   }
   const resp = await chat({
     model: chosen,
@@ -1584,7 +1555,7 @@ worth tracking" you find in the text, emit ONE task with:
 - "deadline"         : ISO date "YYYY-MM-DD" if mentioned/implied; null otherwise.
 - "description"      : ONE sentence of grounding context pulled from the source.
 - "links"            : array of any URLs cited for that item.
-- "tags"             : array — always include "apex-import"; add "explore" or "study" if relevant.
+- "tags"             : array — always include "adret-import"; add "explore" or "study" if relevant.
 
 Hard rules:
 - DO NOT invent deadlines/numbers not in the source text.
@@ -1709,6 +1680,7 @@ async function compareRepos({ target, mine, history = [], question, model }) {
 
 module.exports = {
   warm,
+  installed, address: host,
   listModels, chat, chatOnDevice, onDeviceModel, chatStream, planDay, decideIntervention, embed, burnoutSuggest, eveningReview, burnoutCheck, summarizeRepo,
   summarizeRecentChanges, recommendNow, chatAboutRepo, chatAboutCommit,
   summarizeCpActivity, extractTasksFromText, compareRepos,

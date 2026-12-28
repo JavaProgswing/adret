@@ -1,6 +1,6 @@
 {
-  "name": "apex",
-  "version": "1.39.0",
+  "name": "adret",
+  "version": "1.45.0",
   "description": "Local-first day planner for students: tasks, timetable, focus timer, screen time, notes and a local AI assistant.",
   "private": true,
   "main": "electron/main.cjs",
@@ -8,9 +8,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JavaProgswing/apex-planner.git"
+    "url": "git+https://github.com/JavaProgswing/adret.git"
   },
-  "homepage": "https://github.com/JavaProgswing/apex-planner#readme",
+  "homepage": "https://github.com/JavaProgswing/adret#readme",
   "scripts": {
     "dev": "concurrently -k -n VITE,ELECTRON -c blue,magenta \"npm:dev:vite\" \"npm:dev:electron\"",
     "dev:vite": "vite",
@@ -24,12 +24,16 @@
     "mobile:install:build": "powershell -ExecutionPolicy Bypass -File tools/install-mobile-debug.ps1 -Build",
     "postinstall": "electron-builder install-app-deps",
     "rebuild": "electron-builder install-app-deps",
-    "test": "node --test tests/drills.test.mjs tests/qr.test.mjs tests/phone-desk.test.cjs tests/block-screen.test.cjs tests/shield.test.cjs tests/phone-focus.test.cjs tests/puzzle.test.cjs tests/note-lists.test.cjs tests/practice-topics.test.cjs tests/task-edit.test.cjs tests/phone-tasks.test.cjs tests/check-in.test.cjs tests/kinds.test.mjs tests/quick-bar.test.mjs tests/quick-search.test.cjs tests/activity-totals.test.cjs tests/overlay-hover.test.cjs tests/app-icons.test.cjs tests/tray-alerts.test.cjs tests/recall-local.test.cjs tests/recall-ollama.test.cjs tests/on-device-ai.test.cjs tests/obsidian.test.cjs tests/obsidian-daily.test.cjs tests/network.test.mjs tests/quickPlan.test.cjs tests/themes.test.mjs tests/points.test.cjs tests/topics.test.cjs tests/journal-drafts.test.cjs tests/journal-reminders.test.cjs tests/journal-media.test.cjs tests/journal-stamps.test.cjs tests/journal-inbox.test.cjs tests/lan-hub.test.cjs tests/journal-audio.test.cjs tests/harbor.test.cjs tests/workspace.test.cjs tests/repo-study.test.cjs tests/phone-notes.test.cjs tests/study-notes.test.cjs tests/insights.test.cjs tests/limits.test.cjs tests/modules.test.mjs tests/flash.test.mjs tests/lens.test.cjs tests/lens-exact.test.cjs"
+    "plugin:check": "node tools/check-plugin.cjs",
+    "lint": "node tools/check.cjs",
+    "check": "npm run lint && npm run plugin:check -- plugins/example && npm run build && npm test",
+    "test": "node --test tests/swap.test.mjs tests/relay.test.cjs tests/moved.test.cjs tests/power-saver.test.cjs tests/courses.test.cjs tests/practice-picks.test.cjs tests/scenes.test.mjs tests/scene-day.test.cjs tests/github.test.cjs tests/check.test.cjs tests/assistant-orders.test.cjs tests/local-models.test.cjs tests/ai-setup.test.cjs tests/model-store.test.cjs tests/plugins.test.cjs tests/recall-history.test.cjs tests/recall-focus.test.cjs tests/journal-blocks.test.mjs tests/activity-history.test.cjs tests/drills.test.mjs tests/qr.test.mjs tests/phone-desk.test.cjs tests/block-screen.test.cjs tests/shield.test.cjs tests/phone-focus.test.cjs tests/puzzle.test.cjs tests/note-lists.test.cjs tests/practice-topics.test.cjs tests/task-edit.test.cjs tests/phone-tasks.test.cjs tests/check-in.test.cjs tests/kinds.test.mjs tests/quick-bar.test.mjs tests/quick-search.test.cjs tests/activity-totals.test.cjs tests/overlay-hover.test.cjs tests/app-icons.test.cjs tests/tray-alerts.test.cjs tests/recall-local.test.cjs tests/recall-ollama.test.cjs tests/on-device-ai.test.cjs tests/obsidian.test.cjs tests/obsidian-daily.test.cjs tests/network.test.mjs tests/quickPlan.test.cjs tests/themes.test.mjs tests/points.test.cjs tests/topics.test.cjs tests/journal-drafts.test.cjs tests/journal-reminders.test.cjs tests/journal-media.test.cjs tests/journal-stamps.test.cjs tests/journal-inbox.test.cjs tests/lan-hub.test.cjs tests/journal-audio.test.cjs tests/harbor.test.cjs tests/workspace.test.cjs tests/repo-study.test.cjs tests/phone-notes.test.cjs tests/study-notes.test.cjs tests/insights.test.cjs tests/limits.test.cjs tests/modules.test.mjs tests/flash.test.mjs tests/lens.test.cjs tests/lens-exact.test.cjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",
     "cheerio": "^1.0.0",
-    "ffmpeg-static": "5.3.0"
+    "ffmpeg-static": "5.3.0",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^6.0.0",
@@ -45,12 +49,13 @@
     "wait-on": "^8.0.1"
   },
   "build": {
-    "appId": "in.apex.app",
-    "productName": "Apex",
+    "appId": "dev.adret.app",
+    "productName": "Adret",
     "files": [
       "electron/**/*",
       "dist/**/*",
       "db/**/*",
+      "plugins/**/*",
       "build/icon.png"
     ],
     "directories": {
@@ -68,6 +73,7 @@
       "signtoolOptions": null
     },
     "nsis": {
+      "guid": "39368818-de7a-52ed-8b32-ae6b066f3581",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -75,10 +81,10 @@
       "uninstallerIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Apex"
+      "shortcutName": "Adret"
     },
     "portable": {
-      "artifactName": "Apex-portable.exe"
+      "artifactName": "Adret-portable.exe"
     },
     "asarUnpack": [
       "node_modules/ffmpeg-static/**"

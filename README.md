@@ -2,7 +2,7 @@
   <img src="build/icon-256.png" width="96" alt="">
 </p>
 
-<h1 align="center">Apex</h1>
+<h1 align="center">Adret</h1>
 
 <p align="center">
   A day planner for students. Tasks, classes, focus timer, screen time, notes and a local AI assistant in one Windows app, with an Android companion.
@@ -22,7 +22,7 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 ## What it does
 
 - **Today**: one list with your tasks, the next step of each project and today's learning. A timer sits beside it.
-- **Search or add**: one box finds anything in Apex, answers a question or adds a task, note or reminder. **Ctrl+Shift+N** opens it from any app.
+- **Search or add**: one box finds anything in Adret, answers a question or adds a task, note or reminder. **Ctrl+Shift+N** opens it from any app.
 - **Planner**: tasks, habits and a schedule that fits work around classes, events and coding contests.
 - **Time & focus**: focus timer with a floating pill, app activity by hour, daily limits, and a shield that brings you back when you drift.
 - **Notes and Journal**: works with an Obsidian vault or on its own. The journal can be locked with a passcode.
@@ -34,12 +34,12 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 |---|---|
 | ![Search, ask or add from one box](docs/screenshots/search.webp) | ![Floating timer settings](docs/screenshots/overlay.webp) |
 | ![App activity](docs/screenshots/activity.webp) | ![Schedule](docs/screenshots/schedule.webp) |
+| ![Session history](docs/screenshots/history.webp) | ![Light theme](docs/screenshots/today-light.webp) |
 | ![Assistant](docs/screenshots/assistant.webp) | ![Notes](docs/screenshots/notes.webp) |
-| ![Weekly summary](docs/screenshots/wrapped.webp) | ![Light theme](docs/screenshots/today-light.webp) |
 
 ### On your phone
 
-The Android app works on its own or with your PC. It handles tasks, notes, journal and focus, rings real alarms and adds phone screen time.
+The Android app works on its own or with your PC. It handles tasks, notes, journal and focus, rings real alarms and adds phone screen time. It finds the PC over Wi-Fi, a hotspot or USB tethering, and on any other network through your own [sync server](sync_api/README.md).
 
 <p>
   <img src="docs/screenshots/phone-today.webp" width="240" alt="Today on the phone">
@@ -51,36 +51,36 @@ Screenshots use sample data.
 
 ## Install
 
-Get the latest files from [Releases](https://github.com/JavaProgswing/apex-planner/releases/latest):
+Get the latest files from [Releases](https://github.com/JavaProgswing/adret/releases/latest):
 
-- **Windows 10 or 11**: `Apex-Setup` installs it. `Apex-portable` runs without installing. They are not code signed, so if SmartScreen appears choose **More info**, then **Run anyway**.
-- **Android 8 or newer**: `Apex-Android`. Use it alone, or [connect it to your PC](mobile_android/README.md#connect-it-to-your-pc).
+- **Windows 10 or 11**: `Adret-Setup` installs it. `Adret-portable` runs without installing. They are not code signed, so if SmartScreen appears choose **More info**, then **Run anyway**.
+- **Android 8 or newer**: `Adret-Android`. Use it alone, or [connect it to your PC](mobile_android/README.md#connect-it-to-your-pc).
 
 To build it yourself you need [Node.js](https://nodejs.org) 20 or newer and Git. The installer appears in `release/`.
 
 ```powershell
-git clone https://github.com/JavaProgswing/apex-planner.git
-cd apex-planner
+git clone https://github.com/JavaProgswing/adret.git
+cd adret
 npm install
 npm run dist
 ```
 
 ### Set it up
 
-**Today** walks you through this the first time you open Apex. You can also do it in any order:
+**Today** walks you through this the first time you open Adret. You can also do it in any order:
 
 1. **Planner > Schedule > Add** puts in your classes and events. The menu beside it can read a picture of your timetable.
 2. App tracking is on from the first start and stays on this PC. **Settings > Activity** turns it off. Daily limits for games, feeds and video are on too: change them in **Time & focus > Protection**.
-3. Optional: install [Ollama](https://ollama.com), run `ollama pull qwen3:4b-instruct`, then pick the model in **Settings > AI & privacy**.
+3. Optional: **Settings > AI & privacy** checks your PC and sets up [Ollama](https://ollama.com) with the models that fit it.
 4. Optional: link an Obsidian vault in **Settings > Connections** and a phone in **Settings > Phone**.
 
 Everything else is in the [guide](docs/USAGE.md).
 
 ## Privacy
 
-- The database is `Documents\Apex\apex.sqlite`. Backups are in **Settings > Backups**.
+- The database is `Documents\Adret\adret.sqlite`. Backups are in **Settings > Backups & about**.
 - The assistant uses a model on your PC unless you choose a cloud one.
-- By itself Apex only fetches public contest dates. GitHub, coding profiles, weather, Spotify, Gemini and a sync server are used once you set them up. The [guide](docs/USAGE.md#privacy) lists each one.
+- By itself Adret only fetches public contest dates. GitHub, coding profiles, weather, Spotify, Gemini and a sync server are used once you set them up. The [guide](docs/USAGE.md#privacy) lists each one.
 
 ## Parts
 
@@ -88,7 +88,7 @@ Everything else is in the [guide](docs/USAGE.md).
 |---|---|
 | `electron/`, `src/`, `db/` | Windows app: Electron, React, SQLite |
 | [`mobile_android/`](mobile_android/README.md) | Android app: Kotlin, Android 8 and newer |
-| [`sync_api/`](sync_api/README.md) | Optional server: FastAPI, for syncing away from home Wi-Fi |
+| [`sync_api/`](sync_api/README.md) | Optional server: FastAPI, links phone and PC on any network |
 | `deploy/oracle/` | Setup script for a small Ubuntu server |
 
 Two browser extensions work alongside it: [Strata](https://github.com/JavaProgswing/strata-browser-extension) sorts tabs and bookmarks, and [Feed Guard](https://github.com/JavaProgswing/feed-guard-browser-extension) removes short-video feeds.
@@ -100,7 +100,9 @@ npm run dev     # Vite and Electron with reload
 npm test
 ```
 
-Apex began as one student's tool, so a few parts are specific to SRM Institute (Academia sign-in, day orders). They stay out of the way if you do not use them. Issues and pull requests are welcome.
+`npm run check` runs the code checks, the build and the tests. [CONTRIBUTING.md](CONTRIBUTING.md) has the guidelines.
+
+Classes can come from a college's own site through a plugin. SRM Academia is included, and [this guide](docs/PLUGINS.md) shows how to make one for yours. Issues and pull requests are welcome.
 
 ## License
 

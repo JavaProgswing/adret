@@ -163,6 +163,11 @@ function summary({ days = 84, force = false } = {}) {
 
 function invalidate() { cache.at = 0; }
 
+/** What today is like, for the phone's picture. It has the tasks itself. */
+function sceneFacts() {
+  try { const { due, ...facts } = require("./scene-day.cjs").sceneDay(); return facts; } catch { return null; }
+}
+
 /** The slice of summary() the phone shows: level, today, streaks, badges, last 14 days. */
 function snapshot() {
   const s = summary({ days: 14 });
@@ -175,6 +180,7 @@ function snapshot() {
     streaks: s.streaks,
     achievements: s.achievements,
     days: s.days.map((d) => ({ date: d.date, total: d.total })),
+    scene: sceneFacts(),
     at: new Date().toISOString(),
   };
 }

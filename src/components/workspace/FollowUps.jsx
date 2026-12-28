@@ -1,8 +1,9 @@
+import {Spot,Face} from '../ui/Art.jsx';
 import React,{useEffect,useState} from 'react';
 import api from '../../lib/api.js';
 import {localDay} from './WorkspaceControls.jsx';
-import {usePage} from '../ui/Options.jsx';
-import Fold from '../ui/Fold.jsx';
+import {Options,usePage} from '../ui/Options.jsx';
+import {SegmentedTabs} from '../ui/ProductUI.jsx';
 
 function nextWeek(){
   const d=new Date();
@@ -13,6 +14,8 @@ const fresh=()=>({name:'',context:'',next_step:'',follow_up:localDay(),last_cont
 export default function FollowUps({contactId,clearContact,profile,go,onSaved,onConsumed}){
   const [rows,setRows]=useState(null),[filter,setFilter]=useState('all'),[q,setQ]=useState('');
   const [draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+  const [more,setMore]=useState(false),[profiles,setProfiles]=useState([]);
+  useEffect(()=>{api.people.list({}).then(r=>setProfiles(r||[])).catch(()=>{});},[]);
   useEffect(()=>{
     let alive=true;
     api.workspace.list().then(data=>{if(alive)setRows(data.people);}).catch(e=>setError(e.message));
@@ -44,42 +47,50 @@ export default function FollowUps({contactId,clearContact,profile,go,onSaved,onC
     try{
       const data=await api.workspace.savePerson(value);
       setRows(data.people);setNotice(feedback);setDraft(null);onSaved?.();
-      window.dispatchEvent(new Event('apex:tasks-changed'));
+      window.dispatchEvent(new Event('adret:tasks-changed'));
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
+  const when=p=>!p.follow_up?'':p.follow_up===localDay()?'Today':new Date(p.follow_up+'T12:00:00').toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'});
+  const groupOf=p=>!p.follow_up?'No date set':p.follow_up<localDay()?'Overdue':due(p)?'Today':'Coming up';
+  const edit=p=>{setDraft(p);setMore(!!(p?.context||p?.skills||p?.last_contact));setNotice('');};
+  const face=p=>{const known=profiles.find(x=>x.id===p.profile_id);return <Face src={known?.avatar_url} name={p.name} size={38}/>;};
+  if(draft)return <section className="contact-work"><form className="follow-form" onSubmit={e=>{e.preventDefault();save(draft,'Follow-up saved.');}}>
+    <header><Face src={profiles.find(x=>x.id===draft.profile_id)?.avatar_url} name={draft.name||'?'} size={42}/><h2>{draft.id?draft.name:'New follow-up'}</h2></header>
+    <div className="follow-fields">
+      <label>Who<input autoFocus={!draft.name} required maxLength={100} placeholder="Name" value={draft.name} onChange={update('name')}/></label>
+      <label>When<input required type="date" value={draft.follow_up} onChange={update('follow_up')}/></label>
+      <label className="wide">What about<input autoFocus={!!draft.name} maxLength={500} placeholder="Ask about the API demo" value={draft.next_step} onChange={update('next_step')}/></label>
+      {!draft.open_task&&<div className="wide follow-how"><span>Remind me with</span>
+        <SegmentedTabs label="How to remind me" items={[{key:'no',label:'A notification at 9 am'},{key:'yes',label:'A task due at 6 pm'}]} value={draft.plan?'yes':'no'} onChange={v=>setDraft({...draft,plan:v==='yes'})}/></div>}
+      {more?<><label className="wide">Notes<textarea rows={2} maxLength={2000} placeholder="Where you met, what they work on" value={draft.context} onChange={update('context')}/></label>
+        <label>Skills<input maxLength={300} value={draft.skills} onChange={update('skills')}/></label>
+        <label>Last spoke<input type="date" max={localDay()} value={draft.last_contact} onChange={update('last_contact')}/></label></>
+        :<button type="button" className="ghost small wide follow-more" onClick={()=>setMore(true)}>Add notes</button>}
+    </div>
+    {error&&<p role="alert">{error}</p>}
+    <footer><button type="button" className="ghost" disabled={busy} onClick={()=>{setDraft(null);setError('');}}>Cancel</button><button className="primary" disabled={busy||!draft.name.trim()}>Save</button></footer>
+  </form></section>;
+  let head='';
   return <section className="contact-work">
-    <div className="block-between">
-      <h2>{people.length?people.filter(due).length+' due':'Follow-ups'}{people.length>0&&<span className="subtle"> · {people.filter(p=>p.follow_up>localDay()).length} upcoming</span>}</h2>
-      {!draft&&<button className="primary" onClick={()=>{setDraft(fresh());setNotice('');}}>New follow-up</button>}
+    <div className="desk-row follow-top">
+      {people.length>0&&<><SegmentedTabs label="Filter follow-ups" items={[{key:'all',label:'All'},{key:'due',label:'Due'+(people.some(due)?' ('+people.filter(due).length+')':'')},{key:'later',label:'Coming up'}]} value={filter} onChange={setFilter}/>
+        {people.length>6&&<input type="search" aria-label="Find contacts" placeholder="Find a name or topic" value={q} onChange={e=>setQ(e.target.value)}/>}</>}
+      {people.length>0&&<button type="button" className="primary small spacer" onClick={()=>edit(fresh())}>New follow-up</button>}
     </div>
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-    {draft?<form className="contact-form" onSubmit={e=>{e.preventDefault();save(draft,'Follow-up saved.');}}>
-      <label>Name<input autoFocus required maxLength={100} value={draft.name} onChange={update('name')}/></label>
-      <label>Follow up on<input required type="date" value={draft.follow_up} onChange={update('follow_up')}/></label>
-      <label className="wide">What to discuss<input maxLength={500} placeholder="Ask about the API demo" value={draft.next_step} onChange={update('next_step')}/></label>
-      <Fold name="network.details" className="wide" title="Contact details" summary={draft.skills||draft.last_contact}>
-        <label>Context<textarea maxLength={2000} value={draft.context} onChange={update('context')}/></label>
-        <label>Skills and interests<input maxLength={300} value={draft.skills} onChange={update('skills')}/></label>
-        <label>Last contact<input type="date" max={localDay()} value={draft.last_contact} onChange={update('last_contact')}/></label>
-      </Fold>
-      {!draft.open_task&&!draft.plan&&<small className="wide">Reminder at 9 am on the selected day.</small>}
-      {draft.open_task?<small className="wide">Changing the date also moves the linked Planner deadline.</small>:<label className="wide contact-check"><input type="checkbox" checked={!!draft.plan} onChange={e=>setDraft({...draft,plan:e.target.checked})}/>Use a Planner task due at 6 pm instead</label>}
-      <div className="block-actions wide"><button className="primary" disabled={busy||!draft.name.trim()}>Save follow-up</button>
-        <button type="button" className="ghost" disabled={busy} onClick={()=>{setDraft(null);setError('');}}>Cancel</button></div>
-    </form>:<>
-      {people.length>0&&<div className="contact-search"><input type="search" aria-label="Find contacts" placeholder="Find a name, skill or next step" value={q} onChange={e=>setQ(e.target.value)}/>
-        <select aria-label="Filter follow-ups" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All contacts</option><option value="due">Due now</option><option value="later">Upcoming</option></select></div>}
-      {!rows&&!error?<p>Loading contacts…</p>:!visible.length?<p className="subtle">{people.length?'No matches.':'Nobody to get back to yet.'}</p>:null}
-      {page.map(p=><article className="follow-row" key={p.id}>
-        <div><strong>{p.name}</strong><small>{[due(p)?p.follow_up===localDay()?'Today':'Overdue · '+p.follow_up:p.follow_up,p.last_contact?'Last contact '+p.last_contact:'',p.open_task?'In Planner':''].filter(Boolean).join(' · ')}</small>
-          <p>{p.next_step||p.context||p.skills}</p></div>
-        <div className="block-actions">
-          <button className="ghost small" onClick={()=>{setDraft(p);setNotice('');}}>Edit</button>
-          {due(p)&&<button className="ghost small" disabled={busy} onClick={()=>save({...p,follow_up:nextWeek()},'Moved to next week.')}>+7 days</button>}
-          {p.open_task&&<button className="ghost small" onClick={()=>{sessionStorage.setItem('apex.plannerSearch','Follow up with '+p.name);go('plan');}}>Planner</button>}
-          {p.follow_up&&<button className="ghost small" disabled={busy} onClick={()=>save({...p,follow_up:'',last_contact:localDay(),connected:true},'Contact logged.')}>{p.open_task?'Done & finish task':'Mark contacted'}</button>}
-        </div>
-      </article>)}{pager}
-    </>}
+    {!rows&&!error?<p role="status">Loading…</p>:rows&&!visible.length?<Spot name={people.length?'lens':'people'} title={people.length?'Nobody here':'Nobody to get back to yet'}
+      action={!people.length&&<button type="button" className="primary small" onClick={()=>edit(fresh())}>New follow-up</button>}/>:null}
+    <div className="follow-list">{page.map(p=>{
+      const g=groupOf(p),first=g!==head;head=g;
+      return <React.Fragment key={p.id}>{first&&<h3>{g}</h3>}<article className="follow-card" data-due={due(p)||undefined}>
+        {face(p)}
+        <div><strong>{p.name}</strong><p>{p.next_step||p.context||p.skills||'Say hello'}</p></div>
+        <span className="follow-when">{when(p)}{p.open_task&&<small>In Planner</small>}</span>
+        {p.follow_up&&<button type="button" className={(due(p)?'primary':'ghost')+' small'} disabled={busy} onClick={()=>save({...p,follow_up:'',last_contact:localDay(),connected:true},p.name+' is done.')}>Done</button>}
+        <Options dots label={'Options for '+p.name} width={190}>{close=><div className="menu-list">
+          <button type="button" onClick={()=>{close();edit(p);}}>Edit</button>
+          {p.follow_up&&<button type="button" disabled={busy} onClick={()=>{close();save({...p,follow_up:nextWeek()},'Moved to next week.');}}>Move to next week</button>}
+          {p.open_task&&<button type="button" onClick={()=>{sessionStorage.setItem('adret.plannerSearch','Follow up with '+p.name);go('plan');}}>Open in Planner</button>}</div>}</Options>
+      </article></React.Fragment>;})}</div>{pager}
   </section>;
 }

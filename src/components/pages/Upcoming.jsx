@@ -3,7 +3,7 @@ import {Options} from '../ui/Options.jsx';
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import { toggleTaskWithCheer } from "../../lib/celebrate.js";
-import Academia from '../workspace/Academia.jsx';
+import {SchedulePlugins} from '../Plugins.jsx';
 import ScheduleSettings from '../workspace/ScheduleSettings.jsx';
 import {ImageImportModal} from '../ScheduleEditor.jsx';
 import { SegmentedTabs } from "../ui/ProductUI.jsx";
@@ -53,29 +53,29 @@ export default function Upcoming({go}) {
   const [weekDate,setWeekDate]=useState(todayIso());
   const [days,setDays]=useState([]),[workspace,setWorkspace]=useState(null),[error,setError]=useState('');
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
-  const [view,setView]=useState(()=>{try{return localStorage.getItem('apex.schedule.view')||'agenda';}catch{return 'agenda';}});
-  const [importing,setImporting]=useState(false),[account,setAccount]=useState(false),[timeOff,setTimeOff]=useState(()=>{const open=sessionStorage.getItem('apex.schedule.timeOff')==='1';sessionStorage.removeItem('apex.schedule.timeOff');return open;}),[adding,setAdding]=useState(false);
+  const [view,setView]=useState(()=>{try{return localStorage.getItem('adret.schedule.view')||'agenda';}catch{return 'agenda';}});
+  const [importing,setImporting]=useState(false),[account,setAccount]=useState(false),[timeOff,setTimeOff]=useState(()=>{const open=sessionStorage.getItem('adret.schedule.timeOff')==='1';sessionStorage.removeItem('adret.schedule.timeOff');return open;}),[adding,setAdding]=useState(false);
   const [event,setEvent]=useState({title:'',date:todayIso(),start_time:'18:00',end_time:'18:30',note:''});
   const [quickTitle,setQuickTitle]=useState(''),[quickDue,setQuickDue]=useState('');
   async function reload(){setLoading(true);try{const [schedule,state]=await Promise.all([api.schedule.upcoming(7,weekDate),api.workspace.list()]);setDays(schedule||[]);setWorkspace(state);setError('');}catch(e){setError(e.message);}finally{setLoading(false);}}
-  useEffect(()=>{reload();const changed=()=>reload();window.addEventListener('apex:tasks-changed',changed);const off=api.srm.onChanged(changed);return()=>{off?.();window.removeEventListener('apex:tasks-changed',changed);};},[weekDate]);
+  useEffect(()=>{reload();const changed=()=>reload();window.addEventListener('adret:tasks-changed',changed);const off=api.plugins.onChanged(changed);return()=>{off?.();window.removeEventListener('adret:tasks-changed',changed);};},[weekDate]);
   async function act(fn,notice=''){if(busy)return false;setBusy(true);setError('');try{const r=await fn();if(r?.ok===false)throw Error(r.error);await reload();setMessage(notice);return true;}catch(e){setError(e.message);return false;}finally{setBusy(false);}}
   const span=useMemo(()=>{let lo=8*60,hi=18*60;for(const day of days)for(const item of [...(day.classes||[]),...(day.events||[]),...(day.plan||[]).filter(x=>x.time).map(x=>({start_time:x.time,end_time:fmtMin(Math.min(1439,toMin(x.time)+x.minutes))}))]){lo=Math.min(lo,toMin(item.start_time));hi=Math.max(hi,toMin(item.end_time));}return {lo:Math.max(0,Math.floor(lo/60)*60),hi:Math.min(1440,Math.ceil(hi/60)*60)};},[days]);
   const enriched=days.map(d=>({...d,due:d.deadlines||[]}));
   const toggle=(id,anchor,task)=>act(()=>toggleTaskWithCheer(task||{id,completed:false},anchor));
   return <div className="schedule-v3"><div className="schedule-bar">
-      <SegmentedTabs items={VIEWS} value={view} onChange={v=>{setView(v);localStorage.setItem('apex.schedule.view',v);}} label="Schedule view"/>
+      <SegmentedTabs items={VIEWS} value={view} onChange={v=>{setView(v);localStorage.setItem('adret.schedule.view',v);}} label="Schedule view"/>
       <input type="date" aria-label="First day shown" value={weekDate} onChange={e=>{if(e.target.value)setWeekDate(e.target.value);}}/>
       {weekDate!==todayIso()&&<button type="button" className="ghost" onClick={()=>setWeekDate(todayIso())}>Today</button>}
       <button type="button" className="primary" onClick={()=>setAdding(adding?false:'block')} aria-expanded={!!adding}>Add</button>
       <Options dots label="Schedule options" width={210}>{close=><div className="menu-list">
         <button type="button" className="ghost small" onClick={()=>{close();setTimeOff(!timeOff);}}>{timeOff?'Hide time off and hours':'Time off and hours'}</button>
-        <button type="button" className="ghost small" onClick={()=>{close();setAccount(!account);}}>{account?'Hide SRM Academia':'SRM Academia'}</button>
+        <button type="button" className="ghost small" onClick={()=>{close();setAccount(!account);}}>{account?'Hide college account':'College account'}</button>
         <button type="button" className="ghost small" onClick={()=>{close();setImporting(true);}}>Import from a picture</button>
       </div>}</Options>
     </div>
     {error&&<div className="product-notice error" role="alert">{error}<button type="button" className="ghost small" onClick={reload}>Retry</button></div>}{message&&<div className="product-notice" role="status">{message}</div>}
-    <Academia quiet={!account} onChanged={reload}/>
+    <SchedulePlugins quiet={!account} onChanged={reload} go={()=>{sessionStorage.setItem('adret.settings.tab','integrations');go('settings');}}/>
     {timeOff&&<div className="ws-page schedule-time-off"><ScheduleSettings schedule={workspace?.schedule} act={act} busy={busy}/></div>}
     {adding&&<section className="schedule-add">
       <SegmentedTabs label="What to add" items={[{key:'block',label:'Time block'},{key:'deadline',label:'Deadline'}]} value={adding} onChange={setAdding}/>

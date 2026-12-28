@@ -1,9 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="apex_bg">#14171B</color>
-    <color name="apex_panel">#171A21</color>
-    <color name="apex_panel_2">#1E222C</color>
-    <color name="apex_text">#F4F6FA</color>
-    <color name="apex_muted">#A7ADBC</color>
-    <color name="apex_accent">#8FB8EF</color>
+    <color name="adret_bg">#16171A</color>
 </resources>

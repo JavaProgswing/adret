@@ -1,5 +1,5 @@
 // Notes written on the phone or the web page. They join the other notes in the
-// "Phone" folder: as files with an Obsidian vault linked, in Apex without one.
+// "Phone" folder: as files with an Obsidian vault linked, in Adret without one.
 const crypto = require("node:crypto");
 const db = require("./db.cjs");
 const notes = require("./notes.cjs");

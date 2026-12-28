@@ -1,4 +1,3 @@
-import {Mark} from './ui/Art.jsx';
 import React, { useEffect, useState } from "react";
 import api from "../lib/api.js";
 import {MODULES} from "../lib/modules.mjs";
@@ -87,7 +86,7 @@ const ICONS = {
 };
 
 function SidebarGroup({group,compact,current,navButton}) {
-  const key='apex.fold.sidebar.'+group;
+  const key='adret.fold.sidebar.'+group;
   const [open,setOpen]=useState(()=>{
     try{return localStorage.getItem(key)!=='0';}catch{return true;}
   });
@@ -114,7 +113,7 @@ export default function Sidebar({ current, onChange, pages, onSearch, onReminder
   const [wideCollapsed,setWideCollapsed]=useState(false);
   const [narrow,setNarrow]=useState(()=>window.matchMedia('(min-width:761px) and (max-width:980px)').matches);
   const [narrowCollapsed,setNarrowCollapsed]=useState(()=>{
-    try{return localStorage.getItem('apex.sidebar.narrow')!=='expanded';}catch{return true;}
+    try{return localStorage.getItem('adret.sidebar.narrow')!=='expanded';}catch{return true;}
   });
   const collapsed=narrow?narrowCollapsed:wideCollapsed;
   useEffect(()=>{
@@ -123,8 +122,8 @@ export default function Sidebar({ current, onChange, pages, onSearch, onReminder
     query.addEventListener('change',update);
     return ()=>query.removeEventListener('change',update);
   },[]);
-  const [version,setVersion]=useState('');
-  useEffect(()=>{api.app?.version?.().then(setVersion).catch(()=>{});},[]);
+  const [day,setDay]=useState(()=>new Date());
+  useEffect(()=>{const t=setInterval(()=>setDay(old=>new Date().toDateString()===old.toDateString()?old:new Date()),30000);return()=>clearInterval(t);},[]);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   useEffect(() => {
     let mounted = true;
@@ -138,7 +137,7 @@ export default function Sidebar({ current, onChange, pages, onSearch, onReminder
     const value=next?'collapsed':'expanded';
     if(narrow){
       setNarrowCollapsed(next);
-      try{localStorage.setItem('apex.sidebar.narrow',value);}catch{}
+      try{localStorage.setItem('adret.sidebar.narrow',value);}catch{}
     }else{
       setWideCollapsed(next);
       api.settings?.set?.('ui.sidebar',value)?.catch(()=>{});
@@ -181,8 +180,8 @@ export default function Sidebar({ current, onChange, pages, onSearch, onReminder
 
   return (
     <aside className={"sidebar" + (collapsed ? " collapsed" : "")}>
-      <div className="brand" title={collapsed ? "APEX - click to expand" : ""}>
-        {!collapsed && <><Mark/><span className="brand-text">Apex</span></>}
+      <div className="brand" >
+        {!collapsed && <time className="side-day" dateTime={day.toDateString()}>{day.toLocaleDateString([],{weekday:"long"})}<small>{day.toLocaleDateString([],{day:"numeric",month:"long"})}</small></time>}
         {!collapsed&&bell}
         <button
           type="button"
@@ -216,7 +215,6 @@ export default function Sidebar({ current, onChange, pages, onSearch, onReminder
         <button type="button" className="nav-search" onClick={()=>{setMobileMoreOpen(false);onSearch();}} title="Search, ask or add (Ctrl+K)" aria-label="Open search">
           <Icon><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></Icon>{!collapsed&&<><span>Search or add</span><kbd>Ctrl K</kbd></>}
         </button>
-        {!collapsed&&version&&<span className="sidebar-version">Apex {version}</span>}
       </div>
       {mobileMoreOpen && (
         <div
@@ -234,7 +232,6 @@ export default function Sidebar({ current, onChange, pages, onSearch, onReminder
           >
             <div className="mobile-more-head">
               <div>
-                <small>APEX</small>
                 <strong>More</strong>{bell}
               </div>
               <button

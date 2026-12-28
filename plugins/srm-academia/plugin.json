@@ -1,0 +1,19 @@
+{
+  "api": 1,
+  "id": "srm-academia",
+  "name": "SRM Academia",
+  "institution": "SRM Institute of Science and Technology",
+  "version": "1.0.0",
+  "author": "Adret",
+  "about": "Your classes and day orders from Academia",
+  "gives": ["classes", "days"],
+  "hosts": ["academia.srmist.edu.in", "*.srmist.edu.in", "zoho.com", "zoho.in", "*.zoho.com", "*.zoho.in", "*.zohocdn.com", "*.zohostatic.com", "*.zohostatic.in"],
+  "signIn": {
+    "url": "https://academia.srmist.edu.in/accounts/p/10002227248/signin?hide_fp=true&servicename=ZohoCreator&service_language=en&serviceurl=https%3A%2F%2Facademia.srmist.edu.in%2Fportal%2Facademia-academic-services%2FredirectFromLogin",
+    "home": "academia.srmist.edu.in",
+    "pages": ["/accounts/"]
+  },
+  "options": [
+    { "key": "batch", "label": "Batch", "choices": [["", "From Academia"], ["1", "Batch 1"], ["2", "Batch 2"]] }
+  ]
+}

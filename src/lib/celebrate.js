@@ -20,7 +20,7 @@ let raf = 0;
 function ensureCanvas() {
   if (canvas) return;
   canvas = document.createElement("canvas");
-  canvas.className = "apex-confetti";
+  canvas.className = "adret-confetti";
   canvas.setAttribute("aria-hidden", "true");
   document.body.appendChild(canvas);
   ctx = canvas.getContext("2d");
@@ -115,7 +115,7 @@ let host = null;
 function ensureHost() {
   if (host) return host;
   host = document.createElement("div");
-  host.className = "apex-cheers";
+  host.className = "adret-cheers";
   host.setAttribute("role", "status");
   host.setAttribute("aria-live", "polite");
   document.body.appendChild(host);
@@ -126,15 +126,15 @@ function ensureHost() {
 export function cheer(text, { emoji = "", sub = "", action = null, ms = 4800, tone = "" } = {}) {
   if (typeof document === "undefined") return () => {};
   const el = document.createElement("div");
-  el.className = "apex-cheer" + (tone ? ` ${tone}` : "");
+  el.className = "adret-cheer" + (tone ? ` ${tone}` : "");
   if (emoji) {
     const e = document.createElement("span");
-    e.className = "apex-cheer-emoji";
+    e.className = "adret-cheer-emoji";
     e.textContent = emoji;
     el.appendChild(e);
   }
   const body = document.createElement("div");
-  body.className = "apex-cheer-body";
+  body.className = "adret-cheer-body";
   const t = document.createElement("strong");
   t.textContent = text;
   body.appendChild(t);
@@ -168,6 +168,18 @@ export function cheer(text, { emoji = "", sub = "", action = null, ms = 4800, to
 // A change to tasks that can be taken back for a few seconds.
 export function showUndo(label) {
   cheer(label, { ms: 6000, action: { label: "Undo", onClick: async () => { await api.quick.undo(); announceTasksChanged(); } } });
+}
+
+// Something removed from view at once and erased for good only when the message goes away.
+let pendingRemoval = null;
+export function undoable(label, { commit, undo, ms = 6000 }) {
+  pendingRemoval?.();
+  let settled = false;
+  const finish = () => { if (settled) return; settled = true; clearTimeout(timer); window.removeEventListener("pagehide", finish); if (pendingRemoval === finish) pendingRemoval = null; Promise.resolve(commit()).catch((e) => console.warn("[remove]", e)); };
+  const timer = setTimeout(finish, ms);
+  pendingRemoval = finish;
+  window.addEventListener("pagehide", finish);
+  cheer(label, { ms, action: { label: "Undo", onClick: () => { if (settled) return; settled = true; clearTimeout(timer); window.removeEventListener("pagehide", finish); pendingRemoval = null; undo(); } } });
 }
 
 // Pick without repeating the last line used for the same pool.
@@ -223,7 +235,7 @@ function localIso(d = new Date()) {
 
 // Notify open pages that tasks changed outside them (undo from a cheer).
 export function announceTasksChanged() {
-  window.dispatchEvent(new CustomEvent("apex:tasks-changed"));
+  window.dispatchEvent(new CustomEvent("adret:tasks-changed"));
 }
 
 // Toggle a task and celebrate fitting the moment. `anchor` is the element
@@ -292,7 +304,7 @@ export function celebrateGoal(goal, nextProgress, anchor) {
 
 // Once per day, on the first sight of a finished class day.
 export function celebrateOncePerDay(key, fn) {
-  const k = `apex.celebrated.${key}`;
+  const k = `adret.celebrated.${key}`;
   const today = localIso();
   try { if (localStorage.getItem(k) === today) return false; localStorage.setItem(k, today); } catch { /* ignore */ }
   fn();
@@ -302,7 +314,7 @@ export function celebrateOncePerDay(key, fn) {
 // Something worth points happened (task, focus block, journal). The app-wide
 // milestone watcher re-reads points shortly after.
 export function announceProgress() {
-  window.dispatchEvent(new CustomEvent("apex:progress"));
+  window.dispatchEvent(new CustomEvent("adret:progress"));
 }
 
 // ── focus blocks ────────────────────────────────────────────────────────
@@ -338,7 +350,7 @@ export function celebrateFocus(p, { startBreak } = {}) {
 }
 
 // ── milestones: level, achievements, daily points goal ────────────────────
-const SNAP_KEY = "apex.milestones";
+const SNAP_KEY = "adret.milestones";
 // Compare the points summary with what was last seen and celebrate the
 // difference. The first run only records, so installs don't throw a party.
 export async function checkMilestones() {

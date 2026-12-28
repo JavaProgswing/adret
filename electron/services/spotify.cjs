@@ -1,4 +1,4 @@
-// Apex — Spotify integration via OAuth Authorization Code with PKCE.
+// Adret — Spotify integration via OAuth Authorization Code with PKCE.
 //
 // Flow:
 //   1. We open a child BrowserWindow at accounts.spotify.com/authorize with
@@ -53,7 +53,7 @@ const PLAYLIST_WRITE_SCOPES = ["playlist-modify-public", "playlist-modify-privat
 // Spotify itself uses spotify:user:<id>:collection for this in the desktop
 // client, but it's not officially supported via the Web API context_uri,
 // so we intercept this sentinel and play /me/tracks manually.
-const LIKED_SONGS_URI = "apex:liked-songs";
+const LIKED_SONGS_URI = "adret:liked-songs";
 
 function _clientId() {
   return (db.getSetting("spotify.clientId") || DEFAULT_CLIENT_ID).trim();
@@ -839,7 +839,6 @@ async function _fetchAllPlaylists(onProgress) {
   return all;
 }
 
-const _EXPORT_MARKER = "apex-liked-export-v1";
 
 // -- exportSyncLiked ----------------------------------------------------------
 
@@ -850,14 +849,15 @@ async function exportSyncLiked(opts, onProgress) {
     const liked = await fetchAllLikedSongs(onProgress);
 
     const userId = db.getSetting("spotify.userId");
-    const hash   = crypto.createHash("sha1").update(userId + ":" + _EXPORT_MARKER).digest("hex");
-    const marker = "apex-export:" + hash;
+    // A playlist made before the app was renamed carries the earlier mark, and is still the one to update.
+    const [marker, earlier] = [require("../brand.cjs").NAME.toLowerCase(), require("../moved.cjs").OLD].map((name) =>
+      name + "-export:" + crypto.createHash("sha1").update(userId + ":" + name + "-liked-export-v1").digest("hex"));
 
     if (onProgress) onProgress({ message: "Looking up existing export playlist...", current: 1, total: 3 });
     let existingPl = null;
     const allPl = await _fetchAllPlaylists();
     for (const p of allPl) {
-      if (p.description === marker) { existingPl = p; break; }
+      if (p.description === marker || p.description === earlier) { existingPl = p; break; }
     }
 
     const urisNewest = liked.map(function(s){ return s.uri; });
@@ -1147,7 +1147,7 @@ function listBackups() {
         const filepath = path.join(dir, filename);
         const data     = JSON.parse(fs.readFileSync(filepath, "utf-8"));
         return { filename: filename, playlistName: data.playlistName || filename, playlistId: data.playlistId || null, trackCount: data.trackCount || (data.tracks && data.tracks.length) || 0, backedUpAt: data.backedUpAt || null, sizeKb: Math.round(fs.statSync(filepath).size / 1024) };
-      } catch(e) { return { filename: filename, playlistName: filename, trackCount: 0, backedUpAt: null, sizeKb: 0 }; }
+      } catch { return { filename: filename, playlistName: filename, trackCount: 0, backedUpAt: null, sizeKb: 0 }; }
     });
     return { ok: true, backups: backups };
   } catch (err) {
@@ -1295,7 +1295,7 @@ async function createFocusPlaylist(opts, onProgress) {
   const sourceId = opts.sourceId || null;
   const maxTracks = Math.max(20, Math.min(120, +opts.maxTracks || 64));
   const scanLimit = Math.max(100, Math.min(2000, +opts.scanLimit || 900));
-  const playlistName = (opts.name || ("Apex Focus - " + profile.label)).trim();
+  const playlistName = (opts.name || ("Focus - " + profile.label)).trim();
 
   try {
     if (_hasKnownScopes() === false) {
@@ -1418,7 +1418,7 @@ async function createFocusPlaylist(opts, onProgress) {
         body: JSON.stringify({
           name: playlistName,
           public: false,
-          description: "Focus playlist created by Apex for Zen mode.",
+          description: "Focus playlist for focus blocks.",
         }),
       });
       playlistId = pl.id;
@@ -1516,7 +1516,7 @@ async function smartFilter(opts, onProgress) {
     const plName = name || ("Filtered - " + new Date().toLocaleDateString());
     const pl = await _fetchAuthed("/users/" + encodeURIComponent(userId) + "/playlists", {
       method: "POST",
-      body: JSON.stringify({ name: plName, public: true, description: "Smart Filter playlist - created by Apex" }),
+      body: JSON.stringify({ name: plName, public: true, description: "Smart Filter playlist" }),
     });
     await _replacePlaylistAll(pl.id, matched.map(function(t){ return t.uri; }));
     if (onProgress) onProgress({ message: "Done!", current: 3, total: 3 });
@@ -1588,7 +1588,7 @@ async function mergePlaylists(opts, onProgress) {
     const userId = db.getSetting("spotify.userId");
     const pl = await _fetchAuthed("/users/" + encodeURIComponent(userId) + "/playlists", {
       method: "POST",
-      body: JSON.stringify({ name: name || "Merged Playlist", public: true, description: "Merged by Apex Spotify Manager" }),
+      body: JSON.stringify({ name: name || "Merged Playlist", public: true, description: "Merged playlist" }),
     });
     await _replacePlaylistAll(pl.id, merged.map(function(t){ return t.uri; }));
     if (onProgress) onProgress({ message: "Done!", current: ids.length + 1, total: ids.length + 1 });
@@ -1623,7 +1623,7 @@ async function timeMachine(opts, onProgress) {
     const plName  = name || ("Time Machine: " + s + " to " + e);
     const pl = await _fetchAuthed("/users/" + encodeURIComponent(userId) + "/playlists", {
       method: "POST",
-      body: JSON.stringify({ name: plName, public: true, description: "Liked songs from " + s + " to " + e + ". Created by Apex." }),
+      body: JSON.stringify({ name: plName, public: true, description: "Liked songs from " + s + " to " + e + "." }),
     });
     await _replacePlaylistAll(pl.id, sorted.map(function(t){ return t.uri; }));
     if (onProgress) onProgress({ message: "Done!", current: 2, total: 2 });

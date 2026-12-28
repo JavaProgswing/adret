@@ -8,7 +8,7 @@ export async function loadLists(){
   heard.forEach(f=>f(cache));
   return cache;
 }
-if(typeof window!=='undefined')window.addEventListener('apex:lists',loadLists);
+if(typeof window!=='undefined')window.addEventListener('adret:lists',loadLists);
 /** The user's task lists in order: {name, hue?}. */
 export function useTaskLists(){
   const [lists,set]=useState(cache);
@@ -20,4 +20,4 @@ export const lookOf=(task,lists)=>{
   const hue=task?.look?.hue??lists.find(l=>l.name===task?.category)?.hue;
   return task?.look?.icon||hue!=null?{icon:task?.look?.icon,hue}:undefined;
 };
-export const editTask=what=>window.dispatchEvent(new CustomEvent('apex:task',{detail:what}));
+export const editTask=what=>window.dispatchEvent(new CustomEvent('adret:task',{detail:what}));

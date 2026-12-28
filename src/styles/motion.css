@@ -1,0 +1,45 @@
+/* Motion and hover, in one place. Hovering happens hundreds of times a day, so it only ever
+   changes a colour, briefly. Movement is kept for things that open, arrive or change place. */
+
+/* ── Choices in a row: a sliding pill, and a lighter one under the pointer (hooks/useGlide.js) ── */
+[data-glide]{--pill:color-mix(in srgb,var(--text) 12%,var(--bg-elev));--pill-hover:color-mix(in srgb,var(--text) 6%,transparent);--pill-r:8px;position:relative!important;isolation:isolate!important;overflow:clip}
+[data-glide]::before,[data-glide]::after{content:'';position:absolute;left:0;top:0;pointer-events:none;border-radius:var(--pill-r)}
+[data-glide]::before{z-index:-1;width:var(--on-w,0);height:var(--on-h,0);transform:translate(var(--on-x,0),var(--on-y,0));background:var(--pill);box-shadow:0 1px 3px rgb(0 0 0/.18);opacity:0}
+[data-glide][data-chosen]::before{opacity:1}
+[data-glide]::after{z-index:-2;width:var(--at-w,0);height:var(--at-h,0);transform:translate(var(--at-x,0),var(--at-y,0));background:var(--pill-hover);opacity:0}
+[data-glide][data-hover]::after{opacity:1}
+.app [data-glide]>button,.app [data-glide]>button:is(:hover,.active,[aria-selected=true],[aria-checked=true],[aria-pressed=true]){background:none!important;border-color:transparent!important;box-shadow:none!important}
+[data-theme=light] [data-glide]{--pill:var(--bg-elev)}
+.app .settings-rail-nav[data-glide]{--pill:var(--accent-soft);--pill-r:8px}
+.app .settings-rail-nav[data-glide]::before{box-shadow:none}
+.app [data-glide].seg-pick{--pill-r:8px}
+.app .product-tabs[data-glide]>button{color:var(--text-dim)}
+.app .product-tabs[data-glide]>button:is(:hover,.active){color:var(--text)}
+
+/* An icon's tile fills a little when what it belongs to is under the pointer. */
+.app .tile{transition:background-color .18s ease-out}
+.app :is(button,a,summary,label,.work-row,.task-row,.queue-item,.desk-row):is(:hover,:focus-visible)>.tile{background:hsl(var(--h) var(--s) 60%/.26)}
+[data-theme=light] .app :is(button,a,summary,label,.work-row,.task-row,.queue-item,.desk-row):is(:hover,:focus-visible)>.tile{background:hsl(var(--h) var(--s) 50%/.22)}
+.app .main :is(.ms-streaks>button,.week-tracks>div>button,.next-contests>button,.drill-cards button,.repo-topic-card,.list-choice button,.scene-grid button,.ask-starters button){transition:border-color .16s ease-out,background-color .16s ease-out}
+.app :is(.solve-grid i,.focus-cal .lv:not(.future)):hover{outline:1.5px solid var(--text-dim);outline-offset:1px}
+
+/* ── Another view (lib/swap.js): one short fade, and nothing inside it plays its own entrance ── */
+::view-transition-group(root){animation-duration:.13s}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.13s;animation-timing-function:ease-out}
+[data-swap] *{transition:none!important}
+@media(prefers-reduced-motion:reduce){::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none!important}}
+
+@media(prefers-reduced-motion:no-preference){
+  [data-glide][data-moving]::before{transition:transform .26s cubic-bezier(.2,0,0,1),width .26s cubic-bezier(.2,0,0,1),height .26s}
+  [data-glide]:not([data-moving])::after{transition:opacity .12s ease-out}
+  [data-glide][data-over]::after{transition:transform .23s cubic-bezier(.2,0,0,1),width .23s cubic-bezier(.2,0,0,1),opacity .12s ease-out}
+
+  /* A drawing on an empty page fades in once and then stays still. */
+  @keyframes settle{from{opacity:0;transform:translateY(4px)}}
+  .app .spot svg{animation:settle .3s ease-out backwards}
+  /* Bars grow from nothing. */
+  @keyframes grow{from{transform:scaleX(0)}}
+  .app .ms-days-list i>u{transform-origin:0 50%;animation:grow .4s cubic-bezier(.2,0,0,1)}
+}
+
+.app .settings-page .settings-content .card.appearance>.set-row.set-row.set-row:first-child{border-top-color:transparent!important}

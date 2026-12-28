@@ -167,7 +167,7 @@ function matchIdeas(ideas, repos, limit = 4) {
 function topicMarkdown(topic, { date = new Date() } = {}) {
   const day = date.toISOString().slice(0, 10);
   const lines = [
-    `Updated ${day} from Apex · ${topic.count} repos by ${topic.peopleCount} ${topic.peopleCount === 1 ? "person" : "people"} in your network.`,
+    `Updated ${day} · ${topic.count} repos by ${topic.peopleCount} ${topic.peopleCount === 1 ? "person" : "people"} in your network.`,
     "",
     "## People",
     ...topic.people.slice(0, 15).map((p) => `- ${p.name || p.handle}${p.handle ? ` ([@${p.handle}](https://github.com/${p.handle}))` : ""} · ${p.repos} repo${p.repos === 1 ? "" : "s"}`),
@@ -178,8 +178,8 @@ function topicMarkdown(topic, { date = new Date() } = {}) {
   return lines.join("\n");
 }
 
-const BLOCK_START = "<!-- apex:topic -->";
-const BLOCK_END = "<!-- /apex:topic -->";
+const BLOCK_START = "<!-- adret:topic -->";
+const BLOCK_END = "<!-- /adret:topic -->";
 /** Replace the generated block in an existing note body (or append it), keeping the user's own text. */
 function mergeTopicBody(existing, block) {
   const wrapped = `${BLOCK_START}\n${block}\n${BLOCK_END}`;

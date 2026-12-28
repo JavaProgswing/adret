@@ -1,4 +1,4 @@
-// Apex — SQLite data service. All persistence lives here.
+// Adret — SQLite data service. All persistence lives here.
 // Uses better-sqlite3 (synchronous, fast, perfect for Electron main).
 
 const path = require("node:path");
@@ -7,45 +7,22 @@ const crypto = require("node:crypto");
 const { app } = require("electron");
 const Database = require("better-sqlite3");
 const repeat = require("./repeat.cjs");
+const moved = require("../moved.cjs");
+const { NAME } = require("../brand.cjs");
 
 let db = null;
 
-// DB lives at Documents/Apex/apex.sqlite — AppData was wiping the file for
-// the user. The legacy AppData DB is migrated once on first v0.2 boot.
+// Documents rather than AppData: it is found, backed up and kept by people more easily.
+let file = null;
 function dbPath() {
-  const override = process.env.APEX_DB_DIR || null;
-  const docsDir = override || path.join(app.getPath("documents"), "Apex");
-  fs.mkdirSync(docsDir, { recursive: true });
-  return path.join(docsDir, "apex.sqlite");
-}
-
-function legacyDbPath() {
-  try {
-    return path.join(app.getPath("userData"), "apex.sqlite");
-  } catch {
-    return null;
-  }
-}
-
-function migrateFromLegacy() {
-  const target = dbPath();
-  if (fs.existsSync(target)) return;
-  const legacy = legacyDbPath();
-  if (!legacy || !fs.existsSync(legacy)) return;
-  try {
-    fs.copyFileSync(legacy, target);
-    for (const ext of ["-wal", "-shm"]) {
-      if (fs.existsSync(legacy + ext))
-        fs.copyFileSync(legacy + ext, target + ext);
-    }
-    console.log("[db] migrated legacy DB from", legacy, "->", target);
-  } catch (err) {
-    console.warn("[db] legacy migration failed (non-fatal):", err.message);
-  }
+  if (file) return file;
+  const set = process.env.ADRET_DB_DIR;
+  const docs = set || moved.folder(path.join(app.getPath("documents"), moved.OLD), path.join(app.getPath("documents"), NAME));
+  fs.mkdirSync(docs, { recursive: true });
+  return (file = moved.database(docs, NAME.toLowerCase()));
 }
 
 async function init() {
-  migrateFromLegacy();
   db = new Database(dbPath());
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
@@ -54,34 +31,6 @@ async function init() {
   db.exec(fs.readFileSync(schemaPath, "utf-8"));
 
   runMigrations();
-
-  // Seed classes table on FIRST RUN only. Once the user has interacted
-  // with their timetable (even by deleting every row), we record a
-  // `classes.seeded` setting so subsequent boots don't re-add the
-  // defaults. Previously, deleting every class meant the seeder fired
-  // again on next launch — the user complaint "academic year finished
-  // but classes come back when I restart". Fix: gate by the setting,
-  // not by empty-table.
-  try {
-    const seededBefore = db.prepare(
-      "SELECT value FROM settings WHERE key = 'classes.seeded'",
-    ).get();
-    const cRow = db.prepare("SELECT COUNT(*) AS c FROM classes").get();
-    if (cRow.c === 0 && !seededBefore) {
-      require("./timetable.cjs").seedDefaultClasses();
-      db.prepare(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES ('classes.seeded', '1')",
-      ).run();
-          } else if (cRow.c > 0 && !seededBefore) {
-      // Migrate: existing DBs already have classes — record that fact
-      // so we don't ever re-seed if they later delete them.
-      db.prepare(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES ('classes.seeded', '1')",
-      ).run();
-    }
-  } catch (e) {
-    console.warn("[db] class seed skipped:", e.message);
-  }
 
   // Seed weekly_goals defaults (replaces the old "weekly_focus" UI).
   const row = db.prepare("SELECT COUNT(*) AS c FROM weekly_goals").get();
@@ -101,20 +50,7 @@ async function init() {
     tx();
   }
 
-  // Seed recurring course tasks (habits) for every unique course code.
-  try {
-    seedCourseHabits();
-  } catch (e) {
-    console.warn("[db] course habit seed skipped:", e.message);
-  }
-
-  // One-shot cleanup of role-like names that leaked in from the NextTechLab
-  // scraper ("associate", "mentor", etc. mistaken for a person's name).
-  try {
-    cleanupRolePeople();
-  } catch (e) {
-    console.warn("[db] role-name cleanup skipped:", e.message);
-  }
+  if (!getSetting("name.moved")) { moved.rows(db, NAME); setSetting("name.moved", NAME); }
 
   console.log("[db] ready at", dbPath());
 }
@@ -190,8 +126,8 @@ function runMigrations() {
       tryExec(`ALTER TABLE people ADD COLUMN ${col} TEXT`);
   }
 
-  // classes: slot + faculty columns (late-added).
-  for (const col of ["slot", "faculty"]) {
+  // classes: late-added columns.
+  for (const col of ["slot", "faculty", "source"]) {
     if (!has("classes", col))
       tryExec(`ALTER TABLE classes ADD COLUMN ${col} TEXT`);
   }
@@ -212,7 +148,6 @@ function runMigrations() {
       "SELECT value FROM settings WHERE key = 'cleanup.systemProcs.v1'",
     ).get();
     if (!cleaned) {
-      const pattern = "%LockApp%";
       const patterns = [
         "%LockApp%", "%lock_app%", "%ApplicationFrameHost%",
         "%SearchHost%", "%SearchUI%", "%ShellExperienceHost%",
@@ -352,77 +287,6 @@ function tableExists(name) {
   return !!db
     .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`)
     .get(name);
-}
-
-// ───────────────────────────────────────────────────────────────────────────
-// Seed one recurring task per course code (habit, auto-generated once).
-// The user can delete / edit / mark done per instance.
-// ───────────────────────────────────────────────────────────────────────────
-function seedCourseHabits() {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT code, subject FROM classes WHERE code IS NOT NULL`,
-    )
-    .all();
-  const existing = new Set(
-    db
-      .prepare(
-        `SELECT course_code FROM tasks WHERE kind='habit' AND course_code IS NOT NULL`,
-      )
-      .all()
-      .map((r) => r.course_code),
-  );
-  const habits = {
-    "21CSC204J": {
-      title: "DAA: review today's topic + 1 LeetCode problem",
-      rec: "day:1|day:2|day:3|day:4",
-    },
-    "21CSC205P": {
-      title: "DBMS: run today's queries in sqlite / pg",
-      rec: "day:3|day:4|day:5",
-    },
-    "21MAB204T": {
-      title: "PQT: one worked example from the lecture",
-      rec: "day:1|day:2|day:3",
-    },
-    "21CSC206T": {
-      title: "AI: skim + flashcards of today's slides",
-      rec: "day:1|day:5",
-    },
-    "21CSE251T": {
-      title: "DIP: one Python image filter from today's topic",
-      rec: "day:3|day:4|day:5",
-    },
-    "21DCS201P": {
-      title: "Design Thinking: 15 min on the group deliverable",
-      rec: "day:1|day:2",
-    },
-    "21PDH209T": {
-      title: "Social Engineering: 10 min reflection / reading",
-      rec: "day:4|day:5",
-    },
-  };
-  const ins = db.prepare(
-    `INSERT INTO tasks (title, description, priority, category, tags, kind, course_code, recurrence_rule, estimated_minutes)
-     VALUES (@title, @desc, @priority, 'Academics', @tags, 'habit', @code, @rec, @est)`,
-  );
-  const tx = db.transaction(() => {
-    for (const r of rows) {
-      if (existing.has(r.code)) continue;
-      const h = habits[r.code];
-      if (!h) continue;
-      ins.run({
-        title: h.title,
-        desc: `Auto-created by Apex for ${r.subject} (${r.code}). Edit or delete freely.`,
-        priority: 3,
-        tags: JSON.stringify([r.subject, "course", "habit"]),
-        code: r.code,
-        rec: h.rec,
-        est: 25,
-      });
-    }
-  });
-  tx();
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -833,7 +697,7 @@ function listOne(id) {
 }
 
 // Tasks due today or earlier + today's course habits (by JS day-of-week mapping
-// to SRM day-order). Callers typically union these with today's classes.
+// to a day order). Callers typically union these with today's classes.
 function tasksForToday() {
   const todayIso = isoDate(new Date());
   // Anything deadline <= today and not completed, plus kind='task' no deadline.
@@ -1124,7 +988,7 @@ function setDayOrderForDate(iso, dayOrder) {
 // Returns:
 //   undefined  → no row (caller should fall back to the anchor rotation)
 //   null       → row with day_order=NULL (explicit holiday / no classes)
-//   1..5       → the SRM day order
+//   1..5       → the college day order
 function dayOrderForDate(iso) {
   const row = db
     .prepare("SELECT day_order FROM day_order_overrides WHERE date = ?")
@@ -2079,113 +1943,6 @@ function clearDayNotePasscode() {
   setSetting("dayNotes.passcodeHash", "");
   setSetting("dayNotes.recoveryHash", "");
   return true;
-}
-
-function importPeople(members) {
-  // Dedupe and guard against role-like names (a common scraper bug where
-  // "associate"/"mentor"/"member" role headings leak in as the person's name).
-  const cleaned = (members || []).map(sanitiseMember).filter(Boolean);
-  const tx = db.transaction((list) => list.map((m) => upsertPerson(m)));
-  return tx(cleaned);
-}
-
-// Role/title words that scrapers sometimes mistake for a person's name.
-const PERSON_ROLE_WORDS = new Set([
-  "associate", "associates", "mentor", "mentors", "member", "members",
-  "alumni", "alumnus", "lead", "leads", "head", "heads", "president",
-  "vicepresident", "vice-president", "secretary", "treasurer",
-  "founder", "cofounder", "co-founder", "faculty", "advisor", "advisors",
-  "coordinator", "coordinators", "director", "intern", "interns",
-  "contributor", "contributors", "maintainer", "maintainers",
-  "student", "students", "staff", "team", "meettheteam",
-  "syndicate", "syndicates", "github", "linkedin", "twitter",
-  "website", "portfolio", "email", "mail", "resume"
-]);
-
-function looksLikeRoleName(name) {
-  if (!name) return false;
-  const normalised = String(name).trim().toLowerCase().replace(/[^a-z\s-]/g, "").replace(/\s+/g, "");
-  if (!normalised) return false;
-  return PERSON_ROLE_WORDS.has(normalised);
-}
-
-function linkedinHandleFromUrl(url) {
-  if (!url) return null;
-  const m = String(url).match(/linkedin\.com\/in\/([^/?#]+)/i);
-  return m ? decodeURIComponent(m[1]).replace(/\/+$/, "") : null;
-}
-
-function sanitiseMember(m) {
-  if (!m) return null;
-  const out = { ...m };
-  if (looksLikeRoleName(out.name)) {
-    // Prefer GitHub handle, then LinkedIn vanity, then null (upsert will keep
-    // whatever name is already on the matching row).
-    out.name = out.github_username || linkedinHandleFromUrl(out.linkedin_url) || null;
-  }
-  // Final safety net: collapse empty strings to null so we don't overwrite
-  // existing names with "".
-  if (out.name === "") out.name = null;
-  return out;
-}
-
-// One-shot cleanup of existing rows whose `name` is a role word. Also collapses
-// duplicates that share the same linkedin_url. Called from open() on startup;
-// idempotent.
-function cleanupRolePeople() {
-  try {
-    const rows = db.prepare(`SELECT id, name, github_username, linkedin_url FROM people`).all();
-    let fixed = 0;
-    for (const r of rows) {
-      if (!looksLikeRoleName(r.name)) continue;
-      const better = r.github_username || linkedinHandleFromUrl(r.linkedin_url);
-      if (!better) continue;
-      db.prepare(`UPDATE people SET name = ? WHERE id = ?`).run(better, r.id);
-      fixed++;
-    }
-    if (fixed > 0) console.log(`[db] cleaned ${fixed} role-like person names`);
-
-    // Dedupe by linkedin_url when github_username is missing. Keep the row with
-    // the richer data (github/lc/cf/cc non-null) or the oldest id.
-    const liGroups = db
-      .prepare(
-        `SELECT linkedin_url, COUNT(*) AS n FROM people
-          WHERE linkedin_url IS NOT NULL AND linkedin_url != ''
-            AND (github_username IS NULL OR github_username = '')
-          GROUP BY linkedin_url HAVING n > 1`,
-      )
-      .all();
-    let dropped = 0;
-    for (const g of liGroups) {
-      const dupes = db
-        .prepare(
-          `SELECT * FROM people WHERE linkedin_url = ?
-                AND (github_username IS NULL OR github_username = '')
-              ORDER BY id ASC`,
-        )
-        .all(g.linkedin_url);
-      if (dupes.length < 2) continue;
-      // Pick a canonical: the one with a real (non-role) name first, else id asc.
-      const canonical =
-        dupes.find((r) => r.name && !looksLikeRoleName(r.name)) || dupes[0];
-      for (const d of dupes) {
-        if (d.id === canonical.id) continue;
-        // Merge tags
-        const merged = Array.from(
-          new Set([...safeJson(canonical.tags, []), ...safeJson(d.tags, [])]),
-        );
-        db.prepare(`UPDATE people SET tags = ? WHERE id = ?`).run(
-          JSON.stringify(merged),
-          canonical.id,
-        );
-        db.prepare(`DELETE FROM people WHERE id = ?`).run(d.id);
-        dropped++;
-      }
-    }
-    if (dropped > 0) console.log(`[db] collapsed ${dropped} duplicate LinkedIn-only people`);
-  } catch (err) {
-    console.warn("[db] role-name cleanup failed:", err.message);
-  }
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -3242,27 +2999,22 @@ function deleteCourseMaterial(id) {
   db.prepare(`DELETE FROM course_materials WHERE id = ?`).run(id);
   return true;
 }
-function setCourseMaterialAi(id, on) {
-  db.prepare(
-    `UPDATE course_materials SET include_in_ai = ?, updated_at = datetime('now') WHERE id = ?`,
-  ).run(on ? 1 : 0, id);
-  return true;
-}
 // Compact AI-context string built from include_in_ai materials. Caps total
 // length so we don't blow the prompt budget — Ollama context windows are
 // finite and these can get big.
 function aiContextFromCourseMaterials({ maxChars = 6000 } = {}) {
+  const outline = require("./course-quiz.cjs").context(db, isoDate(new Date()), Math.floor(maxChars * 0.6));
   const rows = db
     .prepare(
       `SELECT course_code, course_name, kind, title, body
          FROM course_materials
-        WHERE include_in_ai = 1 AND body != ''
+        WHERE include_in_ai = 1 AND body != '' AND kind != 'unit_plan'
         ORDER BY course_code ASC, updated_at DESC`,
     )
     .all();
-  if (rows.length === 0) return null;
-  const parts = [];
-  let used = 0;
+  if (rows.length === 0) return outline || null;
+  const parts = outline ? [outline] : [];
+  let used = outline.length;
   for (const r of rows) {
     const head = `[${r.course_code || "—"}] ${r.kind}${r.title ? " · " + r.title : ""}`;
     // Allocate per-material budget evenly but at least 400 chars.
@@ -3457,7 +3209,6 @@ module.exports = {
   hourProfile,
   tasksUpcoming,
   tasksCompletedOn,
-  seedCourseHabits,
   seedWeeklyGoals,
   getCheckinByDate,
   upsertCheckin,
@@ -3499,7 +3250,6 @@ module.exports = {
   stopLeisure,
   recentLeisure,
   upsertRepo,
-  importPeople,
   getCpStats,
   listCpStats,
   upsertCpStats,
@@ -3528,7 +3278,6 @@ module.exports = {
   listCourseMaterials,
   upsertCourseMaterial,
   deleteCourseMaterial,
-  setCourseMaterialAi,
   aiContextFromCourseMaterials,
   saveBurnoutReport,
   latestBurnoutReport,

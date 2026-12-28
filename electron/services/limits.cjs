@@ -60,7 +60,7 @@ function save(input={},now=Date.now()){
 
 // Windows records the executables it recognised as games; use that list.
 let known=new Set();
-const NOT_GAMES=/^(javaw?|python|electron|apex|code|devenv|blender|obs64|explorer|vlc|slicerapp-real)$/;
+const NOT_GAMES=/^(javaw?|python|electron|adret|code|devenv|blender|obs64|explorer|vlc|slicerapp-real)$/;
 function parseGames(text){
   return new Set([...String(text).matchAll(/MatchedExeFullPath\s+REG_SZ\s+(.+?)\s*$/gm)]
     .map(m=>m[1].split('\\').pop().toLowerCase().replace(/\.exe$/,'')).filter(n=>n&&!NOT_GAMES.test(n)&&!BROWSER.test(n)));
@@ -87,7 +87,7 @@ function siteOf(title){
 }
 function classify(fg){
   const app=String(fg?.exe||'').toLowerCase().replace(/\.exe$/,''),title=String(fg?.title||'');
-  if(!app||/^(apex|electron)$/.test(app))return null;
+  if(!app||/^(adret|electron)$/.test(app))return null;
   if(app==='javaw'&&/^minecraft/i.test(title))return 'games';
   if(!BROWSER.test(app)){
     if(known.has(app)||GAME_APPS.test(app))return 'games';
@@ -165,8 +165,8 @@ function step(fg,now=Date.now(),idle=0){
   const cfg=config(now);
   if(!cfg.enabled){last=null;return {action:'hide'};}
   if(!fg)return {action:'none'};
-  // Apex's own window in front (including the block screen) changes nothing.
-  if(/^(apex|electron)(\.exe)?$/i.test(fg.exe||'')){last=null;return {action:'none'};}
+  // Adret's own window in front (including the block screen) changes nothing.
+  if(/^(adret|electron)(\.exe)?$/i.test(fg.exe||'')){last=null;return {action:'none'};}
   const group=classify(fg);
   if(!group){last=null;return {action:'hide'};}
   // Watching needs no input, playing and scrolling do.

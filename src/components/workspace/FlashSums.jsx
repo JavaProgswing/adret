@@ -1,3 +1,4 @@
+import { More } from '../ui/Rows.jsx';
 import React, { useEffect, useRef, useState } from "react";
 import { LIMITS, ROUNDS, MISS_POINTS, cleanSettings, countFor, pointsFor, stepMs, makeRound, total, frameAt, onTime, explainMiss, nextSpeed } from "../../lib/flash.mjs";
 
@@ -17,13 +18,13 @@ function Stepper({ label, value, less, more, onStep }) {
 }
 
 export default function FlashSums({ onBusy }) {
-  const [settings, setSettings] = useState(() => cleanSettings(read("apex.flash.settings", {})));
+  const [settings, setSettings] = useState(() => cleanSettings(read("adret.flash.settings", {})));
   const [phase, setPhase] = useState("prep"); // prep, showing, answer, result
   const [match, setMatch] = useState([]); // points of the rounds played so far
   const [round, setRound] = useState(null);
   const [answer, setAnswer] = useState("");
-  const [best, setBest] = useState(() => read("apex.flash.best", 0));
-  const [note, setNote] = useState("");
+  const [best, setBest] = useState(() => read("adret.flash.best", 0));
+  const [note, setNote] = useState(""), [open, setOpen] = useState(false);
   const results = useRef([]), stage = useRef(null), input = useRef(null), main = useRef(null), raf = useRef(0);
   const score = match.reduce((a, b) => a + b, 0), over = match.length === ROUNDS;
 
@@ -31,7 +32,7 @@ export default function FlashSums({ onBusy }) {
     const next = cleanSettings({ ...settings, ...patch });
     results.current = [];
     setSettings(next);
-    write("apex.flash.settings", next);
+    write("adret.flash.settings", next);
   }
   function stop() {
     cancelAnimationFrame(raf.current);
@@ -104,7 +105,7 @@ export default function FlashSums({ onBusy }) {
     if (!counts) return;
     const played = [...match, points], sum = played.reduce((a, b) => a + b, 0);
     setMatch(played);
-    if (played.length === ROUNDS && sum > best) { setBest(sum); write("apex.flash.best", sum); }
+    if (played.length === ROUNDS && sum > best) { setBest(sum); write("adret.flash.best", sum); }
     results.current = [...results.current, right].slice(-3);
     if (settings.adapt) {
       const speed = nextSpeed(settings.ms, results.current);
@@ -132,16 +133,17 @@ export default function FlashSums({ onBusy }) {
       <span>{over ? "Final score" : `Round ${Math.min(ROUNDS, match.length + (phase === "prep" ? 1 : 0)) || 1} of ${ROUNDS}`}{best > 0 && ` \u00b7 best ${best}`}</span>
     </header>}
     {phase === "prep" && <>
-      <p className="flash-worth"><b>{countFor(settings)} numbers</b><span aria-hidden="true">{"\u2192"}</span><b>{pointsFor(settings)} points</b></p>
-      <div className="flash-settings">
+      <button type="button" className="primary" ref={main} onClick={start}>Start round</button>
+      {note && <p className="muted" role="status">{note}</p>}
+      <p className="flash-worth">{countFor(settings)} numbers of {settings.digits} {settings.digits > 1 ? "digits" : "digit"}, {settings.ms} ms apart, for {pointsFor(settings)} points
+        <button type="button" className="ghost small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button></p>
+      {open && <div className="flash-settings">
         <Stepper label="Number of digits" value={`${settings.digits} ${settings.digits > 1 ? "digits" : "digit"}`} less={settings.digits > LIMITS.digits[0]} more={settings.digits < LIMITS.digits[1]} onStep={(d) => change({ digits: settings.digits + d })} />
         <Stepper label="Time interval" value={`${settings.ms} ms`} less={settings.ms > LIMITS.ms[0]} more={settings.ms < LIMITS.ms[1]} onStep={(d) => change({ ms: stepMs(settings.ms, d) })} />
         <Stepper label="Round length" value={`${settings.seconds} s`} less={settings.seconds > LIMITS.seconds[0]} more={settings.seconds < LIMITS.seconds[1]} onStep={(d) => change({ seconds: settings.seconds + d * 5 })} />
         <label className="flash-check"><span>Include subtraction</span><input type="checkbox" checked={settings.subtract} onChange={(e) => change({ subtract: e.target.checked })} /></label>
         <label className="flash-check"><span>Adjust speed to my results</span><input type="checkbox" checked={settings.adapt} onChange={(e) => change({ adapt: e.target.checked })} /></label>
-      </div>
-      <button type="button" className="primary" ref={main} onClick={start}>Start round</button>
-      {note && <p className="muted" role="status">{note}</p>}
+      </div>}
     </>}
     {phase === "answer" && <form className="flash-answer" onSubmit={submit}>
       <label htmlFor="flash-total">Type out your answer</label>
@@ -159,7 +161,7 @@ export default function FlashSums({ onBusy }) {
         <button type="button" className="primary" ref={main} onClick={next}>{over ? "New match" : "Next round"}</button>
         {!round.right && <button type="button" className="ghost" onClick={() => play(round.numbers, Math.min(LIMITS.ms[1], round.ms * 2), 0)}>Replay at half speed</button>}
       </div>
-      <details><summary>Running total</summary><ol>{round.numbers.map((n, i) => <li key={i}><span>{signed(n, i)}</span> {running += n}</li>)}</ol></details>
+      <More title="Running total"><ol>{round.numbers.map((n, i) => <li key={i}><span>{signed(n, i)}</span> {running += n}</li>)}</ol></More>
     </div>}
   </section>;
 }

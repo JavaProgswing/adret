@@ -6,7 +6,7 @@ const path = require('node:path');
 const { create } = require('../electron/services/app-icons.cjs');
 
 test('app icons are found once, kept, and looked for again only after a while', async () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-icons-'));
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'adret-icons-'));
   let looks = 0, time = 0;
   const icons = create({ folder, now: () => time, draw: (file) => Buffer.from(file), find: async () => { looks++; return { code: 'C:\\code.exe' }; } });
   assert.deepEqual(Object.keys(await icons.get(['Code.exe', 'gone', '../x', ''])), ['code']);

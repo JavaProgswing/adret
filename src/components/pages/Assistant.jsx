@@ -1,8 +1,9 @@
+import {undoable} from '../../lib/celebrate.js';
+import {sure} from '../../lib/ask.js';
 import {Tile} from '../ui/Art.jsx';
 import ReplyProgress from '../workspace/ReplyProgress.jsx';
-import {LocalGuidance} from '../AssistantPreferences.jsx';
 import {Options} from '../ui/Options.jsx';
-import Fold from '../ui/Fold.jsx';
+import {Row,ToggleRow} from '../ui/Rows.jsx';
 import ChatRail,{recapTitle} from '../workspace/ChatRail.jsx';
 import {ActionCard,ReplyTask} from '../workspace/AssistantActions.jsx';
 import React,{useEffect,useRef,useState} from 'react';
@@ -31,7 +32,7 @@ export default function Assistant({go}) {
   },[messages.length,busy,input]);
   const thread=useRef(null),generation=useRef(0),bottom=useRef(null);
   const [archive,setArchive]=useState({chats:[],enabled:true}); 
-  const [rail,toggleRail]=useState(()=>window.innerWidth>=1120&&localStorage.getItem('apex.chatRail')!=='hide');
+  const [rail,toggleRail]=useState(()=>window.innerWidth>=1120&&localStorage.getItem('adret.chatRail')!=='hide');
   const [acting,performing]=useState(false);
   const [warm,setWarm]=useState(false);
   const [priority,setPriority]=useState(null);
@@ -51,17 +52,17 @@ export default function Assistant({go}) {
       }catch{if(alive)setPriority(null);}
     }
     refresh();
-    window.addEventListener('apex:tasks-changed',refresh);
-    return()=>{alive=false;window.removeEventListener('apex:tasks-changed',refresh);};
+    window.addEventListener('adret:tasks-changed',refresh);
+    return()=>{alive=false;window.removeEventListener('adret:tasks-changed',refresh);};
   },[showPriority]);
   const composer=useRef(null);
   function showRail(value){
     toggleRail(value);
-    if(window.innerWidth>=1120)localStorage.setItem('apex.chatRail',value?'show':'hide');
+    if(window.innerWidth>=1120)localStorage.setItem('adret.chatRail',value?'show':'hide');
   }
   useEffect(()=>{
     const screen=window.matchMedia('(min-width:1120px)');
-    const update=()=>toggleRail(screen.matches&&localStorage.getItem('apex.chatRail')!=='hide');
+    const update=()=>toggleRail(screen.matches&&localStorage.getItem('adret.chatRail')!=='hide');
     screen.addEventListener('change',update);
     return()=>screen.removeEventListener('change',update);
   },[]);
@@ -77,8 +78,8 @@ export default function Assistant({go}) {
       const receipt=await api.assistant.perform({threadId:thread.current,replyId,values});
       setMessages(rows=>rows.map(r=>r.id===replyId?{...r,receipt,content:receipt.label}:r));
       if(!receipt.dismissed){
-        window.dispatchEvent(new Event('apex:tasks-changed'));
-        window.dispatchEvent(new Event('apex:reminder-change'));
+        window.dispatchEvent(new Event('adret:tasks-changed'));
+        window.dispatchEvent(new Event('adret:reminder-change'));
       }
       loadHistory();
     }catch(e){setError(e.message);}
@@ -95,9 +96,9 @@ export default function Assistant({go}) {
       reopen(e.detail.id);
     };
     const ask=e=>{if(!busy)setInput(e.detail);};
-    window.addEventListener('apex:open-chat',open);
-    window.addEventListener('apex:ask',ask);
-    return ()=>{window.removeEventListener('apex:open-chat',open);window.removeEventListener('apex:ask',ask);};
+    window.addEventListener('adret:open-chat',open);
+    window.addEventListener('adret:ask',ask);
+    return ()=>{window.removeEventListener('adret:open-chat',open);window.removeEventListener('adret:ask',ask);};
   },[busy,input,messages.length]);
   function blank(){
     generation.current++;thread.current=null;request.current='';persisted.current=false;setMessages([]);setInput('');setError('');setNotice('');setBusy(false);setPartial('');
@@ -122,14 +123,20 @@ export default function Assistant({go}) {
   }
   async function removeChat(id){
     const ids=[id].flat();
-    if(!confirm(ids.length>1?'Delete '+ids.length+' old recaps?':'Delete this saved conversation?'))return;
-    try{for(const one of ids)setArchive(await api.assistant.forget(one));if(ids.includes(thread.current)){work=null;blank();}}
-    catch(e){setError(e.message);}
+    if(ids.length>1&&!await sure('Delete '+ids.length+' old recaps?'))return;
+    // One chat goes at once and can come back for a few seconds. It is only erased after that.
+    const before=archive,open=thread.current;
+    setArchive(a=>({...a,chats:a.chats.filter(c=>!ids.includes(c.id))}));
+    if(ids.includes(open)){work=null;blank();}
+    undoable(ids.length>1?ids.length+' recaps deleted':'Chat deleted',{
+      commit:async()=>{let left;for(const one of ids)left=await api.assistant.forget(one);if(left)setArchive(left);},
+      undo:()=>{setArchive(before);if(ids.includes(open))reopen(open);},
+    });
   }
   useEffect(()=>{
     let alive=true;
     let start;
-    try{start=JSON.parse(sessionStorage.getItem('apex.assistantStart')||'null');sessionStorage.removeItem('apex.assistantStart');}catch{}
+    try{start=JSON.parse(sessionStorage.getItem('adret.assistantStart')||'null');sessionStorage.removeItem('adret.assistantStart');}catch{}
     if(start?.chat)start.recap=start.chat;
     if(start?.recap&&(work?.input||work?.pending||work?.messages?.length&&!work?.persisted)){
       start=null;
@@ -193,7 +200,7 @@ export default function Assistant({go}) {
   async function save(message) {
     try{await api.assistant.saveReply({threadId:thread.current,replyId:message.id,kind:'note'});setMessages(rows=>rows.map(m=>m.id===message.id?{...m,saved:true}:m));setNotice('Saved as a note.');}catch(e){setError(e.message);}
   }
-  function settings(){sessionStorage.setItem('apex.settings.tab','assistant');go('settings');}
+  function settings(){sessionStorage.setItem('adret.settings.tab','assistant');go('settings');}
   // Each starter is built from today's rows, so pressing one gives an answer about this week, not a template.
   const nextTopic=(week?.tracks.find(t=>t.today&&t.next)||week?.tracks.find(t=>t.next))?.next;
   const starters=!prefs?.workspace||!useWorkspace||noteIds.length?[{text:'Help me break down a problem'},{text:'Brainstorm a project with me'}]
@@ -202,24 +209,19 @@ export default function Assistant({go}) {
       {text:'What am I behind on?',hint:'Every track against its planned days'},
       ...(nextTopic?[{text:'Quiz me on '+nextTopic.title,hint:'One question at a time, on your next topic',
         send:'Quiz me on "'+nextTopic.title+'". Ask only this question and wait for my answer: '+(nextTopic.question||nextTopic.goal)}]:[])];
-  const scope=[provider==='cloud'?'Cloud':'Local',useWorkspace&&prefs?.workspace?'Tasks and progress':'',noteIds.length?noteIds.length+(noteIds.length===1?' note':' notes'):'',date!==localDay()?date:''].filter(Boolean).join(' · ');
+  const seen=noteIds.length?noteIds.length+(noteIds.length===1?' note':' notes'):useWorkspace&&prefs?.workspace?'My tasks':'Nothing extra';
+  const scope=['Uses: '+seen,date!==localDay()&&new Date(date+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'}),provider==='cloud'&&'cloud'].filter(Boolean).join(', ');
+  const empty=!messages.length&&!busy;
   const showHistory=rail&&archive.chats.length>0;
   function fresh(){reset();setNoteIds([]);setProvider('local');setPeriod('day');setDate(localDay());setUseWorkspace(!!prefs?.workspace);composer.current?.focus();}
   return <div className="product-page assistant-page"><PageHeader eyebrow="Assistant" actions={<>
       {archive.chats.length>0&&!rail&&<button className="ghost" type="button" onClick={()=>showRail(true)}>Chats</button>}
-      <button type="button" disabled={busy||acting||!messages.length&&!input} className="ghost" onClick={fresh}>New chat</button></>}/>
+      {!showHistory&&<button type="button" disabled={busy||acting||!messages.length&&!input} className="ghost" onClick={fresh}>New chat</button>}</>}/>
     {error&&<div className="product-notice error" role="alert">{error}</div>}{notice&&<div className="product-notice" role="status">{notice}</div>}
     <div className={'ask-desk'+(showHistory?' with-history':'')}>
-      {showHistory&&<ChatRail archive={archive} current={thread.current} busy={busy||acting} onOpen={reopen} onDelete={removeChat} onClose={()=>showRail(false)}/>}
-      <section className="ask-pane" aria-label="Conversation">
-        <div className="ask-thread">
-          {!messages.length&&!busy&&<div className="ask-start">
-            <h2>{noteIds.length?'Ask about your notes':'What would you like to do?'}</h2>
-            <div className="ask-starters">
-              {showPriority&&priority&&<button type="button" className="ghost wide" onClick={()=>send('Help me get started on my pinned task: '+priority.title)}><Tile of={[priority.title]}/><strong>{priority.title}</strong><small>Pinned for today. Break it into steps</small></button>}
-              {starters.map(s=><button key={s.text} type="button" className="ghost" disabled={!prefs} onClick={()=>send(s.send||s.text)}><Tile kind={/^Plan/.test(s.text)?'calendar':/time go/.test(s.text)?'chart':/behind/.test(s.text)?'flame':/^Quiz/.test(s.text)?'help':'bulb'}/><strong>{s.text}</strong>{s.hint&&<small>{s.hint}</small>}</button>)}
-            </div>
-          </div>}
+      {showHistory&&<ChatRail archive={archive} current={thread.current} busy={busy||acting} onOpen={reopen} onDelete={removeChat} onNew={fresh} fresh={empty&&!input} onClose={()=>showRail(false)}/>}
+      <section className="ask-pane" aria-label="Conversation" data-empty={empty||undefined}>
+        {empty?<h2>{noteIds.length?'Ask about your notes':'What would you like to do?'}</h2>:<div className="ask-thread">
           {messages.map(message=>message.role==='user'?(message.scheduled?null:<p key={message.id} className="journal-asked">{recapTitle(message.content)}</p>):<article key={message.id} className="ask-reply">
             {message.draft?<ActionCard message={message} busy={acting||busy} perform={perform} go={go}/>:<>
               <MarkdownBlock text={message.content}/>
@@ -231,27 +233,30 @@ export default function Assistant({go}) {
             </>}
           </article>)}
           {busy&&<ReplyProgress text={partial} onCancel={reset}/>}<div ref={bottom}/>
-        </div>
+        </div>}
         <form className="ask-box" onSubmit={e=>{e.preventDefault();send();}}>
-          <textarea ref={composer} rows={1} maxLength={2500} disabled={busy||acting} aria-label="Message to Apex" placeholder="Ask a question or say what to do" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send();}}}/>
+          <textarea ref={composer} rows={1} maxLength={2500} disabled={busy||acting} aria-label="Message" placeholder="Ask a question or say what to do" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send();}}}/>
           <div>
             {prefs?.workspace&&useWorkspace&&!noteIds.length&&<Options align="start" width={200} label="Actions" disabled={busy||acting}>
               {close=><div className="menu-list">{[['New task','Add a task'],['Reminder','Remind me'],['Focus timer','Start a 25 minute focus timer'],['Break','Take a 5 minute break'],['New project','Create a project'],['Pin a task','Pin task'],['Complete a task','Complete task']].map(([label,prompt])=>
                 <button type="button" className="ghost small" key={label} onClick={()=>{close();setInput(prompt+(input.trim()?' '+input.trim():' '));requestAnimationFrame(()=>composer.current?.focus());}}>{label}</button>)}</div>}
             </Options>}
-            <Options label={scope} title="What Apex can use" width={340} align="start" disabled={busy||acting}>
-              <div className="ask-scope">
-                <label>Day<input aria-label="Assistant date" type="date" max={localDay()} value={date} onChange={e=>{if(e.target.value){changeContext();setDate(e.target.value);}}}/></label>
-                {prefs?.cloud&&<label>Runs on<select value={provider} onChange={e=>{changeContext();setProvider(e.target.value);}}><option value="local">This computer</option><option value="cloud">Ollama cloud</option></select></label>}
-                <label className="check"><input type="checkbox" checked={useWorkspace&&!!prefs?.workspace} disabled={!prefs?.workspace} onChange={e=>{changeContext();setUseWorkspace(e.target.checked);}}/>Tasks and progress</label>
-                {prefs?.notes&&notes.length>0&&<Fold name="assistant.notes" title="Notes" summary={noteIds.length?noteIds.length+' of 3':''}>{notes.map(note=><label className="check" key={note.id}><input type="checkbox" checked={noteIds.includes(note.id)} disabled={!noteIds.includes(note.id)&&noteIds.length>=3} onChange={e=>{changeContext();setNoteIds(e.target.checked?[...noteIds,note.id]:noteIds.filter(id=>id!==note.id));}}/>{note.title||'Untitled'}</label>)}</Fold>}
-                {useWorkspace&&provider==='local'&&<Fold name="assistant.about" title="About me"><LocalGuidance enabled expanded/></Fold>}
-                <button type="button" className="ghost small" onClick={settings}>Assistant settings</button>
-              </div>
+            <Options label={scope} title="What it can use" width={330} align="start" disabled={busy||acting}>
+              {close=><div className="ask-scope">
+                <ToggleRow label="My tasks and progress" sub={prefs?.workspace?undefined:'Off in settings'} checked={useWorkspace&&!!prefs?.workspace} disabled={!prefs?.workspace} onChange={on=>{changeContext();setUseWorkspace(on);}}/>
+                <Row label="Day"><input aria-label="Assistant date" type="date" max={localDay()} value={date} onChange={e=>{if(e.target.value){changeContext();setDate(e.target.value);}}}/></Row>
+                {prefs?.cloud&&<Row label="Runs on"><select aria-label="Runs on" value={provider} onChange={e=>{changeContext();setProvider(e.target.value);}}><option value="local">This computer</option><option value="cloud">Ollama cloud</option></select></Row>}
+                {prefs?.notes&&notes.length>0&&<fieldset><legend>Notes, up to three</legend>{notes.map(note=><label className="check" key={note.id}><input type="checkbox" checked={noteIds.includes(note.id)} disabled={!noteIds.includes(note.id)&&noteIds.length>=3} onChange={e=>{changeContext();setNoteIds(e.target.checked?[...noteIds,note.id]:noteIds.filter(id=>id!==note.id));}}/><span>{note.title||'Untitled'}</span></label>)}</fieldset>}
+                <button type="button" className="ghost small" onClick={()=>{close();settings();}}>Assistant settings</button>
+              </div>}
             </Options>
             <button className="primary" type="submit" disabled={busy||acting||!input.trim()||!prefs}>Send</button>
           </div>
         </form>
+        {empty&&<div className="ask-starters">
+          {showPriority&&priority&&<button type="button" className="ghost" title="Pinned for today" onClick={()=>send('Help me get started on my pinned task: '+priority.title)}><Tile of={[priority.title]}/><span>Start on {priority.title}</span></button>}
+          {starters.map(s=><button key={s.text} type="button" className="ghost" title={s.hint} disabled={!prefs} onClick={()=>send(s.send||s.text)}><Tile kind={/^Plan/.test(s.text)?'calendar':/time go/.test(s.text)?'chart':/behind/.test(s.text)?'flame':/^Quiz/.test(s.text)?'help':'bulb'}/><span>{s.text}</span></button>)}
+        </div>}
       </section>
     </div>
   </div>;

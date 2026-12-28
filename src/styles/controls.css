@@ -23,7 +23,7 @@ button.ghost:disabled,button.primary:disabled{opacity:.42}
 
 /* Open dropdown: src/lib/select-menu.js */
 .pick-menu{position:fixed;inset:auto;box-sizing:border-box;margin:0;padding:5px;max-width:min(420px,92vw);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--border-strong);border-radius:12px;background:var(--bg-elev);color:var(--text);
-  box-shadow:0 14px 38px rgb(0 0 0/.28),0 2px 8px rgb(0 0 0/.14);font:400 13.5px/1.4 var(--font-ui);user-select:none;scrollbar-width:thin}
+  box-shadow:0 14px 38px rgb(0 0 0/.28),0 2px 8px rgb(0 0 0/.14);font:400 13.5px/1.4 var(--font-ui);user-select:none;}
 .pick-option{position:relative;padding:7px 34px 7px 10px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
 .pick-option[data-at]{background:color-mix(in srgb,var(--text-dim) 17%,transparent)}
 .pick-option[aria-selected=true]{font-weight:550}

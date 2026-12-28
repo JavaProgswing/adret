@@ -11,7 +11,7 @@ export default class PageErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    console.error("[Apex page]", this.props.label, error, info);
+    console.error("[Adret page]", this.props.label, error, info);
   }
 
   retry = () => {

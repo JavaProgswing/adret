@@ -101,7 +101,7 @@ export default function TaskTransferModal({
       if (result.truncated) {
         setError("This file was limited to the first 1,000 tasks.");
       } else if (decorated.length === 0) {
-        setError("No tasks were found. Try an Apex JSON export, CSV, or a checklist.");
+        setError("No tasks were found. Try a JSON export, CSV, or a checklist.");
       }
     } catch (err) {
       setError(err?.message || "Could not open that task file.");
@@ -246,7 +246,7 @@ export default function TaskTransferModal({
             <div>
               <h4>Bring in a task list</h4>
               <p className="muted">
-                Choose Apex JSON, spreadsheet CSV, Markdown checklist, or a
+                Choose JSON, spreadsheet CSV, Markdown checklist, or a
                 plain text list. You will review every item before it is added.
               </p>
               <button
@@ -421,7 +421,7 @@ export default function TaskTransferModal({
                 value={format}
                 onChange={(event) => setFormat(event.target.value)}
               >
-                <option value="json">Apex JSON · best for backup</option>
+                <option value="json">JSON · best for backup</option>
                 <option value="csv">CSV · opens in spreadsheets</option>
                 <option value="md">Markdown · readable checklist</option>
               </select>

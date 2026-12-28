@@ -11,7 +11,7 @@ const wide = flag("wide") !== undefined, plain = flag("plain") !== undefined;
 const only = flag("only")?.split(",");
 const sets = require("./lens-quiz-cases.cjs");
 const cases = (sets[["held", "hard", "box"].find((n) => flag(n) !== undefined)] || sets.main).filter((c, i) => !only || only.includes(c.k) || only.includes(String(i)));
-app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "apex-lens-quiz-")));
+app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "adret-lens-quiz-")));
 app.disableHardwareAcceleration();
 const W = wide ? 1600 : 872, H = wide ? 1000 : 1920;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

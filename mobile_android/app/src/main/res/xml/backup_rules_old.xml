@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content><exclude domain="sharedpref" path="adret_lan.xml" /><exclude domain="sharedpref" path="adret_pc_kept.xml" /></full-backup-content>

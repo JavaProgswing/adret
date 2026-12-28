@@ -3,7 +3,7 @@ html.capture-mode,body.capture-mode,body.capture-mode #root{background:transpare
 .app.capture-app{display:block;min-height:0;height:100%;background:none!important}
 .app .quick-scrim{position:fixed;inset:0;z-index:900;display:flex;justify-content:center;align-items:flex-start;padding:13vh 18px 18px;background:rgb(4 8 16/.5)}
 .app .quick-scrim.is-popup{padding:10px 24px 34px;background:none}
-.app .quick-bar{width:min(660px,100%);max-height:min(520px,100%);display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:var(--bg-elev);border:1px solid var(--border-strong);box-shadow:0 18px 50px rgb(0 0 0/.38)}
+.app .quick-bar{width:min(660px,100%);max-height:min(600px,100%);display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:var(--bg-elev);border:1px solid var(--border-strong);box-shadow:0 18px 50px rgb(0 0 0/.38)}
 .app .is-popup .quick-bar{box-shadow:0 8px 24px rgb(0 0 0/.34)}
 .app .quick-line{display:flex;align-items:center;gap:13px;flex:none;padding:0 18px;min-height:62px}
 .app .quick-line>svg{flex:none;color:var(--text-dim)}
@@ -13,7 +13,7 @@ html.capture-mode,body.capture-mode,body.capture-mode #root{background:transpare
 .app .quick-bar ul:empty{display:none}
 .app .quick-bar li{display:flex;align-items:center;gap:13px;min-height:50px;padding:7px 11px;box-sizing:border-box;border-radius:11px;cursor:pointer;margin:0}
 .app .quick-bar li[aria-selected=true]{background:var(--accent-soft)}
-.app .quick-bar li>span:not(.tile):not(.face){flex:1;min-width:0;display:grid;gap:1px}
+.app .quick-bar li>span:not(.tile,.face,.quick-acts){flex:1;min-width:0;display:grid;gap:1px}
 .app .quick-bar li :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app .quick-bar li strong{font-size:14.5px;font-weight:500;line-height:1.4}
 .app .quick-bar li small{font-size:12.5px;line-height:1.4;color:var(--text-dim)}
@@ -29,6 +29,20 @@ html.capture-mode,body.capture-mode,body.capture-mode #root{background:transpare
 .app .quick-answer li{display:list-item;min-height:0;padding:2px 0;cursor:auto}
 .app .quick-after{display:flex;gap:8px;padding-top:5px}
 @media(prefers-reduced-motion:no-preference){@keyframes quick-in{from{opacity:0;transform:translateY(-8px) scale(.985)}}.app .quick-bar{animation:quick-in .16s ease-out}}
+
+/* The running timer above the results, headings between kinds, and what can be made. */
+.app .quick-timer{display:flex;align-items:center;gap:13px;margin:0 14px 8px;padding:10px 12px;border:1px solid var(--border);border-radius:13px;background:var(--bg-elev-2)}
+.app .quick-timer>span:not(.tile){flex:1;min-width:0;display:grid}
+.app .quick-timer strong{font-size:14.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .quick-timer small{font-size:13px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.app .quick-timer+ul{border-top:0;padding-top:0}
+.app .quick-bar li.quick-head{min-height:0;padding:12px 11px 5px;cursor:default;font-size:12.5px;color:var(--text-dim)}
+.app .quick-bar li.quick-head:first-child{padding-top:6px}
+.app .quick-bar mark{background:none;color:var(--accent);font-weight:600}
+.app .quick-acts{display:flex;gap:6px;flex:none}
+.app .quick-new{display:flex;gap:6px;flex:none;padding:10px 14px;border-top:1px solid var(--border)}
+.app .quick-new button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1}
+.app .quick-new svg{color:var(--text-dim)}
 
 /* Its button at the foot of the sidebar, in the same place open or collapsed. */
 .app .sidebar .nav-search{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;margin:0;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev-2);box-shadow:none;color:var(--text-dim);font-size:13.5px;font-weight:450;text-align:left}

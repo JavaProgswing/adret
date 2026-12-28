@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import api from "../lib/api.js";
 
 // Brain dump - paste any wall of text (chat transcript, plan email,
-// meeting notes, reading list) and Apex extracts structured tasks. The
+// meeting notes, reading list) and Adret extracts structured tasks. The
 // user reviews them in a preview, deselects/edits any noise, then bulk-
-// creates the kept rows. Created tasks carry `apex-import` so they're
+// creates the kept rows. Created tasks carry `adret-import` so they're
 // filterable/groupable later.
 //
 // Triggered from: Tasks page header button + Cmd/Ctrl+Shift+B shortcut.
@@ -75,7 +75,7 @@ export default function BrainDumpModal({ open, onClose, onCreated }) {
           _id: i,
         }));
         if (decorated.length === 0) {
-          setErr("Apex didn't find any actionable items. Try adding intent above.");
+          setErr("No tasks found in that text. Try adding intent above.");
         } else {
           setTasks(decorated);
           setPhase("extracted");
@@ -101,14 +101,14 @@ export default function BrainDumpModal({ open, onClose, onCreated }) {
       if (!filePath) return;
       const result = await api.ollama.extractFromFile({ path: filePath });
       if (!result?.ok) {
-        setErr(result?.error || "Apex could not read that file.");
+        setErr(result?.error || "That file could not be read.");
         return;
       }
       setText(result.text || "");
       setSourceName(filePath.split(/[\\/]/).pop() || "Imported source");
       setTimeout(() => textRef.current?.focus(), 0);
     } catch (error) {
-      setErr(error?.message || "Apex could not read that file.");
+      setErr(error?.message || "That file could not be read.");
     } finally {
       setReadingFile(false);
     }
@@ -131,7 +131,7 @@ export default function BrainDumpModal({ open, onClose, onCreated }) {
     for (const t of kept) {
       try {
         const tags = Array.isArray(t.tags) ? [...t.tags] : [];
-        if (!tags.includes("apex-import")) tags.push("apex-import");
+        if (!tags.includes("adret-import")) tags.push("adret-import");
         if (topic && !tags.includes(topic)) tags.push(topic);
         await api.tasks.create({
           title: t.title,
@@ -169,7 +169,7 @@ export default function BrainDumpModal({ open, onClose, onCreated }) {
             <h3 id="brain-dump-title" style={{ margin: 0 }}>AI inbox → tasks</h3>
             <small className="muted">
               {phase === "paste"
-                ? "Paste or choose a source. Apex proposes tasks, and you decide what gets added."
+                ? "Paste or choose a source. You get suggested tasks and decide what gets added."
                 : `Extracted ${tasks.length} task${tasks.length === 1 ? "" : "s"}. Uncheck any noise, edit fields inline, then add the keepers.`}
             </small>
           </div>
@@ -232,7 +232,7 @@ export default function BrainDumpModal({ open, onClose, onCreated }) {
                 onChange={(e) => setText(e.target.value)}
                 placeholder={
                   "Paste a ChatGPT/Claude convo, an email, a syllabus paragraph, " +
-                  "meeting notes, anything. Apex will pull structured tasks from it."
+                  "meeting notes, anything. Tasks are picked out of it."
                 }
                 style={{
                   fontFamily: "var(--font-code)",

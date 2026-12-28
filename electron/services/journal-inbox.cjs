@@ -65,7 +65,7 @@ function importEntry(item) {
 // the entry's "Voice note … attached" line becomes the spoken text. Skipped
 // quietly when no transcriber is installed.
 function transcribeLater(item, block) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-phone-voice-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "adret-phone-voice-"));
   const file = path.join(dir, "voice.m4a");
   fs.writeFileSync(file, Buffer.from(item.audio_b64, "base64"));
   require("./recall-audio.cjs").transcribe(file, "audio/mp4")

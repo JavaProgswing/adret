@@ -1,7 +1,7 @@
 // Wi-Fi hub: the desktop serves the subset of the sync API the phone uses, on
 // the local network, backed directly by the desktop database. When the cloud
 // server is down the phone falls back to this, so tasks, notes, alarms,
-// journal and focus keep working between phone and PC on the same Wi-Fi.
+// journal and focus keep working between phone and PC when they are on one network.
 //
 // Phones link once, either automatically (presenting a token the cloud
 // vouches for, while the cloud is up) or with a 6-digit code shown on the
@@ -15,13 +15,16 @@ const routine = require("./routine.cjs");
 const wellbeing = require("./wellbeing.cjs");
 const journalInbox = require("./journal-inbox.cjs");
 const phoneTasks = require("./phone-tasks.cjs");
+const relay = require("./relay.cjs");
 
-const PORT = Number(process.env.APEX_LAN_PORT) || 8788;
+const PORT = Number(process.env.ADRET_LAN_PORT) || 8788;
 const DISCOVERY_PORT = PORT + 1;
-const DISCOVER_MSG = "APEX_HUB_DISCOVER";
+const DISCOVER_MSG = "ADRET_HUB_DISCOVER";
 const KEY_ENABLED = "lan.hub.enabled";
 const KEY_DEVICES = "lan.hub.devices";
 const KEY_NOTES = "lan.hub.notes";
+const KEY_BLOCKED = "lan.hub.blocked"; // phones unlinked here; they may not let themselves back in
+const KEY_AFAR = "lan.hub.afar";
 const MAX_BODY = 16 * 1024 * 1024;
 const CODE_TTL_MS = 10 * 60_000;
 
@@ -33,6 +36,12 @@ let lastError = null;
 
 const nowIso = () => new Date().toISOString();
 const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
+/** Tells this PC from another one on the same network. */
+function hubId() {
+  let id = db.getSetting("lan.hub.id");
+  if (!id) db.setSetting("lan.hub.id", id = crypto.randomBytes(8).toString("hex"));
+  return id;
+}
 const localDate = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -42,21 +51,41 @@ function readJson(key, fallback) {
 const devices = () => readJson(KEY_DEVICES, []);
 const saveDevices = (list) => db.setSetting(KEY_DEVICES, JSON.stringify(list));
 
-function addresses() {
+// Networks that only exist inside this PC, or need more than being nearby. No phone answers there.
+const VIRTUAL = /vmware|vmnet|virtualbox|vethernet|hyper-v|wsl|docker|tailscale|zerotier|wireguard|vpn|tap-|loopback/i;
+function addresses(nets = os.networkInterfaces()) {
   const out = [];
-  for (const list of Object.values(os.networkInterfaces())) {
+  for (const [name, list] of Object.entries(nets)) {
     for (const a of list || []) {
-      if (a.family === "IPv4" && !a.internal && !a.address.startsWith("169.254.")) out.push(a.address);
+      if (a.family === "IPv4" && !a.internal && !a.address.startsWith("169.254.")) out.push({ address: a.address, last: VIRTUAL.test(name) });
     }
   }
-  return out;
+  return out.sort((a, b) => a.last - b.last).map((a) => a.address);
 }
 
-// What the phone scans: the code, and where this PC listens. Real networks come before virtual ones.
-function link(code) {
-  const rank = (a) => (a.startsWith("192.168.") ? 0 : a.startsWith("10.") ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(a) ? 2 : 9);
-  const hosts = addresses().filter((a) => rank(a) < 9).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
-  return hosts.length ? `apex:${code}@${hosts.map((a) => `${a}:${PORT}`).join(",")}` : null;
+const QR_BYTES = 106; // what src/lib/qr.mjs can draw
+/**
+ * What the phone scans: `adret:<code>@<host:port>,...`, and `,#<code>@<address>` for this PC's own server.
+ * Every phone reads the first part; those that know the second join the same server too.
+ */
+function link(code, joins, found = addresses()) {
+  const hosts = found.filter((a) => /^(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))\./.test(a)).slice(0, 3).map((a) => `${a}:${PORT}`);
+  if (!hosts.length && !joins) return null;
+  const text = (list, more) => `adret:${code}@${list.join(",")}${more ? `,#${more.code}@${more.api_base}` : ""}`;
+  for (const more of joins ? [joins, null] : [null]) {
+    for (let n = hosts.length; n >= (more ? 0 : 1); n--) if (text(hosts.slice(0, n), more).length <= QR_BYTES) return text(hosts.slice(0, n), more);
+  }
+  return null;
+}
+
+/** A one-time code for the server this PC uses, or null when it has none or it does not answer in time. */
+async function serverCode(wait = 2500) {
+  try {
+    const adminToken = db.getSetting("cloud.adminToken"), apiBase = routine.getConfig().apiBase;
+    if (!adminToken || !apiBase) return null;
+    const made = await Promise.race([routine.createPairingCode({ apiBase, adminToken }), new Promise((done) => { setTimeout(done, wait).unref?.(); })]);
+    return made?.ok ? { code: made.code, api_base: String(apiBase).replace(/\/+$/, "") } : null;
+  } catch { return null; }
 }
 
 function issueToken(name, cloudDeviceId) {
@@ -83,7 +112,10 @@ function authDevice(req) {
   const list = devices();
   const d = list.find((x) => x.hash === hash);
   if (!d) return null;
-  // Throttle last-seen writes to one a minute.
+  return seen(d, list);
+}
+/** Throttles last-seen writes to one a minute. */
+function seen(d, list) {
   if (Date.now() - Date.parse(d.last_seen_at || 0) > 60_000) {
     d.last_seen_at = nowIso();
     saveDevices(list);
@@ -100,7 +132,7 @@ function routineToday() {
   return {
     id: `desktop-${date}`,
     date,
-    name: "Apex daily routine",
+    name: "Adret daily routine",
     wake_time: cfg.wakeTime || null,
     sleep_time: cfg.sleepTime || null,
     objective_id: null,
@@ -258,10 +290,15 @@ async function verifyCloudToken(cloudToken) {
   if (!res.ok) throw httpError(401, "Cloud did not accept that token");
   return res.json();
 }
+/** Links a phone that the user's server vouches for, unless it was unlinked on this PC. */
+function letIn(cloudId, name) {
+  if (readJson(KEY_BLOCKED, []).includes(cloudId)) throw httpError(403, "This phone was unlinked. Scan a new code from your PC.");
+  return issueToken(name, cloudId);
+}
 
 // [method, path regex, auth, handler(ctx)] — first match wins.
 const routes = [
-  ["GET", /^\/health$/, false, () => ({ ok: true, name: "Apex desktop hub", hub: true, host: os.hostname(), time: nowIso() })],
+  ["GET", /^\/health$/, false, () => ({ ok: true, name: "Adret desktop hub", hub: true, id: hubId(), host: os.hostname(), time: nowIso() })],
   ["POST", /^\/pair$/, false, ({ body, base }) => {
     const code = String(body.code || "").trim();
     if (!pairCode || Date.now() > pairCode.expires) throw httpError(410, "This code has ended. Show a new one on your PC.");
@@ -271,12 +308,18 @@ const routes = [
     }
     pairCode = null;
     const { token, device } = issueToken(body.device_name, null);
-    return { api_base: base, name: os.hostname(), token, device: publicDevice(device) };
+    return { api_base: base, hub: hubId(), name: os.hostname(), token, device: publicDevice(device) };
   }],
   ["POST", /^\/pair\/cloud$/, false, async ({ body, base }) => {
     const me = await verifyCloudToken(String(body.cloud_token || ""));
-    const { token, device } = issueToken(body.device_name || me.name, me.id);
-    return { api_base: base, token, device: publicDevice(device) };
+    const { token, device } = letIn(me.id, body.device_name || me.name);
+    return { api_base: base, hub: hubId(), name: os.hostname(), token, device: publicDevice(device) };
+  }],
+  // A phone linked over Wi-Fi asks to join the server this PC syncs with, so it also works away from home.
+  ["POST", /^\/server$/, true, async () => {
+    const joins = await serverCode(8000);
+    if (!joins) throw httpError(404, "This PC has no server");
+    return joins;
   }],
   ["GET", /^\/me$/, true, ({ device }) => publicDevice(device)],
   ["GET", /^\/devices$/, true, ({ device }) => ({ self: device.id, devices: devices().map(publicDevice) })],
@@ -423,6 +466,13 @@ const routes = [
   ["GET", /^\/recall\/live$/, true, () => ({ active: false })],
 ];
 
+/** One call by a linked phone, whichever way it came. */
+async function run(method, pathname, body, device, more = {}) {
+  const route = routes.find(([m, rx]) => m === method && rx.test(pathname));
+  if (!route) throw httpError(404, "Update the app on your PC to use this.");
+  return route[3]({ body, device, m: route[1].exec(pathname), query: new URLSearchParams(), ...more });
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, "http://hub");
   const send = (status, data) => {
@@ -433,12 +483,12 @@ async function handle(req, res) {
   try {
     const route = routes.find(([method, rx]) => method === req.method && rx.test(url.pathname));
     if (!route) return send(404, { detail: "Not available over the Wi-Fi link" });
-    const [, rx, needsAuth, fn] = route;
+    const needsAuth = route[2];
     const device = needsAuth ? authDevice(req) : null;
     if (needsAuth && !device) return send(401, { detail: "Not linked - link this phone again" });
     const body = ["POST", "PUT", "PATCH"].includes(req.method) ? await readBody(req) : {};
     const base = `http://${req.headers.host || `${addresses()[0]}:${PORT}`}`;
-    send(200, await fn({ body, device, m: rx.exec(url.pathname), query: url.searchParams, base }));
+    send(200, await run(req.method, url.pathname, body, device, { query: url.searchParams, base }));
   } catch (e) {
     send(e.status || 500, { detail: e.message || "Hub error" });
   }
@@ -447,8 +497,33 @@ async function handle(req, res) {
 // ── lifecycle ────────────────────────────────────────────────────────────────
 function enabled() { return db.getSetting(KEY_ENABLED) !== "0"; }
 
+// From another network, through the user's own server (relay.cjs).
+const afar = () => db.getSetting(KEY_AFAR) !== "0";
+function place() {
+  const { apiBase, deviceToken } = routine.getConfig();
+  return afar() && apiBase && deviceToken ? { base: String(apiBase).replace(/\/+$/, ""), token: deviceToken } : null;
+}
+const relayed = {
+  byId: (id) => { const list = devices(), d = list.find((x) => x.id === id); return d ? seen(d, list) : null; },
+  join: (from, name) => { const { token, device } = letIn(from, name); return { token, hub: hubId(), name: os.hostname(), device: publicDevice(device) }; },
+  run: (path, body, device) => run("POST", path, body, device),
+  at: () => (server?.listening ? addresses().slice(0, 5).map((a) => `${a}:${PORT}`) : []),
+};
+let wanted = "";
+/** Starts, restarts or stops the relay when the server, its token or the switch changed. */
+function watchAfar() {
+  const at = place(), now = at ? at.base + sha(at.token) : "";
+  if (now === wanted) return;
+  wanted = now;
+  if (at) relay.start(place, relayed, () => hooks.onChange?.()); else relay.stop();
+}
+function setAfar(on) { db.setSetting(KEY_AFAR, on ? "1" : "0"); watchAfar(); return status(); }
+
+let watching = null;
 function start(h = {}) {
   hooks = h;
+  watchAfar();
+  if (!watching) { watching = setInterval(watchAfar, 60_000); watching.unref?.(); }
   if (!enabled() || server) return status();
   lastError = null;
   server = http.createServer((req, res) => { handle(req, res); });
@@ -457,7 +532,7 @@ function start(h = {}) {
   udp = dgram.createSocket({ type: "udp4", reuseAddr: true });
   udp.on("message", (msg, rinfo) => {
     if (msg.toString("utf8").trim() !== DISCOVER_MSG) return;
-    const reply = Buffer.from(JSON.stringify({ type: "apex_hub", port: PORT, name: os.hostname() }));
+    const reply = Buffer.from(JSON.stringify({ type: "adret_hub", id: hubId(), port: PORT, name: os.hostname() }));
     udp.send(reply, rinfo.port, rinfo.address);
   });
   udp.on("error", () => { try { udp.close(); } catch {} udp = null; });
@@ -478,12 +553,17 @@ function setEnabled(on) {
   return status();
 }
 
-function newCode() {
-  pairCode = { code: String(crypto.randomInt(0, 1_000_000)).padStart(6, "0"), expires: Date.now() + CODE_TTL_MS, tries: 0 };
+async function newCode() {
+  const joins = await serverCode();
+  watchAfar();
+  db.setSetting(KEY_BLOCKED, "[]"); // someone is linking phones on purpose
+  pairCode = { code: String(crypto.randomInt(0, 1_000_000)).padStart(6, "0"), expires: Date.now() + CODE_TTL_MS, tries: 0, joins };
   return status();
 }
 
 function unlink(id) {
+  const gone = devices().find((d) => d.id === id)?.cloudDeviceId;
+  if (gone) db.setSetting(KEY_BLOCKED, JSON.stringify([...new Set([...readJson(KEY_BLOCKED, []), gone])].slice(-50)));
   saveDevices(devices().filter((d) => d.id !== id));
   hooks.onChange?.();
   return status();
@@ -497,8 +577,9 @@ function status() {
     addresses: addresses(),
     error: lastError,
     devices: devices().map(publicDevice),
-    code: pairCode && Date.now() < pairCode.expires ? { code: pairCode.code, link: link(pairCode.code), expiresAt: new Date(pairCode.expires).toISOString() } : null,
+    afar: { on: afar(), state: relay.state(), server: !!routine.getConfig().deviceToken },
+    code: pairCode && Date.now() < pairCode.expires ? { code: pairCode.code, link: link(pairCode.code, pairCode.joins), server: !!pairCode.joins, expiresAt: new Date(pairCode.expires).toISOString() } : null,
   };
 }
 
-module.exports = { start, setEnabled, newCode, unlink, status, _handle: handle, _hooks: (h) => { hooks = h; }, PORT };
+module.exports = { start, setEnabled, setAfar, newCode, unlink, status, link, addresses, _handle: handle, _hooks: (h) => { hooks = h; }, PORT };

@@ -11,10 +11,10 @@ export function ReplyTask({text,go}){
     try{
       const task=await api.tasks.create({title:title.trim(),estimated_minutes:Number(minutes),category:'Deep work',kind:'task',source:'assistant'});
       if(!task?.id)throw Error('Could not add the task.');
-      setSaved(task);window.dispatchEvent(new Event('apex:tasks-changed'));
+      setSaved(task);window.dispatchEvent(new Event('adret:tasks-changed'));
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  if(saved)return <div className="block-actions"><small>Added to Planner</small><button className="ghost small" onClick={()=>{sessionStorage.setItem('apex.focusTask',String(saved.id));go('focus');}}>Set timer</button></div>;
+  if(saved)return <div className="block-actions"><small>Added to Planner</small><button className="ghost small" onClick={()=>{sessionStorage.setItem('adret.focusTask',String(saved.id));go('focus');}}>Set timer</button></div>;
   if(!open)return <button className="ghost small" onClick={()=>{
     const line=text.split('\n').find(s=>s.trim())||'';
     setTitle(line.replace(/^[\s#>*\-\d.]+/,'').replaceAll('**','').slice(0,180));setOpen(true);
@@ -52,10 +52,10 @@ export function ActionCard({message,busy,perform,go}){
   },[receipt]);
   function jump(){
     if(kind==='timer')go('focus');
-    else if(kind==='reminder')window.dispatchEvent(new CustomEvent('apex:open-reminders',{detail:{kind:'personal',id:receipt.id}}));
+    else if(kind==='reminder')window.dispatchEvent(new CustomEvent('adret:open-reminders',{detail:{kind:'personal',id:receipt.id}}));
     else if(kind==='project'){
-      sessionStorage.setItem('apex.workspaceTab','Projects');sessionStorage.setItem('apex.projectSearch',receipt.title);go('today');
-    }else if(kind==='task'){sessionStorage.setItem('apex.plannerSearch',receipt.title);go('plan');}
+      sessionStorage.setItem('adret.workspaceTab','Projects');sessionStorage.setItem('adret.projectSearch',receipt.title);go('today');
+    }else if(kind==='task'){sessionStorage.setItem('adret.plannerSearch',receipt.title);go('plan');}
     else go(kind==='pin'?'today':'progress');
   }
   if(kind==='edit'&&receipt)return <div role="status" className="action-receipt"><span>{receipt.label}{error&&<small role="alert">{error}</small>}</span>
@@ -70,7 +70,7 @@ export function ActionCard({message,busy,perform,go}){
   </div>;
   async function apply(dismiss=false){
     fail('');
-    try{await perform(message.id,dismiss?{dismiss:true}:{...form,checkin:Number(localStorage.getItem('apex.block.check')??10)});}
+    try{await perform(message.id,dismiss?{dismiss:true}:{...form,checkin:Number(localStorage.getItem('adret.block.check')??10)});}
     catch(e){fail(e.message.replace(/^.*?Error: /,''));}
   }
   return <form className="chat-action" onSubmit={e=>{e.preventDefault();apply();}}>

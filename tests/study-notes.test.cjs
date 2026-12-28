@@ -56,7 +56,7 @@ test('answers point at the notes they used',()=>{
 });
 test('text added to a note keeps what was there and its line endings',()=>{
   const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-  const vault=fs.mkdtempSync(path.join(os.tmpdir(),'apex-vault-'));
+  const vault=fs.mkdtempSync(path.join(os.tmpdir(),'adret-vault-'));
   const v=require('../electron/services/notes-vault.cjs'),db=require('../electron/services/db.cjs'),get=db.getSetting;
   db.getSetting=k=>k==='notes.vaultPath'?vault:null;
   try{

@@ -1,4 +1,4 @@
-// Apex — Gemini (Google Generative Language API) client. Apex's first cloud LLM,
+// Adret — Gemini (Google Generative Language API) client. Adret's first cloud LLM,
 // used only by Recall's "auto/cloud" routing for deep or low-confidence recaps.
 // The API key is stored encrypted (OS keychain via Electron safeStorage) and
 // decrypted on use — never written to settings in plaintext. Raw audio never

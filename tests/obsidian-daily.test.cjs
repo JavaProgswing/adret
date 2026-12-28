@@ -22,7 +22,7 @@ od.setLlm(async () => ({ ok: false, error: "no model in tests" }));
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 function freshVault() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-vault-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "adret-vault-"));
   fs.mkdirSync(path.join(dir, ".obsidian"));
   settings.clear();
   summaries = {};
@@ -51,11 +51,11 @@ test("capture goes into today's daily note and keeps existing text (CRLF preserv
   const now = new Date(2026, 9, 18, 10, 30);
   const rel = `${iso(now)}.md`;
   fs.writeFileSync(path.join(dir, rel), "# Sunday\r\n\r\nPlan the week.\r\n");
-  const r = await od.capture("ship the parser #apex", { now });
+  const r = await od.capture("ship the parser #adret", { now });
   await od.capture("[] revise OS unit 3", { now });
   assert.equal(r.note, rel);
-  assert.equal(read(dir, rel), "# Sunday\r\n\r\nPlan the week.\r\n\r\n## Captured\r\n- 10:30 ship the parser #apex\r\n- [ ] revise OS unit 3\r\n");
-  assert.ok(!fs.existsSync(path.join(dir, rel + ".apex-tmp")));
+  assert.equal(read(dir, rel), "# Sunday\r\n\r\nPlan the week.\r\n\r\n## Captured\r\n- 10:30 ship the parser #adret\r\n- [ ] revise OS unit 3\r\n");
+  assert.ok(!fs.existsSync(path.join(dir, rel + ".adret-tmp")));
 });
 
 test("uses Obsidian's daily-notes folder, format and template", async () => {
@@ -97,7 +97,7 @@ test("day summary sits inside Focus, is replaced not duplicated, and never inclu
   await od.writeDaySummary(iso(day));
   const text = read(dir, `${iso(day)}.md`);
   assert.equal(text,
-    "## Focus\n- 09:00–09:50 DSA (50m, done)\n- 19:00–19:30 OS (30m, stopped)\n\n### Apex summary\n- Focus: 50m across 1 block\n- Timer: 1 block · 50m · 1 done · avg 50m\n- Distraction: 10m (YouTube 10m)\n- Tracked on desktop: 1h\n- Done (1): Lab 3\n\n## Captured\n- 18:00 later thought\n");
+    "## Focus\n- 09:00–09:50 DSA (50m, done)\n- 19:00–19:30 OS (30m, stopped)\n\n### Day summary\n- Focus: 50m across 1 block\n- Timer: 1 block · 50m · 1 done · avg 50m\n- Distraction: 10m (YouTube 10m)\n- Tracked on desktop: 1h\n- Done (1): Lab 3\n\n## Captured\n- 18:00 later thought\n");
   assert.ok(!text.includes("SECRET"));
   assert.equal(settings.get(`obsidian.summary.${iso(day)}`), "1");
 });
@@ -173,7 +173,7 @@ test("weekly review: AI reflection from numbers only, cleaned into 4 bullets, re
   summaries[iso(new Date(2026, 9, 13))] = { totals: { productive: 120, distraction: 30 }, focusBlocks: [], distractions: [{ app: "YouTube", minutes: 30 }], completedTasks: [{ title: "Ship v1" }], topApps: [], weeklyGoals: [], dayNoteSummary: "SECRET JOURNAL" };
   const r = await od.writeWeeklyReview(new Date(2026, 9, 15));
   let note = read(dir, r.note);
-  assert.ok(note.includes("## Reflection (Apex AI)\n- Observation: 2h focus, mostly Tuesday.\n- Night blocks worked.\n- Cut YouTube after 22:00.\n- Goal: 5 blocks of 50m.\n"));
+  assert.ok(note.includes("## Reflection\n- Observation: 2h focus, mostly Tuesday.\n- Night blocks worked.\n- Cut YouTube after 22:00.\n- Goal: 5 blocks of 50m.\n"));
   assert.ok(!note.includes("extra line"));
   assert.ok(seen.user.includes("Tue: focus 2h") && seen.user.includes("YouTube 30m") && seen.user.includes("Ship v1"));
   assert.ok(!seen.user.includes("SECRET"));
@@ -181,7 +181,7 @@ test("weekly review: AI reflection from numbers only, cleaned into 4 bullets, re
   od.setLlm(async () => ({ ok: true, content: "- New observation.\n- Keep.\n- Change.\n- Goal." }));
   await od.writeWeeklyReview(new Date(2026, 9, 15));
   note = read(dir, r.note);
-  assert.equal(note.split("## Reflection (Apex AI)").length, 2);
+  assert.equal(note.split("## Reflection").length, 2);
   assert.ok(note.includes("- New observation.") && !note.includes("Night blocks worked."));
 });
 
@@ -203,5 +203,5 @@ test("day summary: AI 'Tomorrow' line uses open tasks; skipped when the model fa
   settings.set("obsidian.daily.aiNextStep", "0");
   od.setLlm(async () => { throw new Error("must not be called"); });
   await od.writeDaySummary(iso(day));
-  assert.ok(read(dir, `${iso(day)}.md`).includes("### Apex summary"));
+  assert.ok(read(dir, `${iso(day)}.md`).includes("### Day summary"));
 });

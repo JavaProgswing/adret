@@ -47,11 +47,11 @@ export default function JournalAssistant({date,hasPasscode,flush,insert,close,pr
         {prefs?.diary&&<label className="opt-field">Can read<select disabled={busy} value={scope.scope} onChange={e=>read({scope:e.target.value})}>
           {Object.entries(SCOPES).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>}
         {prefs&&!prefs.diary&&<button type="button" className="ghost small" onClick={()=>{done();privacy();}}>Let it read entries</button>}
-        <button type="button" className="ghost small" role="menuitemcheckbox" aria-checked={scope.personal} disabled={busy} onClick={()=>read({personal:!scope.personal})}>{scope.personal?'✓ ':''}Use what I told Apex about me</button>
+        <button type="button" className="ghost small" role="menuitemcheckbox" aria-checked={scope.personal} disabled={busy} onClick={()=>read({personal:!scope.personal})}>{scope.personal?'✓ ':''}Use what I said about me</button>
         {rows.length>0&&<button type="button" className="ghost small" onClick={()=>{done();reset();}}>Clear chat</button>}
       </>}</Options>}
       <button className="ghost small" type="button" aria-label="Close" onClick={close}>×</button></header>
-    {!hasPasscode?<button className="ghost small" onClick={privacy}>Set a journal passcode to use private chat</button>:<>
+    {!hasPasscode?<button className="ghost small" onClick={privacy}>Set a passcode first</button>:<>
       <div className="journal-conversation" ref={end}>
         {!rows.length&&!busy&&<div className="journal-starters">{(include?['What patterns do you notice?','Sum up what I wrote.','What went well?']:['Help me start writing.','Ask me about my day.']).map(q=><button type="button" className="ghost small" disabled={!prefs} key={q} onClick={()=>ask(q)}>{q}</button>)}</div>}
         {rows.map(row=><div key={row.id}><p className="journal-asked">{row.question}</p><MarkdownBlock text={row.answer}/>

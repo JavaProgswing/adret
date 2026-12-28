@@ -38,9 +38,9 @@ export default function VaultNotes({ onUnlink }) {
     api.notes.warm?.();
     const off = api.notes.onText?.((e) => { if (e.request === request.current) setReply((r) => r && { ...r, text: r.text + e.text }); });
     const open = (e) => { if (e.detail?.id) pick(e.detail.id); };
-    window.addEventListener('apex:note-open', open);
-    try { const wanted = localStorage.getItem('apex.notes.lastOpen'); if (wanted) { localStorage.removeItem('apex.notes.lastOpen'); pick(wanted); } } catch { /* storage off */ }
-    return () => { off?.(); request.current = null; api.notes.askStop?.(); window.removeEventListener('apex:note-open', open); };
+    window.addEventListener('adret:note-open', open);
+    try { const wanted = localStorage.getItem('adret.notes.lastOpen'); if (wanted) { localStorage.removeItem('adret.notes.lastOpen'); pick(wanted); } } catch { /* storage off */ }
+    return () => { off?.(); request.current = null; api.notes.askStop?.(); window.removeEventListener('adret:note-open', open); };
   }, []);
 
   function clear() { request.current = null; api.notes.askStop(); setReply(null); }
@@ -87,7 +87,7 @@ export default function VaultNotes({ onUnlink }) {
     <div className="vault-shell">
       <aside aria-label="Your notes">
         <input type="search" aria-label="Search notes" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {list && !list.length && <p className="muted">{query ? 'No matching notes.' : 'No notes yet.'}</p>}
+        {list && !list.length && <p className="muted">{query ? 'No matching notes' : 'Notes from your vault show here'}</p>}
         {rows.map((n) => <button key={n.id} type="button" className="vault-row" aria-current={note?.id === n.id || undefined} onClick={() => pick(n.id)}>
           <strong>{n.title}</strong><small>{[n.folder?.split('/').pop(), ago(n.updated_at)].filter(Boolean).join(' · ')}</small></button>)}
         {pager}
@@ -116,10 +116,10 @@ export default function VaultNotes({ onUnlink }) {
           </div>}
         </article>}
         {!note && !reply && list && <>
-          <NoteLists onOpen={pick} onError={setError} />
-          {recent.length > 0 && <section className="work-list"><header><h2>Recent</h2></header><div className="note-cards">
+          {recent.length > 0 && <section className="work-list"><header><h2>Pick up again</h2></header><div className="note-cards">
             {recent.map((n) => <button key={n.id} type="button" onClick={() => pick(n.id)}><strong>{n.title}</strong><p>{glimpse(n.body)}</p><small>{[n.folder?.split('/').pop(), ago(n.updated_at)].filter(Boolean).join(' · ')}</small></button>)}
           </div></section>}
+          <NoteLists onOpen={pick} onError={setError} />
         </>}
         {note && <div className="note-rendered">{note.body.trim() ? renderMarkdown(note.body, { vaultId: note.id, onLink: follow, onTag: (t) => setQuery(t), onTask: tick }) : <p className="muted">This note is empty.</p>}</div>}
         {note?.backlinks?.length > 0 && <div className="vault-help"><small>Linked from</small>{note.backlinks.map((n) => <button key={n.id} type="button" className="ghost small" onClick={() => pick(n.id)}>{n.title}</button>)}</div>}

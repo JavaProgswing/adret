@@ -120,27 +120,6 @@ function parseChatGPT(buf) {
   return items;
 }
 
-// ── Echo vault export (tools/echo_to_harbor.py) ─────────────────────────────
-// Personal memories are the user's own words; relationship entries are kept
-// but labelled, since Echo itself held them out of conversations.
-function parseEcho(buf) {
-  let data;
-  try { data = JSON.parse(buf.toString("utf8")); } catch { throw new Error("Not an Echo export"); }
-  if (data?.type !== "echo_export" || !Array.isArray(data.memories)) throw new Error("Not an Echo export");
-  const items = [];
-  const p = data.profile || {};
-  const about = [p.about && `About me: ${p.about}`, p.hopes && `What I hope for: ${p.hopes}`, p.reflection_preferences && `How I like to be supported: ${p.reflection_preferences}`]
-    .filter(Boolean).join("\n");
-  if (about) items.push({ at: null, who: "me", title: "My Echo introduction", text: protect(about).slice(0, 4000) });
-  for (const m of data.memories) {
-    const text = protect([m.text, m.context].filter(Boolean).join("\n\n")).slice(0, 4000);
-    if (text.length < 10) continue;
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(m.date || "") ? `${m.date}T12:00:00` : null;
-    items.push({ at: date, who: m.kind === "relationship" ? "relationship" : "me", title: String(m.title || "Echo memory").slice(0, 160), text });
-  }
-  return { items, displayName: String(p.display_name || "").trim() };
-}
-
 // Kind words: encouragement, care, affection (English + Hinglish). Scored,
 // not judged: a higher score just means "worth reminding you of".
 const WARM = [
@@ -157,4 +136,4 @@ function warmth(text) {
   return WARM.reduce((n, rx) => n + (rx.test(s) ? 1 : 0), 0);
 }
 
-module.exports = { parseWhatsApp, parseChatGPT, parseEcho, warmth, protect, unzip };
+module.exports = { parseWhatsApp, parseChatGPT, warmth, protect, unzip };

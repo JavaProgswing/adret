@@ -12,16 +12,16 @@ const devices=adb("devices").split(/\r?\n/).filter(l=>/\sdevice$/.test(l.trim())
 if(devices.length!==1) throw Error("Connect exactly one phone.");
 const serial=devices[0].split(/\s/)[0];
 const device=(...args)=>adb("-s",serial,...args);
-const installed=device("shell","dumpsys","package","dev.yashasvi.apex.mobile");
+const installed=device("shell","dumpsys","package","dev.adret.mobile");
 if(!(Number(installed.match(/versionCode=(\d+)/)?.[1])>=23))
-  throw Error("Install Apex Mobile 0.19.1 or newer before testing automatic markers.");
-if(!/allow/.test(device("shell","appops","get","dev.yashasvi.apex.mobile","SYSTEM_ALERT_WINDOW")))
-  throw Error("Allow Apex to display over other apps first.");
+  throw Error("Install Adret Mobile 0.19.1 or newer before testing automatic markers.");
+if(!/allow/.test(device("shell","appops","get","dev.adret.mobile","SYSTEM_ALERT_WINDOW")))
+  throw Error("Allow Adret to display over other apps first.");
 const route="/"+randomUUID()+"/";
 const cases=require("./lens-cases.cjs");
 const limit=Number(process.env.LENS_LIMIT)||cases.length;
 if(!Number.isInteger(limit)||limit<1||limit>cases.length)throw Error("Invalid LENS_LIMIT");
-const page='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apex USB check</title>'+ 
+const page='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adret USB check</title>'+ 
 '<style>body{margin:0;background:white;color:#101418;font:18px Arial,sans-serif}main{position:fixed;top:18vh;width:100%}header{height:16px;background:linear-gradient(to right,#00ffff 0 50%,#ffff00 50%)}p{margin:0;padding:0 7%;height:10vh;display:flex;align-items:center;position:relative}b{position:absolute;left:0;width:1%;height:12px;background:#ff00ff}h2{font-size:19px;margin:0;display:flex;align-items:center;height:16vh;padding:0 7%}</style>'+
 '<main>Starting local check…</main><script>const view=document.querySelector("main");'+
 'async function run(){for(let i=0;;i++){const q=await (await fetch("case/"+i)).json();if(!q){view.textContent="Check complete. You can close this tab.";break}'+
@@ -126,7 +126,7 @@ const server=http.createServer(async(req,res)=>{
         const power=device("shell","dumpsys","power");
         const awake=/mWakefulness=Awake/.test(power);
         console.log("After 37 seconds", {awake,markers:lens.status().markers,
-          screenLock:/WindowManager[^\n]*dev\.yashasvi\.apex\.mobile|mHoldingScreenOn[^\n]*dev\.yashasvi\.apex\.mobile/.test(power)});
+          screenLock:/WindowManager[^\n]*dev\.adret\.mobile|mHoldingScreenOn[^\n]*dev\.adret\.mobile/.test(power)});
         if(!awake){res.end("null");end(Error("Screen slept during idle test"));return}
       }
     }

@@ -16,7 +16,7 @@ function load(settings = {}) {
 
 // A 6-second WebM/Opus clip without duration metadata, like MediaRecorder's.
 function webmClip() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apex-audio-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adret-audio-test-'));
   const file = path.join(dir, 'clip.webm');
   execFileSync(require('ffmpeg-static'), ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=6',
     '-f', 'lavfi', '-i', 'anoisesrc=d=6:a=0.02', '-filter_complex', 'amix=inputs=2', '-c:a', 'libopus', '-live', '1', file]);

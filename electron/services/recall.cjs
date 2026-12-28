@@ -1,4 +1,4 @@
-// Apex Recall — timed on-device screen capture + local AI "what was happening".
+// Adret Recall — timed on-device screen capture + local AI "what was happening".
 //
 // P1 (this file): desktop-only, fully local, ephemeral. While a session is
 // armed for a fixed window, grab a downscaled full-screen screenshot every
@@ -20,9 +20,13 @@ const recallModel = require("./recall-model.cjs");
 const recallAudio = require("./recall-audio.cjs");
 const activityTracker = require("./activityTracker.cjs");
 const notifier = require("./notifier.cjs");
+const light = require("./recall-focus.cjs");
+const attention = require("./attention.cjs");
+const { titleHidden } = attention;
 
 // Tunables (overridable per-session via start()).
 const MIN_INTERVAL_SEC = 5;
+const SAVING_INTERVAL_MS = 60_000; // power saver: fewer looks at the screen
 const MAX_FRAMES_TO_MODEL = 12;   // cap keyframes sent to the VLM per summary
 const MAX_CHECKIN_FRAMES = 6;     // fewer per check-in → fast enough on a local VLM
 const CAPTURE_MAX_WIDTH = 1280;   // screenshot capture width (downscaled)
@@ -32,6 +36,20 @@ const AHASH_DISTANCE_KEEP = 6;    // hamming distance over a 64-bit aHash to cou
 let session = null;   // { id, startedAt, endsAt, intervalMs, frames:[{ts,b64,hash}], lastHash, timer, summarizing }
 let emit = () => {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const localClock = (iso) => { const d = new Date(iso); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+const localDay = (iso) => { const d = new Date(iso); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+
+/** The app log between two moments, or null when it can't be read. Private window titles stay out. */
+function logOf(from, to) {
+  try {
+    const titles = db._db().prepare(
+      `SELECT app, window_title AS title FROM activity_sessions WHERE source = 'desktop' AND window_title IS NOT NULL AND started_at < ? AND COALESCE(ended_at, started_at) > ?
+       GROUP BY window_title ORDER BY SUM(minutes) DESC LIMIT 12`,
+    ).all(to, from).filter((r) => !titleHidden({ exe: r.app || "", title: r.title }));
+    return light.known(attention.during(Date.parse(from), Date.parse(to)), titles.map((r) => r.title));
+  } catch (e) { console.warn("[recall] app log:", e.message); return null; }
+}
 
 // A hung model call must not leave a recall stuck "active" forever — that blocks
 // the NEXT focus session from arming a recall. Cap it; on timeout we store a
@@ -84,6 +102,7 @@ function ensureTable() {
     "focus_task TEXT",    // P6: set when the recap wrapped a focus session (review)
     "verdict TEXT",       // P7: parsed on-track | drifted from the model's review
     "next_step TEXT",     // P7: the model's one-line "next:" suggestion
+    "focus_block TEXT",   // when the focus timer it belongs to started
   ]) {
     try { db._db().exec(`ALTER TABLE recall_summaries ADD COLUMN ${col}`); } catch { /* exists */ }
   }
@@ -93,7 +112,7 @@ function broadcast() {
   emit("recall:update", status());
 }
 
-// P7: main registers an escalation hook (raise/flash the Apex window) so a
+// P7: main registers an escalation hook (raise/flash the Adret window) so a
 // "drifted" verdict during a strict/locked Zen check-in is enforced, not just
 // shown. recall.cjs can't reach the BrowserWindow itself.
 let onEscalate = () => {};
@@ -132,7 +151,12 @@ function geminiAudioOk(mime) {
 
 async function captureOnce() {
   if (!session) return;
+  const s = session;
+  s.lastLookAt = Date.now();
   try {
+    // Never a picture while something private is in front: the journal, passwords, private windows, mail.
+    const front = await activityTracker.currentWindow().catch(() => null);
+    if (session !== s || !front || titleHidden({ exe: front.app || front.exe || "", title: front.title || "" })) return;
     const primary = screen.getPrimaryDisplay();
     const scale = primary.scaleFactor || 1;
     const w = Math.min(CAPTURE_MAX_WIDTH, Math.round(primary.size.width * scale));
@@ -158,9 +182,10 @@ async function captureOnce() {
       b64: forModel.toPNG().toString("base64"),
       hash,
     });
+    if (s.light) s.frames = light.thin(s.frames);
     broadcast();
     pushLive(liveState(), 25000); // throttled live heartbeat
-    maybeNudgeDistraction();
+    if (!s.light) maybeNudgeDistraction(); // protection already speaks up during a block
   } catch {
     /* a single failed grab is non-fatal */
   }
@@ -209,7 +234,7 @@ async function tick() {
     try { stillFocused = !!(db.getActiveTimer?.() || db.activeZenSession?.()); } catch { stillFocused = true; }
     if (!stillFocused) { stop("focus-done"); return; }
   }
-  await captureOnce();
+  if (!require("./power-saver.cjs").active() || Date.now() - session.lastLookAt >= SAVING_INTERVAL_MS) await captureOnce();
   // P7: periodic check-in — recap the sub-window, judge it, act on the verdict.
   // checkinInFlight serializes them so a slow local recap can't pile up while
   // the capture loop keeps ticking.
@@ -221,7 +246,7 @@ async function tick() {
   }
 }
 
-function start({ windowMinutes = 60, intervalSeconds = 0, audio = false, deep = false, focusTask = null, mode = null, checkInMinutes = 0 } = {}) {
+function start({ windowMinutes = 60, intervalSeconds = 0, audio = false, deep = false, focusTask = null, mode = null, checkInMinutes = 0, light: isLight = false, block = null } = {}) {
   if (session) return { ok: false, error: "A recall session is already running." };
   const win = Math.max(1, Math.min(8 * 60, Math.round(+windowMinutes || 60)));
   // Interval: explicit arg → user's recall.captureIntervalSec setting → 20s.
@@ -236,6 +261,7 @@ function start({ windowMinutes = 60, intervalSeconds = 0, audio = false, deep = 
     intervalMs,
     frames: [],
     lastHash: null,
+    lastLookAt: now,
     timer: null,
     summarizing: false,
     // Focus-guard (P6): when this session is tied to a productive focus timer/
@@ -257,6 +283,8 @@ function start({ windowMinutes = 60, intervalSeconds = 0, audio = false, deep = 
     // while audio===true; we never persist them, only the derived transcript.
     audio: !!audio,
     deep: !!deep,
+    light: !!isLight,
+    block: block || null,
     audioChunks: [],
     audioBytes: 0,
     audioMime: "audio/webm",
@@ -298,6 +326,9 @@ function setAudioState(st) {
 async function stop(reason = "manual") {
   if (!session) return { ok: false, error: "No recall session running." };
   const s = session;
+  // A timer and its distraction block both stop the recap; the second call has nothing to do.
+  if (s.stopping) return { ok: true, summary: null };
+  s.stopping = true;
   if (s.timer) clearInterval(s.timer);
   s.timer = null;
   // Signal the renderer recorder to stop and flush its last chunk BEFORE we
@@ -307,6 +338,12 @@ async function stop(reason = "manual") {
     s.ending = true;
     broadcast();
     await sleep(1600);
+  }
+  if (s.light && !light.worth(s.startedAt)) {
+    session = null;
+    broadcast();
+    pushLive({ active: false, source: "desktop" });
+    return { ok: true, summary: null };
   }
   s.summarizing = true;
   broadcast();
@@ -323,11 +360,13 @@ async function stop(reason = "manual") {
     pushLive({ active: false, source: "desktop" });
     return { ok: true, summary: summaryRow };
   }
-  const summaryRow = await summarize(s, reason);
+  let summaryRow = null;
+  try { summaryRow = await summarize(s, reason); }
+  catch (e) { console.warn("[recall]", e.message); }
   session = null;
   broadcast();
   pushLive({ active: false, source: "desktop" });
-  maybePushRecall(summaryRow.id); // fire-and-forget cloud sync
+  if (summaryRow) maybePushRecall(summaryRow.id); // fire-and-forget cloud sync
   return { ok: true, summary: summaryRow };
 }
 
@@ -355,9 +394,9 @@ async function finalizeAudio(s) {
   }
 }
 
-// P5: pick a few "major" keyframes (first, last, evenly spread) and shrink them
-// to small JPEG thumbnails for review on web/phone. Returns [{ts, b64, mime}].
-function pickThumbnails(frames, max = 4, width = 360) {
+// A few keyframes, first and last included, as JPEGs large enough to look at. Returns [{ts, b64, mime}].
+const SHOT_WIDTH = 768, SMALL_WIDTH = 360, BIG_DAYS = 30;
+function pickThumbnails(frames, max = 5, width = SHOT_WIDTH) {
   if (!frames.length) return [];
   const idxs = [];
   if (frames.length <= max) {
@@ -370,10 +409,20 @@ function pickThumbnails(frames, max = 4, width = 360) {
     try {
       const img = nativeImage.createFromBuffer(Buffer.from(frames[i].b64, "base64"));
       const small = img.getSize().width > width ? img.resize({ width, quality: "good" }) : img;
-      out.push({ ts: frames[i].ts, b64: small.toJPEG(55).toString("base64"), mime: "image/jpeg" });
+      out.push({ ts: frames[i].ts, b64: small.toJPEG(width > SMALL_WIDTH ? 68 : 55).toString("base64"), mime: "image/jpeg" });
     } catch { /* skip a bad frame */ }
   }
   return out;
+}
+
+/** Pictures of older recaps are kept small, so they never add up to much. */
+function shrinkOld(now = Date.now()) {
+  const d = db._db();
+  const rows = d.prepare("SELECT id, frames_json FROM recall_summaries WHERE started_at < ? AND length(frames_json) > 150000 LIMIT 5").all(new Date(now - BIG_DAYS * 86400e3).toISOString());
+  for (const r of rows) {
+    try { d.prepare("UPDATE recall_summaries SET frames_json = ? WHERE id = ?").run(JSON.stringify(pickThumbnails(JSON.parse(r.frames_json), 4, SMALL_WIDTH)), r.id); }
+    catch (e) { console.warn("[recall] pictures:", e.message); }
+  }
 }
 
 // P7: pull the structured judgement out of the model's free-text recap. The
@@ -393,7 +442,7 @@ function parseVerdict(text) {
 }
 
 // Escalate a "drifted" verdict by mode. relaxed → soft toast; strict/locked →
-// stronger toast + raise/flash the Apex window (the registered escalate hook).
+// stronger toast + raise/flash the Adret window (the registered escalate hook).
 function actOnVerdict(s, v) {
   if (v.status !== "drifted") return; // on-track is surfaced in-UI only (no spam)
   const strict = s.mode === "strict" || s.mode === "locked";
@@ -417,8 +466,8 @@ async function runCheckIn(s, final) {
   s.lastCheckInAt = Date.now();
   s.checkInCount = (s.checkInCount || 0) + 1;
 
-  const date = startIso.slice(0, 10);
-  const fmt = (iso) => iso.slice(11, 16);
+  const date = localDay(startIso);
+  const fmt = localClock;
   const span = `${fmt(startIso)}–${fmt(endedAt)}`;
 
   let summaryText = "Screen idle / unchanged this interval.";
@@ -469,10 +518,13 @@ async function runCheckIn(s, final) {
 }
 
 async function summarize(s, reason) {
-  const frames = s.frames.slice(-MAX_FRAMES_TO_MODEL);
+  const frames = s.light ? light.spread(s.frames) : s.frames.slice(-MAX_FRAMES_TO_MODEL);
   const endedAt = new Date().toISOString();
-  const date = s.startedAt.slice(0, 10);
-  const fmt = (iso) => iso.slice(11, 16);
+  const date = localDay(s.startedAt);
+  const fmt = localClock;
+  const known = s.focusTask ? logOf(s.startedAt, endedAt) : null;
+  // Nothing on screen and nothing in the log: no recap is better than an empty one.
+  if (s.light && !frames.length && !known?.apps.length) return null;
   const span = `${fmt(s.startedAt)}–${fmt(endedAt)}`;
 
   // Audio handling. Two paths, chosen by recall.audioToModel:
@@ -519,7 +571,9 @@ async function summarize(s, reason) {
 
   let summaryText = "";
   let model = null;
-  if (frames.length === 0 && !transcript && !audioForModel) {
+  if (s.light && require("./power-saver.cjs").active() && light.plain(known)) {
+    summaryText = light.plain(known); // a model would cost more than the recap is worth right now
+  } else if (frames.length === 0 && !transcript && !audioForModel && !known?.apps.length) {
     summaryText =
       "No distinct screens captured during this window (screen idle or unchanged)." + audioNote;
   } else {
@@ -531,8 +585,10 @@ async function summarize(s, reason) {
       span,
       deep: !!s.deep,
       task: s.focusTask || null,
+      known: light.notes(known),
     });
-    summaryText = r.summary + audioNote;
+    if (!r.ok && light.plain(known)) console.warn("[recall] written from the app log:", r.summary);
+    summaryText = (!r.ok && light.plain(known) || r.summary) + audioNote;
     model = r.model;
     if (audioForModel) transcribeModel = `native:${r.model || "cloud"}`;
   }
@@ -540,20 +596,22 @@ async function summarize(s, reason) {
   // P7: parse the on-track/drifted verdict here too (not just in runCheckIn) —
   // focus-guard one-window recaps + the manual path now carry it.
   const v = s.focusTask ? parseVerdict(summaryText) : { status: null, next: "" };
+  if (s.focusTask && !v.status) v.status = light.judge(known);
   const framesJson = JSON.stringify(pickThumbnails(frames));
   ensureTable();
   const created = new Date().toISOString();
   const info = db._db().prepare(
     `INSERT INTO recall_summaries
        (date, started_at, ended_at, frame_count, model, summary, source, created_at,
-        transcript, audio_seconds, transcribe_model, frames_json, focus_task, verdict, next_step)
-     VALUES (?, ?, ?, ?, ?, ?, 'desktop', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        transcript, audio_seconds, transcribe_model, frames_json, focus_task, verdict, next_step, focus_block)
+     VALUES (?, ?, ?, ?, ?, ?, 'desktop', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     date, s.startedAt, endedAt, frames.length, model, summaryText, created,
     transcript || null, audioSeconds, transcribeModel, framesJson, s.focusTask || null,
-    v.status, v.next || null,
+    v.status, v.next || null, s.block || null,
   );
   // Raw frames + audio are intentionally dropped here — P2 keeps no raw media.
+  try { shrinkOld(); } catch (e) { console.warn("[recall] pictures:", e.message); }
   const row = {
     id: info.lastInsertRowid,
     date, started_at: s.startedAt, ended_at: endedAt,
@@ -576,10 +634,7 @@ async function summarize(s, reason) {
       });
     }
     try {
-      const head = v.status === "drifted" ? `⚠ Drifted · ${s.focusTask}`
-        : v.status === "on-track" ? `✓ On track · ${s.focusTask}`
-        : `Task review · ${s.focusTask}`;
-      notifier.fire?.({ title: head, body: summaryText.slice(0, 220), kind: "recall" });
+      notifier.fire?.({ title: `Recap: ${s.focusTask}`, body: summaryText.replace(/\n?\s*VERDICT:[\s\S]*$/i, "").trim().slice(0, 220), kind: "recall" });
     } catch {}
   }
   return row;
@@ -603,6 +658,7 @@ function status() {
     audioSeconds: session.audioSeconds || 0,
     audioBytes: session.audioBytes || 0,
     focusTask: session.focusTask || null,
+    block: session.block || null,
     mode: session.mode || null,
     checkInMinutes: session.checkInMs ? session.checkInMs / 60000 : 0,
     checkInCount: session.checkInCount || 0,
@@ -663,7 +719,7 @@ function toCloud(row) {
     transcribe_model: row.transcribe_model || null,
     summary: row.summary || "",
     transcript: row.transcript || null,
-    frames: (() => { try { return JSON.parse(row.frames_json || "[]"); } catch { return []; } })(),
+    frames: (() => { try { return pickThumbnails(JSON.parse(row.frames_json || "[]"), 4, SMALL_WIDTH); } catch { return []; } })(),
     source: row.source || "desktop",
     created_at: row.created_at || null,
   };

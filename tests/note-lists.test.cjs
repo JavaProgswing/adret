@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
 const open=require('./db-fixture.cjs');
 async function vault(){
-  const got=await open(),db=got.db||got,dir=fs.mkdtempSync(path.join(os.tmpdir(),'apex-vault-'));
+  const got=await open(),db=got.db||got,dir=fs.mkdtempSync(path.join(os.tmpdir(),'adret-vault-'));
   db.setSetting('notes.vaultPath',dir);
   for(const k of Object.keys(require.cache))if(/services[\\/](notes|notes-vault|note-lists)\.cjs$/.test(k))delete require.cache[k];
   return {db,dir,lists:require('../electron/services/note-lists.cjs'),write:(n,t)=>fs.writeFileSync(path.join(dir,n),t),read:n=>fs.readFileSync(path.join(dir,n),'utf8')};

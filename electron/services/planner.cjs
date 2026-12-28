@@ -1,5 +1,5 @@
 // ───────────────────────────────────────────────────────────────────────────
-// planner.cjs — the Apex planner agent (the "think + act" organ).
+// planner.cjs — the Adret planner agent (the "think + act" organ).
 //
 // Two jobs:
 //   (a) proposeDay()  — a morning time-blocked plan from tasks + timetable +
@@ -149,7 +149,7 @@ function cloudPlanPrompt(ctx) {
     `#${t.id} ${t.title} [p${t.priority || 3}${t.deadline ? ", due " + t.deadline : ""}${t.estimated_minutes ? ", ~" + t.estimated_minutes + "m" : ""}]`).join("\n");
   const peak = (ctx.energyCurve || []).filter((h) => h.hour >= 6 && h.hour <= 23)
     .sort((a, b) => b.focus - a.focus).slice(0, 3).map((h) => `${h.hour}:00`).join(", ");
-  return `You are Apex, a calm, precise day planner. It is ${hhmm()} on ${ctx.date}.
+  return `You are a calm, precise day planner. It is ${hhmm()} on ${ctx.date}.
 The plan MUST start at ${hhmm()} — never schedule anything earlier.
 Right now the user is: ${ctx.currentActivity || "idle / unknown"}.
 Classes today (keep deep work out of these): ${classLines || "(none)"}
@@ -276,7 +276,7 @@ function nearestDeadline(tasks) {
 // The accepted plan block that covers "now" (from the persisted morning plan).
 function currentPlanBlock() {
   try {
-    const raw = setting("apex.plan.today");
+    const raw = setting("adret.plan.today");
     if (!raw) return null;
     const saved = JSON.parse(raw);
     if (saved.date !== isoDate() || !Array.isArray(saved.plan)) return null;
@@ -332,7 +332,7 @@ async function decide() {
   if (Date.now() - _state.lastProposalAt < gapMin * 60000) return null;
 
   let r;
-  try { r = await ollama.decideIntervention({ snapshot: snap }); } catch (e) { return null; }
+  try { r = await ollama.decideIntervention({ snapshot: snap }); } catch { return null; }
   if (!r || !r.ok || !r.decision) return null;
   const d = r.decision;
   if (!d.intervene) return null;

@@ -46,23 +46,23 @@ function fixture({ ollama } = {}) {
 
 const ANDROID = [
   '23/10/26, 9:12 pm - Messages and calls are end-to-end encrypted.',
-  '23/10/26, 9:13 pm - Mummy: Good night beta, take care ❤️',
+  '23/10/26, 9:13 pm - Mom: Good night beta, take care ❤️',
   '23/10/26, 9:14 pm - Ada: night maa',
-  '24/10/26, 8:02 am - Mummy: My OTP is 482913 dont share',
+  '24/10/26, 8:02 am - Mom: My OTP is 482913 dont share',
   '24/10/26, 8:05 am - Rohan: exam went badly, I failed the DBMS quiz',
   'and I am stressed',
-  '24/10/26, 8:06 am - Mummy: <Media omitted>',
+  '24/10/26, 8:06 am - Mom: <Media omitted>',
 ].join('\n');
 
 test('WhatsApp exports parse (Android + iOS), drop secrets and media, keep multi-line', () => {
   const { ingest } = fixture();
-  const { messages } = ingest.parseWhatsApp(Buffer.from(ANDROID), 'WhatsApp Chat with Mummy.txt');
+  const { messages } = ingest.parseWhatsApp(Buffer.from(ANDROID), 'WhatsApp Chat with Mom.txt');
   assert.equal(messages.length, 3);
-  assert.equal(messages[0].who, 'Mummy');
+  assert.equal(messages[0].who, 'Mom');
   assert.match(messages[2].text, /stressed$/);
   assert.ok(!messages.some((m) => /482913/.test(m.text)));
-  const ios = ingest.parseWhatsApp(Buffer.from('[23/10/26, 9:13:05 PM] Mummy: proud of you!'), 'chat.txt');
-  assert.equal(ios.messages[0].who, 'Mummy');
+  const ios = ingest.parseWhatsApp(Buffer.from('[23/10/26, 9:13:05 PM] Mom: proud of you!'), 'chat.txt');
+  assert.equal(ios.messages[0].who, 'Mom');
   assert.equal(new Date(ios.messages[0].at).getHours(), 21);
 });
 
@@ -71,7 +71,7 @@ test('WhatsApp ZIP exports are read', () => {
   // A one-file ZIP (deflate) built by hand.
   const data = Buffer.from(ANDROID);
   const comp = zlib.deflateRawSync(data);
-  const name = Buffer.from('WhatsApp Chat with Mummy.txt');
+  const name = Buffer.from('WhatsApp Chat with Mom.txt');
   const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8);
   local.writeUInt32LE(comp.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
   const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10);
@@ -82,7 +82,7 @@ test('WhatsApp ZIP exports are read', () => {
   end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(cdOffset, 16);
   const zip = Buffer.concat([local, name, comp, central, name, end]);
   const { chatName, messages } = ingest.parseWhatsApp(zip, 'x.zip');
-  assert.equal(chatName, 'Mummy');
+  assert.equal(chatName, 'Mom');
   assert.equal(messages.length, 3);
 });
 
@@ -99,16 +99,16 @@ test('ChatGPT exports keep only your own messages', () => {
 
 test('search, kind words and people come from the index; your own lines never count as warmth', () => {
   const { ingest, store } = fixture();
-  const { messages } = ingest.parseWhatsApp(Buffer.from(ANDROID), 'Mummy.txt');
+  const { messages } = ingest.parseWhatsApp(Buffer.from(ANDROID), 'Mom.txt');
   store.setSelfNames(['Ada']);
-  store.addSource('whatsapp', 'Mummy', messages);
+  store.addSource('whatsapp', 'Mom', messages);
   assert.equal(store.search('failed exam stressed')[0].who, 'Rohan');
   const anchors = store.anchors();
-  assert.equal(anchors[0].who, 'Mummy');
+  assert.equal(anchors[0].who, 'Mom');
   assert.ok(!anchors.some((a) => a.who === 'Ada'));
-  store.setCalls([{ name: 'Mummy', calls: 9, minutes: 120, last: '2026-11-20' }]);
-  assert.equal(store.people()[0].name, 'Mummy');
-  store.setMuted('Mummy', true);
+  store.setCalls([{ name: 'Mom', calls: 9, minutes: 120, last: '2026-11-20' }]);
+  assert.equal(store.people()[0].name, 'Mom');
+  store.setMuted('Mom', true);
   assert.equal(store.anchors().length, 0);
   const src = store.sources()[0];
   store.removeSource(src.id);
@@ -125,13 +125,21 @@ test('crisis language is caught (English and Hinglish), ordinary sadness is not'
   }
 });
 
+test('helplines follow the country, and an unknown one still gets somewhere to call', () => {
+  const { helplines, inWords } = require('../electron/services/harbor/helplines.cjs');
+  assert.equal(helplines('IN')[0].number, '14416');
+  assert.deepEqual(helplines('US').map(l => l.number), ['988', '911']);
+  assert.equal(helplines('XX').at(-1).number, '112');
+  assert.equal(inWords(helplines('GB')), 'Samaritans 116 123 or 999');
+});
+
 test('the prompt grounds in real records, cites them, and adds safety on crisis', async () => {
   let seen = null;
   const { ingest, store, companion } = fixture({ ollama: async (o) => { seen = o; return { ok: true, content: 'here', model: 'm' }; } });
-  store.addSource('whatsapp', 'Mummy', ingest.parseWhatsApp(Buffer.from(ANDROID), 'Mummy.txt').messages);
+  store.addSource('whatsapp', 'Mom', ingest.parseWhatsApp(Buffer.from(ANDROID), 'Mom.txt').messages);
   const r = await companion.reply([{ role: 'user', content: 'I failed again and want to die' }]);
   assert.equal(r.crisis, true);
-  assert.equal(r.helplines[0].number, '14416');
+  assert.ok(r.helplines.some(h => h.name === 'Emergency' && h.number));
   assert.match(seen.system, /SAFETY/);
   assert.match(seen.system, /\[1\]/);
   assert.match(seen.system, /never claim to be, or speak as, any real person/i);
@@ -139,11 +147,11 @@ test('the prompt grounds in real records, cites them, and adds safety on crisis'
 
 test('without the model, a low moment still gets helplines or a real kind word', async () => {
   const { ingest, store, companion } = fixture({ ollama: async () => ({ ok: false, error: 'offline' }) });
-  store.addSource('whatsapp', 'Mummy', ingest.parseWhatsApp(Buffer.from(ANDROID), 'Mummy.txt').messages);
+  store.addSource('whatsapp', 'Mom', ingest.parseWhatsApp(Buffer.from(ANDROID), 'Mom.txt').messages);
   const calm = await companion.reply([{ role: 'user', content: 'rough day' }]);
-  assert.match(calm.content, /Mummy once told you/);
+  assert.match(calm.content, /Mom once told you/);
   const crisis = await companion.reply([{ role: 'user', content: 'i want to end my life' }]);
-  assert.match(crisis.content, /14416/);
+  assert.match(crisis.content, /Please call .+ or \d+/);
 });
 
 test('Harbor only ever uses a model on this PC, never an Ollama cloud model', async () => {
@@ -156,7 +164,7 @@ test('Harbor only ever uses a model on this PC, never an Ollama cloud model', as
 
 test('invented memories are removed; real cited ones stay', () => {
   const { companion } = fixture();
-  const raw = 'That sounds heavy. I remember that rainy afternoon at the coffee shop [n]. Mummy told you "good night beta" [1]. You told me about the exam [2]. Breathe slowly.';
+  const raw = 'That sounds heavy. I remember that rainy afternoon at the coffee shop [n]. Mom told you "good night beta" [1]. You told me about the exam [2]. Breathe slowly.';
   const out = companion.sanitize(raw, 1);
   assert.doesNotMatch(out, /rainy|coffee|exam|\[n\]|\[2\]/);
   assert.match(out, /That sounds heavy\./);
@@ -164,19 +172,3 @@ test('invented memories are removed; real cited ones stay', () => {
   assert.match(out, /Breathe slowly\./);
 });
 
-test('Echo exports bring in memories and the intro, with relationship entries labelled', () => {
-  const { ingest, store } = fixture();
-  const exp = { type: 'echo_export', profile: { display_name: 'Sam', about: 'Student', hopes: 'sleep better' },
-    memories: [
-      { title: 'First hackathon win', text: 'We won the hackathon and I felt proud', date: '2025-03-02', kind: 'personal' },
-      { title: 'Us', text: 'Long calls every night', date: '', kind: 'relationship' },
-      { title: 'empty', text: ' ', kind: 'personal' },
-    ] };
-  const { items, displayName } = ingest.parseEcho(Buffer.from(JSON.stringify(exp)));
-  assert.equal(displayName, 'Sam');
-  assert.equal(items.length, 3);
-  assert.equal(items[2].who, 'relationship');
-  store.addSource('echo', 'Echo memories', items);
-  assert.equal(store.search('hackathon proud')[0].title, 'First hackathon win');
-  assert.throws(() => ingest.parseEcho(Buffer.from('{"x":1}')), /Not an Echo export/);
-});

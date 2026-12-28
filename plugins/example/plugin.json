@@ -1,0 +1,15 @@
+{
+  "api": 1,
+  "id": "example-college",
+  "name": "Example College",
+  "institution": "Example College",
+  "version": "1.0.0",
+  "author": "Your name",
+  "about": "Classes and assignments from the student portal",
+  "gives": ["classes", "tasks"],
+  "hosts": ["portal.example.edu"],
+  "signIn": { "url": "https://portal.example.edu/login", "home": "portal.example.edu", "pages": ["/login"] },
+  "options": [
+    { "key": "group", "label": "Lab group", "choices": [["", "Not set"], ["a", "Group A"], ["b", "Group B"]] }
+  ]
+}

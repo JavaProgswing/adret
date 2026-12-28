@@ -1,4 +1,4 @@
-// Apex — GitHub service. Uses the public REST API. An optional token stored
+// Adret — GitHub service. Uses the public REST API. An optional token stored
 // in settings as 'github.token' unlocks the 5000/hr rate limit. Rate-limit
 // errors surface as err.code === 'RATE_LIMIT' with resetAt (unix ms) so the
 // UI can show "waiting until Xm".
@@ -33,7 +33,7 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, Math.max(0, ms))); 
 function headers() {
   const h = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'apex-desktop',
+    'User-Agent': 'adret-desktop',
     'X-GitHub-Api-Version': '2022-11-28',
   };
   const tok = db.getSetting('github.token');
@@ -508,7 +508,7 @@ async function fetchRepoDetail(ref) {
 // Live commits for a single repo. Hits /repos/:owner/:repo/commits with an
 // optional `since` (ISO timestamp). Returns a compact array — sha, message,
 // author, date, html_url. Capped at `limit` so we don't hammer the API.
-async function fetchCommits(fullName, { since, until, limit = 20 } = {}) {
+async function fetchCommits(fullName, { since, until, limit = 20, strict = false } = {}) {
   if (!fullName) return [];
   const params = [`per_page=${Math.min(100, +limit || 20)}`];
   if (since) params.push(`since=${encodeURIComponent(since)}`);
@@ -525,9 +525,20 @@ async function fetchCommits(fullName, { since, until, limit = 20 } = {}) {
     }));
   } catch (err) {
     if (err.code === 'NOT_FOUND') return [];
-    if (err.code === 'RATE_LIMIT') throw err;
+    if (strict || err.code === 'RATE_LIMIT') throw err;
     return [];
   }
+}
+
+/**
+ * What changed in a repository lately. A push can go to another branch or hold older commits, so when
+ * nothing on the main branch falls in `days` this gives the latest ones instead, marked `older`.
+ */
+async function recentCommits(fullName, { days = 14, limit = 20 } = {}, read = fetchCommits) {
+  const since = new Date(Date.now() - Math.max(1, Math.min(90, +days || 14)) * 86400e3).toISOString();
+  const commits = await read(fullName, { since, limit: Math.max(5, Math.min(40, +limit || 20)), strict: true });
+  if (commits.length) return { commits, older: false };
+  return { commits: await read(fullName, { limit: 6, strict: true }), older: true };
 }
 
 // Single-commit detail (with file diffs). Used by the per-commit chat.
@@ -590,6 +601,7 @@ async function searchPublicRepos(query, { mode = "free", limit = 12 } = {}) {
 
 module.exports = {
   fetchUser, fetchRepos, fetchLanguages, fetchReadme, fetchRecentActivity,
-  fetchRepoDetail, findRepo, fetchTree, fetchFileContent, fetchCommits, fetchCommitDetail,
+  fetchRepoDetail, findRepo, fetchTree, fetchFileContent, recentCommits,
+  fetchCommits, fetchCommitDetail,
   syncPerson, syncAll, rateLimit, searchPublicRepos,
 };

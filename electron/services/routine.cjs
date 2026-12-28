@@ -338,7 +338,7 @@ async function syncNow() {
       {
         id: routineId,
         date,
-        name: "Apex daily routine",
+        name: "Adret daily routine",
         wake_time: wakeTime,
         sleep_time: sleepTime,
         objective_id: objectiveId,

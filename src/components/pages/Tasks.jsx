@@ -1,4 +1,5 @@
-import {Tile} from '../ui/Art.jsx';
+import {sure} from '../../lib/ask.js';
+import {Spot,Tile} from '../ui/Art.jsx';
 import {Options} from '../ui/Options.jsx';
 import {duration,useSessionLog} from '../../hooks/useSessionLog.js';
 import React, { useEffect, useMemo, useState } from "react";
@@ -42,13 +43,13 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
   const [kind, setKind] = useState(selectedKind);
   const [completed, setCompleted] = useState(false); // false / true / null(any)
   const [category, setCategory] = useState("");
-  const [q, setQ] = useState(()=>selectedKind==='task'?sessionStorage.getItem('apex.plannerSearch')||'':'');
+  const [q, setQ] = useState(()=>selectedKind==='task'?sessionStorage.getItem('adret.plannerSearch')||'':'');
   useEffect(()=>{
     if(selectedKind!=='task')return;
-    sessionStorage.removeItem('apex.plannerSearch');
-    const find=e=>{setQ(e.detail);setCompleted(false);setCategory('');sessionStorage.removeItem('apex.plannerSearch');};
-    window.addEventListener('apex:find-task',find);
-    return()=>window.removeEventListener('apex:find-task',find);
+    sessionStorage.removeItem('adret.plannerSearch');
+    const find=e=>{setQ(e.detail);setCompleted(false);setCategory('');sessionStorage.removeItem('adret.plannerSearch');};
+    window.addEventListener('adret:find-task',find);
+    return()=>window.removeEventListener('adret:find-task',find);
   },[selectedKind]);
   const [sortBy, setSortBy] = useState("priority");
   const [groupBy, setGroupBy] = useState("none");
@@ -107,8 +108,8 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
   }
   useEffect(() => {
     const onChanged = () => reload();
-    window.addEventListener("apex:tasks-changed", onChanged);
-    return () => window.removeEventListener("apex:tasks-changed", onChanged);
+    window.addEventListener("adret:tasks-changed", onChanged);
+    return () => window.removeEventListener("adret:tasks-changed", onChanged);
   });
   async function change(label, id, title, patch) {
     const r = await api.quick.edit({ label, changes: [{ id, title, patch }] });
@@ -141,13 +142,10 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
     setQ("");setCompleted(false);reload();
   }
 
-  // Clear all completed tasks of the current kind
-  async function clearCompleted() {
-    if (!confirm(`Remove all completed ${kind}s?`)) return;
-    const doneTasks = tasks.filter((t) => t.completed);
-    for (const t of doneTasks) {
-      await api.tasks.delete(t.id);
-    }
+  // Finished tasks are cleared by age, whatever the list is showing.
+  async function clearFinished(days, count) {
+    if (!await sure(`Delete ${count} finished ${count === 1 ? "task" : "tasks"}? Time spent stays, points from them go.`)) return;
+    await api.tidy.clearTasks({ days });
     reload();
   }
 
@@ -307,11 +305,13 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
           <button className="ghost small" onClick={()=>{close();setShowBrainDump(true);}}>AI inbox</button>
           <button className="ghost small" onClick={()=>{close();setShowTransfer(true);}}>Import / export</button>
           <button className="ghost small" onClick={()=>{close();importRoadmap();}}>Import roadmap</button>
-          <button className="ghost small" onClick={()=>{close();clearCompleted();}} disabled={!tasks.some(t=>t.completed)}>Clear completed</button>
+          <ClearFinished onPick={(days,n)=>{close();clearFinished(days,n);}}/>
         </>}</Options>
       </div>
       {tasks.length === 0 ? (
-        <div className="planner-blank">{q||category||completed!==false?<><span>No matching {kind}s.</span><button className="ghost small" onClick={()=>{setQ('');setCategory('');setCompleted(false);}}>Show open {kind}s</button></>:<><span>No open {kind}s.</span><button className="ghost small" onClick={()=>setCompleted(true)}>View completed</button></>}</div>
+        <div className="planner-blank">{q||category||completed!==false?<Spot name="lens" title={`No matching ${kind}s`} action={<button className="ghost small" onClick={()=>{setQ('');setCategory('');setCompleted(false);}}>Show open {kind}s</button>}/>
+          :<Spot name={{habit:'sprout',interest:'telescope'}[kind]||'summit'} title={{habit:'No habits yet',interest:'Curious about something?'}[kind]||'All clear'} action={<button className="ghost small" onClick={()=>setCompleted(true)}>View completed</button>}>
+            {{habit:'Add something small to do each day.',interest:'Keep the things you want to look into one day.'}[kind]}</Spot>}</div>
       ) : groupBy === "none" ? (
         <div className="card list-motion" ref={listRef}>
           {sorted.map((t) => (
@@ -398,7 +398,7 @@ function TaskRow({ t, lists, saveSteps, taskSeconds, onToggle, onEdit, onDelete,
         return { cls, txt };
       })()
     : null;
-  const startTimer=()=>{sessionStorage.setItem('apex.focusTask',String(t.id));go?.('focus');};
+  const startTimer=()=>{sessionStorage.setItem('adret.focusTask',String(t.id));go?.('focus');};
 
   return (
     <div data-row={t.id} className={"task-row" + (t.completed ? " done" : "")}>
@@ -584,4 +584,12 @@ function deadlineBucket(t) {
   if (d < dayAfter) return "Tomorrow";
   if (d < weekEnd) return "This week";
   return "Later";
+}
+
+function ClearFinished({onPick}){
+  const [n,setN]=useState(null);
+  useEffect(()=>{api.tidy.taskCounts().then(setN).catch(()=>{});},[]);
+  if(!n?.all)return null;
+  return [[30,'Delete done over a month ago',n.month],[7,'Delete done over a week ago',n.week],[0,'Delete all finished',n.all]].filter(([,,count],i,all)=>count>0&&count!==all[i+1]?.[2])
+    .map(([days,label,count])=><button type="button" className="ghost small danger" key={days} onClick={()=>onPick(days,count)}>{label} <small>{count}</small></button>);
 }

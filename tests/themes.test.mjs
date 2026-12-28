@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { THEME_PRESETS, presetFor, withAlpha } from "../src/lib/themes.js";
+import { THEME_PRESETS, contrast, presetFor, withAlpha } from "../src/lib/themes.js";
 
 test("every preset has an id, label, mode and a preview", () => {
   const ids = new Set();
@@ -23,10 +23,22 @@ test("presets that recolour surfaces set the full surface + text ramp", () => {
   }
 });
 
-test("presetFor falls back to the legacy dark/light mode", () => {
-  assert.equal(presetFor("nord").id, "nord");
-  assert.equal(presetFor(null, "light").id, "paper");
-  assert.equal(presetFor("nope", "dark").id, "graphite");
+test("every theme reads well on its own surfaces, without pure black or white text", () => {
+  for (const p of THEME_PRESETS.filter((x) => x.vars)) {
+    const v = p.vars, on = [v["--bg"], v["--bg-elev"], v["--bg-elev-2"]];
+    for (const bg of on) {
+      const ratio = (hex) => contrast(hex, bg);
+      assert.ok(ratio(v["--text"]) >= 10, `${p.id} text on ${bg}`);
+      assert.ok(ratio(v["--text-dim"]) >= 5.5, `${p.id} dim on ${bg}: ${ratio(v["--text-dim"])}`);
+      for (const k of ["--text-faint", "--accent", "--productive", "--rest", "--leisure", "--distraction"]) assert.ok(ratio(v[k]) >= 4.2, `${p.id} ${k} on ${bg}: ${ratio(v[k])}`);
+    }
+    assert.ok(!["#000000", "#ffffff"].includes(v["--text"]), p.id);
+  }
+});
+test("names from before still lead somewhere", () => {
+  for (const [was, now] of [["nord", "dark"], ["oled", "black"], ["paper", "light"], ["sand", "paper-warm"]]) assert.equal(presetFor(was).id, now);
+  assert.equal(presetFor(null, "light").id, "light");
+  assert.equal(presetFor("nope", "dark").id, "dark");
 });
 
 test("withAlpha appends a hex alpha", () => {

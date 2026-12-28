@@ -1,4 +1,4 @@
-// Windows draws its own grey list for a <select>. This shows an Apex menu instead, for every
+// Windows draws its own grey list for a <select>. This shows an Adret menu instead, for every
 // <select> in the app. The element stays the source of truth, so its onChange works as before.
 const OPEN_KEYS=new Set([' ','Enter','F4']);
 let menu=null;

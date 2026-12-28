@@ -24,11 +24,11 @@ function ZenStrictOverlay({ violation, mode, onDismiss }) {
   const [open, setOpen] = useState(false);
   const appName = prettyAppName(violation.foreground?.app) || "Blocked app";
   const locked = mode === "locked";
-  const quote = useMemo(() => globalThis.apexQuote(quotes), [violation]);
+  const quote = useMemo(() => globalThis.adretQuote(quotes), [violation]);
   // The top of the mountain is the end of this block.
   const scene = useMemo(() => {
     const { ends_at, planned_minutes } = violation.session, left = (Date.parse(ends_at) - Date.now()) / 60000;
-    return globalThis.apexSummit({ share: planned_minutes > 0 && left > 0 ? 1 - left / planned_minutes : 0 });
+    return globalThis.adretSummit({ share: planned_minutes > 0 && left > 0 ? 1 - left / planned_minutes : 0 });
   }, [violation]);
   useEffect(() => {
     setWait(3); setPuzzle(null); setOpen(false);

@@ -1,3 +1,4 @@
+import {sure,askText} from '../../lib/ask.js';
 import {Chevron} from '../ui/Options.jsx';
 import {Options} from '../ui/Options.jsx';
 import {Spot} from '../ui/Art.jsx';
@@ -59,7 +60,7 @@ function buildTree(list, sort) {
   return finish(root);
 }
 function loadOpenFolders() {
-  try { return new Set(JSON.parse(localStorage.getItem("apex.notes.openFolders") || "[]")); } catch { return new Set(); }
+  try { return new Set(JSON.parse(localStorage.getItem("adret.notes.openFolders") || "[]")); } catch { return new Set(); }
 }
 
 function firstLine(body) {
@@ -84,7 +85,7 @@ export default function Notes({go}) {
   useEffect(()=>{api.notes.vaultStatus().then(v=>setVault(v||{enabled:false})).catch(()=>setVault({enabled:false}));},[]);
   if(!vault)return null;
   if(!vault.enabled)return <NoteEditor go={go}/>;
-  return <VaultNotes onUnlink={async()=>{if(confirm('Unlink the vault? Your Markdown files are kept.'))setVault(await api.notes.clearVault()||{enabled:false});}}/>;
+  return <VaultNotes onUnlink={async()=>{if(await sure('Unlink the vault? Your Markdown files are kept.'))setVault(await api.notes.clearVault()||{enabled:false});}}/>;
 }
 
 function NoteEditor({go}) {
@@ -99,15 +100,15 @@ function NoteEditor({go}) {
   const [selId, setSelId] = useState(null);
   const [draft, setDraft] = useState(null); // { id, title, body, backlinks, tags, pinned }
   const [saveState, setSaveState] = useState("idle"); // idle | dirty | saving | saved | error
-  const [mode,setMode]=useState(()=>localStorage.getItem('apex.notes.mode')||'preview');
-  function changeMode(value){setMode(value);localStorage.setItem('apex.notes.mode',value);}
+  const [mode,setMode]=useState(()=>localStorage.getItem('adret.notes.mode')||'preview');
+  function changeMode(value){setMode(value);localStorage.setItem('adret.notes.mode',value);}
   const [stack,setStack]=useState([]);
   async function follow(id){
     if(selId&&selId!==id)setStack(prev=>[...prev.slice(-19),selId]);
     await open(id);
   } // edit | preview
   const [sort, setSort] = useState(() => {
-    try { return localStorage.getItem("apex.notes.sort") || "modified"; } catch { return "modified"; }
+    try { return localStorage.getItem("adret.notes.sort") || "modified"; } catch { return "modified"; }
   });
   const [openFolders, setOpenFolders] = useState(loadOpenFolders);
   const [vault, setVault] = useState({ enabled: false });
@@ -206,7 +207,7 @@ function NoteEditor({go}) {
     const request=++openRequest.current;
     const n = await api.notes.get(id);
     if (!n||request!==openRequest.current) return;
-    try{localStorage.setItem('apex.notes.lastOpen',String(n.id));}catch{}
+    try{localStorage.setItem('adret.notes.lastOpen',String(n.id));}catch{}
     setSelId(id);
     // Quick notes get their title from the first line; show the field empty
     // so it reads as the optional override it is.
@@ -215,8 +216,8 @@ function NoteEditor({go}) {
     setSaveState("idle");
   }
 
-  useEffect(()=>{try{const id=localStorage.getItem('apex.notes.lastOpen');if(id)open(id);}catch{}},[]);
-  useEffect(()=>{const selected=async event=>{if(!event.detail?.id)return;try{await open(event.detail.id);setMode('edit');setQuery('');setActiveTag(null);await reloadList();}catch(e){setListError(e.message);}};window.addEventListener('apex:note-open',selected);return()=>window.removeEventListener('apex:note-open',selected);},[flush,reloadList]);
+  useEffect(()=>{try{const id=localStorage.getItem('adret.notes.lastOpen');if(id)open(id);}catch{}},[]);
+  useEffect(()=>{const selected=async event=>{if(!event.detail?.id)return;try{await open(event.detail.id);setMode('edit');setQuery('');setActiveTag(null);await reloadList();}catch(e){setListError(e.message);}};window.addEventListener('adret:note-open',selected);return()=>window.removeEventListener('adret:note-open',selected);},[flush,reloadList]);
 
   async function newNote(title = "", folder = draft?.folder || "") {
     if (!(await flush())) return;
@@ -233,12 +234,12 @@ function NoteEditor({go}) {
 
   async function del() {
     if (!draft) return;
-    if (!confirm(`Delete “${draft.title || firstLine(draft.body) || "this note"}”?`)) return;
+    if (!await sure(`Delete “${draft.title || firstLine(draft.body) || "this note"}”?`)) return;
     if (!(await flush())) return;
     clearTimeout(saveTimer.current);
     pending.current = null;
     await api.notes.delete(draft.id);
-    openRequest.current++;try{localStorage.removeItem('apex.notes.lastOpen');}catch{}
+    openRequest.current++;try{localStorage.removeItem('adret.notes.lastOpen');}catch{}
     setDraft(null); setSelId(null);
     await reloadList(); await reloadTags();
   }
@@ -259,7 +260,7 @@ function NoteEditor({go}) {
     const found = (await api.notes.search(title, 10)) || [];
     const exact = found.find((n) => n.title.toLowerCase() === title.toLowerCase());
     if(exact)return follow(exact.id);
-    if(!confirm('Create the linked note “'+title+'”?'))return;
+    if(!await sure('Create the linked note “'+title+'”?'))return;
     return newNote(title);
   }
 
@@ -267,7 +268,7 @@ function NoteEditor({go}) {
     setOpenFolders((cur) => {
       const next = new Set(cur);
       if (open) next.add(path); else next.delete(path);
-      try { localStorage.setItem("apex.notes.openFolders", JSON.stringify([...next])); } catch { /* private window */ }
+      try { localStorage.setItem("adret.notes.openFolders", JSON.stringify([...next])); } catch { /* private window */ }
       return next;
     });
   }
@@ -279,10 +280,10 @@ function NoteEditor({go}) {
   }
   function pickSort(v) {
     setSort(v);
-    try { localStorage.setItem("apex.notes.sort", v); } catch { /* private window */ }
+    try { localStorage.setItem("adret.notes.sort", v); } catch { /* private window */ }
   }
   async function newFolder() {
-    const name = prompt("New folder (use / to nest, e.g. School/DBMS)");
+    const name = await askText("New folder",{placeholder:"School/DBMS"});
     if (!name || !name.trim()) return;
     await newNote("", name.trim());
   }
@@ -315,17 +316,17 @@ function NoteEditor({go}) {
 
   async function changeVault() {
     if(!(await flush()))return;
-    if(vault.enabled){if(!confirm('Unlink the vault? Your Markdown files are kept.'))return;setVault(await api.notes.clearVault()||{enabled:false});}
+    if(vault.enabled){if(!await sure('Unlink the vault? Your Markdown files are kept.'))return;setVault(await api.notes.clearVault()||{enabled:false});}
     else {const next=await api.notes.pickVault();if(!next?.enabled)return;setVault(next);}
-    openRequest.current++;try{localStorage.removeItem('apex.notes.lastOpen');}catch{}
+    openRequest.current++;try{localStorage.removeItem('adret.notes.lastOpen');}catch{}
     setDraft(null);setSelId(null);reloadList();reloadTags();
   }
-  async function askAboutNote(){if(!(await flush()))return;sessionStorage.setItem('apex.assistantStart',JSON.stringify({noteId:draft.id,message:'Help me understand and improve the selected note.'}));go?.('assistant');}
+  async function askAboutNote(){if(!(await flush()))return;sessionStorage.setItem('adret.assistantStart',JSON.stringify({noteId:draft.id,message:'Help me understand and improve the selected note.'}));go?.('assistant');}
   return (
-    <div className={`product-page notes-studio ${writingFocus?'library-hidden':''}`}>
-      <PageHeader eyebrow="Notes" actions={<><button type="button" className="ghost" aria-pressed={!writingFocus} onClick={()=>setWritingFocus(!writingFocus)}>{writingFocus?'Show library':'Hide library'}</button><button type="button" className="primary" onClick={()=>newNote()}>New note</button></>}/>
+    <div className={`product-page notes-studio ${writingFocus?'library-hidden':''} ${!(list.length>0||query||listLoading||listError||draft)?'first-note':''}`}>
+      <PageHeader eyebrow="Notes" actions={(list.length>0||draft)&&<><button type="button" className="ghost" aria-pressed={!writingFocus} onClick={()=>setWritingFocus(!writingFocus)}>{writingFocus?'Show library':'Hide library'}</button><button type="button" className="primary" onClick={()=>newNote()}>New note</button></>}/>
       <div className="note-studio-shell">
-        {!writingFocus&&<aside className="note-library" aria-label="Note library">
+        {!writingFocus&&(list.length>0||query||listLoading||listError||draft)&&<aside className="note-library" aria-label="Note library">
           <input className="note-library-search" type="search" placeholder={'Search '+list.length+' notes'} aria-label="Search notes" value={query} onChange={e=>setQuery(e.target.value)}/>
           <div className="note-library-sort"><select value={sort} onChange={e=>pickSort(e.target.value)} aria-label="Sort notes">{SORTS.map(o=><option key={o.key} value={o.key}>{o.label}</option>)}</select>
             <Options dots active={!!activeTag} label="Library options" width={270}>{close=><div className="note-library-menu">
@@ -337,15 +338,15 @@ function NoteEditor({go}) {
           <div className="note-library-list">
             {listLoading&&<p className="muted" role="status">Loading notes...</p>}
             {listError&&<p role="alert">{listError}<button className="ghost small" onClick={reloadList}>Retry</button></p>}
-            {!listLoading&&!listError&&!list.length&&<p className="note-library-empty">{query?'No matching notes.':'Your first idea belongs here.'}</p>}
+            {!listLoading&&!listError&&!list.length&&<p className="note-library-empty">{query?'No matching notes.':''}</p>}
             {(query.trim()||activeTag)?sortNotes(list,query.trim()?'relevance':sort).map(n=><NoteRow key={n.id} n={n} active={selId===n.id} onOpen={open} showFolder sort={sort}/>):(()=>{const tree=buildTree(list,sort);return <>{tree.folders.map(f=><FolderNode key={f.path} f={f} depth={0} openFolders={openFolders} setOpen={setFolderOpen} selId={selId} onOpen={open} onNew={folder=>newNote('',folder)} sort={sort}/>)}{tree.notes.map(n=><NoteRow key={n.id} n={n} active={selId===n.id} onOpen={open} sort={sort}/>)}</>;})()}
           </div>
         </aside>}
         <section className="note-document" aria-label="Note editor">
-          {!draft?<div className="note-welcome">{list.length&&!writingFocus?<Spot name="book"/>:list.length?<div className="note-resume"><h2>Recently edited</h2>{[...list].sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,5).map(n=><NoteRow key={n.id} n={n} active={false} onOpen={open} showFolder sort="updated"/>)}</div>:<p>No notes yet.</p>}</div>:<>
+          {!draft?<div className="note-welcome">{list.length&&!writingFocus?<Spot name="book"/>:list.length?<div className="note-resume"><h2>Recently edited</h2>{[...list].sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,5).map(n=><NoteRow key={n.id} n={n} active={false} onOpen={open} showFolder sort="updated"/>)}</div>:<Spot name="book" title="Your first note" action={<><button type="button" className="primary small" onClick={()=>newNote()}>New note</button>{!vault.enabled&&<button type="button" className="ghost small" onClick={changeVault}>Connect Obsidian</button>}</>}/>}</div>:<>
             <div className="note-document-toolbar"><div className="desk-row">
               {stack.length>0&&<button type="button" className="ghost small" aria-label="Previous note" onClick={()=>{open(stack.at(-1));setStack(a=>a.slice(0,-1));}}>←</button>}
-              <SegmentedTabs items={MODES} value={mode} onChange={changeMode} label="Note mode"/></div><div className="note-document-actions"><button type="button" className="ghost small" onClick={askAboutNote}>Ask Apex</button><Options dots label="Note options" width={320}><div className="note-document-details"><small>{wordCount} words · {draft.folder||'All notes'}</small><label>Move to folder<input list="note-folders" value={draft.folder||''} placeholder="All notes" onChange={e=>edit({folder:e.target.value})} onBlur={()=>{flush();if(draft.folder)openFolder(draft.folder);}}/></label><datalist id="note-folders">{[...new Set(list.map(n=>n.folder).filter(Boolean))].sort().map(f=><option key={f} value={f}/>)}</datalist><div><button type="button" className="ghost small" onClick={togglePin}>{draft.pinned?'Unpin note':'Pin note'}</button>{vault.enabled&&<button type="button" className="ghost small" onClick={async()=>{if(await flush())api.notes.openInObsidian(draft.id);}}>Open in Obsidian</button>}<button type="button" className="ghost small" onClick={del}>Delete note</button></div></div></Options></div></div>
+              <SegmentedTabs items={MODES} value={mode} onChange={changeMode} label="Note mode"/></div><div className="note-document-actions"><button type="button" className="ghost small" onClick={askAboutNote}>Ask about this</button><Options dots label="Note options" width={320}><div className="note-document-details"><small>{wordCount} words · {draft.folder||'All notes'}</small><label>Move to folder<input list="note-folders" value={draft.folder||''} placeholder="All notes" onChange={e=>edit({folder:e.target.value})} onBlur={()=>{flush();if(draft.folder)openFolder(draft.folder);}}/></label><datalist id="note-folders">{[...new Set(list.map(n=>n.folder).filter(Boolean))].sort().map(f=><option key={f} value={f}/>)}</datalist><div><button type="button" className="ghost small" onClick={togglePin}>{draft.pinned?'Unpin note':'Pin note'}</button>{vault.enabled&&<button type="button" className="ghost small" onClick={async()=>{if(await flush())api.notes.openInObsidian(draft.id);}}>Open in Obsidian</button>}<button type="button" className="ghost small" onClick={del}>Delete note</button></div></div></Options></div></div>
             <div className="note-manuscript">
               {mode==='preview'?<h2 className="note-read-title">{draft.title||firstLine(draft.body)||'Untitled'}</h2>:<textarea rows={1} className="note-document-title" value={draft.title} onChange={e=>edit({title:e.target.value.replace(/[\r\n]+/g,' ')})} placeholder={firstLine(draft.body)||'Untitled note'} aria-label="Note title"/>}
               <div className={'note-panes '+mode}>{mode!=='preview'&&<textarea ref={bodyRef} className="note-document-body" aria-label="Note body" value={draft.body} onChange={e=>edit({body:e.target.value})} onBlur={()=>flush()} placeholder="Begin anywhere. Link with [[Title]], tag with #topic, or add a checklist."/>}{mode!=='edit'&&<div className="note-rendered">{draft.body.trim()?renderMarkdown(draft.body,{vaultId:vault.enabled?draft.id:null,onLink:openByTitle,onTag:t=>{setWritingFocus(false);setActiveTag(t);setQuery('');},onTask:toggleTask}):<p className="muted">No text yet.</p>}</div>}</div>

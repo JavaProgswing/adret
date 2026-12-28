@@ -1,13 +1,13 @@
-// Apex — folder lock (distraction block).
+// Adret — folder lock (distraction block).
 //
 // A SOFT, fully reversible lock: while armed and the roadmap-goal threshold
 // isn't met, a poller kills any process whose executable lives under a locked
 // folder (e.g. D:\Games). It NEVER touches files — turning the lock off just
 // stops the poller. The lock auto-releases once enough roadmap goals are done.
 //
-// Enforcement runs only while Apex is open; it auto-resumes on launch (resume())
+// Enforcement runs only while Adret is open; it auto-resumes on launch (resume())
 // so a "hold" lock survives a restart. This is the same trust model as Zen —
-// Apex is the enforcement agent, not the OS.
+// Adret is the enforcement agent, not the OS.
 //
 // Windows-only (process enumeration uses Win32_Process via PowerShell, the same
 // shell-out convention as activityTracker.cjs). No-ops on other platforms.
@@ -23,10 +23,10 @@ const POLL_MS = 4000;
 const KILL_COOLDOWN_MS = 15000; // don't re-taskkill the same pid every tick
 
 // Never kill these (basename without extension, case-insensitive). Killing
-// explorer/csrss/dwm would crash the desktop; killing electron/apex would kill
+// explorer/csrss/dwm would crash the desktop; killing electron/adret would kill
 // the enforcer itself. Mirrors activityTracker's SYSTEM_PROCESS_RX intent.
 const PROTECTED_RX =
-  /^(explorer|csrss|smss|wininit|winlogon|services|lsass|dwm|fontdrvhost|svchost|taskmgr|electron|apex|conhost|runtimebroker|sihost|ctfmon|searchhost|searchapp|shellexperiencehost|startmenuexperiencehost|applicationframehost|lockapp|textinputhost|systemsettings)$/i;
+  /^(explorer|csrss|smss|wininit|winlogon|services|lsass|dwm|fontdrvhost|svchost|taskmgr|electron|adret|conhost|runtimebroker|sihost|ctfmon|searchhost|searchapp|shellexperiencehost|startmenuexperiencehost|applicationframehost|lockapp|textinputhost|systemsettings)$/i;
 
 let emit = null;
 let escalate = null;

@@ -11,21 +11,21 @@ module.exports = async function afterPack(context) {
   const exePath = path.join(context.appOutDir, exeName);
 
   if (!fs.existsSync(iconPath)) {
-    throw new Error(`[apex] Missing Windows icon at ${iconPath}`);
+    throw new Error(`[adret] Missing Windows icon at ${iconPath}`);
   }
   if (!fs.existsSync(exePath)) {
-    throw new Error(`[apex] Missing packaged executable at ${exePath}`);
+    throw new Error(`[adret] Missing packaged executable at ${exePath}`);
   }
 
   const rceditPath = findRcedit();
   if (!rceditPath) {
     throw new Error(
-      "[apex] Could not find rcedit-x64.exe in the electron-builder cache. " +
+      "[adret] Could not find rcedit-x64.exe in the electron-builder cache. " +
       "Run electron-builder once so it can populate winCodeSign, then retry.",
     );
   }
 
-  console.log(`[apex] Stamping Windows executable icon with ${path.relative(projectDir, iconPath)}`);
+  console.log(`[adret] Stamping Windows executable icon with ${path.relative(projectDir, iconPath)}`);
   execFileSync(
     rceditPath,
     [
@@ -36,10 +36,10 @@ module.exports = async function afterPack(context) {
       iconPath,
       "--set-version-string",
       "ProductName",
-      "Apex",
+      context.packager.appInfo.productName,
       "--set-version-string",
       "FileDescription",
-      "Apex",
+      context.packager.appInfo.productName,
     ],
     { stdio: "inherit" },
   );

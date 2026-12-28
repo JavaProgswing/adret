@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { intent, isQuestion, rows } from "../src/lib/quick-bar.mjs";
+import { due, intent, isQuestion, mark, rows } from "../src/lib/quick-bar.mjs";
 import { THEME_PRESETS, buttonFill, contrast, legible, luminance } from "../src/lib/themes.js";
 const parse = createRequire(import.meta.url)("../electron/services/quick-parse.cjs");
 const now = new Date(2026, 11, 26, 10, 0);
@@ -53,4 +53,36 @@ test('the main button is readable in every theme', () => {
   }
   assert.equal(buttonFill('#fbbf24'), '#fbbf24');
   assert.equal(buttonFill('red'), 'red');
+});
+
+test("a colour made legible keeps its hue", () => {
+  const spread = (hex) => { const n = hex.slice(1).match(/../g).map((x) => parseInt(x, 16)); return Math.max(...n) - Math.min(...n); };
+  for (const tint of ["#8ac4ff", "#62c48d", "#ff9a6c", "#eeb062"]) {
+    const dark = legible(tint, ["#ffffff", "#f4f6f8"]);
+    assert.ok(contrast(dark, "#f4f6f8") >= 4.2 && spread(dark) > 80, `${tint} became ${dark}`);
+  }
+});
+test("a deadline reads as a day, and a missed one says so", () => {
+  const at = (d, h = 18) => new Date(2026, 11, d, h).toISOString();
+  assert.match(due(at(26), now), /^Due today/);
+  assert.match(due(at(27), now), /^Due tomorrow/);
+  assert.match(due(at(29), now), /^Due Tuesday/);
+  assert.match(due(at(20), now), /^Was due/);
+});
+test("the letters that matched are marked, and nothing is lost", () => {
+  assert.deepEqual(mark("Two graph problems", "graph"), [["Two ", false], ["graph", true], [" problems", false]]);
+  assert.deepEqual(mark("Plain", "zzz"), [["Plain", false]]);
+});
+test("each group has one heading, and a suggested task is not listed twice", () => {
+  const soon = new Date(Date.now() + 864e5).toISOString();
+  const list = rows({ text: "", found: { rows: [{ kind: "task", id: 1, title: "Report", deadline: soon }, { kind: "task", id: 2, title: "Slides", deadline: soon }], tips: [{ title: "Report is due", start: { task_id: 1, minutes: 50 } }] } });
+  const heads = list.map((r) => r.head).filter(Boolean);
+  assert.equal(new Set(heads).size, heads.length);
+  assert.ok(!list.some((r) => r.title === "Report"));
+});
+test("a question box takes its button from the question", async () => {
+  const { split, verb } = await import("../src/lib/ask.js");
+  assert.deepEqual(split("Delete this class? Tasks stay."), { title: "Delete this class?", detail: "Tasks stay." });
+  assert.equal(verb("Delete this class?"), "Delete");
+  assert.equal(verb("Start again?"), "Yes");
 });

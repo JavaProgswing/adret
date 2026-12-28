@@ -1,4 +1,4 @@
-// Apex — desktop active-window tracker.
+// Adret — desktop active-window tracker.
 //
 // Polls the foreground window every ~30 seconds and rolls up contiguous
 // same-(app,window_title) samples into a single activity_sessions row.
@@ -14,6 +14,9 @@ const routine = require('./routine.cjs');
 const foregroundProbe = require('./foregroundProbe.cjs');
 
 const attention = require('./attention.cjs');
+// The log is kept for good, so titles of private windows, mail, chats, banking
+// and sign-in pages are never written to it.
+const savedTitle = (s) => attention.titleHidden({ exe: s.app, title: s.title || '' }) ? 'Window title hidden' : s.title;
 const POLL_MS = 30_000;
 
 // Idle detection: after this many seconds without keyboard/mouse input the
@@ -50,7 +53,7 @@ $sig = @"
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
-public class ApexForeground {
+public class AdretForeground {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -59,20 +62,20 @@ public class ApexForeground {
 }
 "@
 Add-Type -TypeDefinition $sig -Language CSharp
-$h = [ApexForeground]::GetForegroundWindow()
+$h = [AdretForeground]::GetForegroundWindow()
 if ($h -eq [IntPtr]::Zero) { throw 'No foreground handle' }
-$root = [ApexForeground]::GetAncestor($h, 3)
+$root = [AdretForeground]::GetAncestor($h, 3)
 if ($root -eq [IntPtr]::Zero) { $root = $h }
 $procId = [uint32]0
-[ApexForeground]::GetWindowThreadProcessId($root, [ref]$procId) | Out-Null
-if (-not $procId) { [ApexForeground]::GetWindowThreadProcessId($h, [ref]$procId) | Out-Null }
+[AdretForeground]::GetWindowThreadProcessId($root, [ref]$procId) | Out-Null
+if (-not $procId) { [AdretForeground]::GetWindowThreadProcessId($h, [ref]$procId) | Out-Null }
 $proc = Get-Process -Id $procId -ErrorAction Stop
 $title = ''
 foreach ($handle in @($root, $h)) {
-  $len = [ApexForeground]::GetWindowTextLength($handle)
+  $len = [AdretForeground]::GetWindowTextLength($handle)
   if ($len -gt 0) {
     $sb = New-Object System.Text.StringBuilder ($len + 2)
-    [ApexForeground]::GetWindowText($handle, $sb, $sb.Capacity) | Out-Null
+    [AdretForeground]::GetWindowText($handle, $sb, $sb.Capacity) | Out-Null
     $title = $sb.ToString()
     if (-not [string]::IsNullOrWhiteSpace($title)) { break }
   }
@@ -156,7 +159,7 @@ function inferCategory(exe, title) {
   if (intentionalResearch) return 'productive';
   const workChat =
     /(slack|teams|discord)/.test(lower) &&
-    /(meeting|standup|class|course|project|assignment|github|pull request|pr |issue|nexttech|srm|lab|study)/.test(lower);
+    /(meeting|standup|class|course|project|assignment|github|pull request|pr |issue|lab|study)/.test(lower);
   if (workChat) return 'productive';
   if (/\b(youtube|twitch|reddit|instagram|tiktok|netflix|prime video)\b/.test(lower))return 'distraction';
   const rules = [
@@ -356,7 +359,7 @@ async function tickPresence() {
         date: toIsoDate(new Date(s.startedAt)),
         source: 'desktop-open',
         app: s.app,
-        window_title: s.title,
+        window_title: savedTitle(s),
         category: s.category,
         started_at: new Date(s.startedAt).toISOString(),
         ended_at: new Date(now).toISOString(),
@@ -376,7 +379,7 @@ function finalisePresenceSession(s, now) {
       date: toIsoDate(new Date(s.startedAt)),
       source: 'desktop-open',
       app: s.app,
-      window_title: s.title,
+      window_title: savedTitle(s),
       category: s.category,
       started_at: new Date(s.startedAt).toISOString(),
       ended_at: ended.toISOString(),
@@ -467,7 +470,7 @@ async function tick() {
           date: toIsoDate(started),
           source: 'desktop',
           app: currentSession.app,
-          window_title: currentSession.title,
+          window_title: savedTitle(currentSession),
           category: currentSession.category,
           started_at: started.toISOString(),
           ended_at: new Date(now).toISOString(),
@@ -512,7 +515,7 @@ function rollover(now) {
       date: toIsoDate(started),
       source: 'desktop',
       app: currentSession.app,
-      window_title: currentSession.title,
+      window_title: savedTitle(currentSession),
       category: currentSession.category,
       started_at: started.toISOString(),
       ended_at: ended.toISOString(),

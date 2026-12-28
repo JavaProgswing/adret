@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
-// Apex renderer. Output goes to ./dist which Electron loads in prod.
+// Adret renderer. Output goes to ./dist which Electron loads in prod.
 export default defineConfig({
   plugins: [react()],
   root: ".",

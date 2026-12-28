@@ -1,28 +1,26 @@
-// Apex — backup/restore. Local-first app means YOU own the data, so we make
+// Adret — backup/restore. Local-first app means YOU own the data, so we make
 // it trivial to take it with you.
-// Export: copies apex.sqlite to a user-chosen location (with WAL checkpoint).
-// Import: replaces apex.sqlite from a user-chosen file.
+// Export: copies adret.sqlite to a user-chosen location (with WAL checkpoint).
+// Import: replaces adret.sqlite from a user-chosen file.
 
-const path = require("node:path");
 const fs = require("node:fs");
 const { app, dialog, BrowserWindow } = require("electron");
 const db = require("./db.cjs");
 
 function sqlitePath() {
-  // Must match db.cjs: Documents/Apex/apex.sqlite
-  return path.join(app.getPath("documents"), "Apex", "apex.sqlite");
+  return db.dbPath();
 }
 
 async function exportDb() {
   // Checkpoint WAL so the .sqlite file is complete on disk before we copy.
   try {
     db._db().pragma("wal_checkpoint(TRUNCATE)");
-  } catch (e) {
+  } catch {
     /* ignore */
   }
 
   const now = new Date();
-  const defaultName = `apex-backup-${now.toISOString().slice(0, 10)}.sqlite`;
+  const defaultName = `adret-backup-${now.toISOString().slice(0, 10)}.sqlite`;
   const res = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow(), {
     defaultPath: defaultName,
     filters: [{ name: "SQLite", extensions: ["sqlite", "db"] }],
@@ -55,8 +53,8 @@ async function importDb() {
       cancelId: 0,
       title: "Replace database?",
       message:
-        "This will REPLACE your current Apex database with the file you selected.",
-      detail: `From: ${src}\nThe current DB will be backed up next to it as apex-prev.sqlite.\nApex will quit; relaunch it after.`,
+        "This will REPLACE your current data with the file you selected.",
+      detail: `From: ${src}\nThe current DB will be backed up next to it as adret-prev.sqlite.\nAdret will quit; relaunch it after.`,
     },
   );
   if (confirm.response !== 1) return { ok: false, canceled: true };

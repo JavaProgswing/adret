@@ -11,6 +11,8 @@ function terms(text){
   const all=words(text).slice(0,12),kept=all.filter(w=>!FILLER.has(w));
   return kept.length?kept:all;
 }
+/** "bookings" and "booking" both find "book". */
+const root=w=>w.length>5?w.replace(/(?:ings?|ies|ed|es|s)$/,''):w.length>3?w.replace(/s$/,''):w;
 /** 0 when a word is missing. Titles beat details, and starts of words beat middles. */
 function score(list,title,extra=''){
   const name=String(title||'').toLowerCase(),rest=String(extra||'').toLowerCase();
@@ -107,9 +109,22 @@ async function find(text){
 }
 /** Matching rows for a question, loosened word by word until something fits. */
 async function evidence(question,{noteText=false}={}){
-  let list=terms(question).filter(w=>w.length>2).sort((a,b)=>b.length-a.length).slice(0,5),rows=[];
-  while(list.length&&!rows.length){rows=await search(list.join(' '),{limit:6,withBody:true});list=list.slice(0,-1);}
+  const list=[...new Set(terms(question).filter(w=>w.length>2).map(root))].slice(0,8);
+  let rows=list.length?await search(list.join(' '),{limit:6,withBody:true}):[];
+  if(!rows.length&&list.length){
+    // No row has every word. Take each word alone; a word few rows have says more.
+    const seen=new Map();
+    for(const word of list){
+      const hits=await search(word,{limit:12,withBody:true});
+      for(const row of hits){
+        const key=row.kind+':'+row.id,old=seen.get(key)||{...row,score:0};
+        old.score+=(1+Math.min(row.score,12)/24)/Math.sqrt(hits.length);seen.set(key,old);
+      }
+    }
+    rows=[...seen.values()].sort((a,b)=>b.score-a.score);
+    rows=rows.filter(x=>x.score>=rows[0].score*.45).slice(0,5);
+  }
   return rows.map(r=>({type:r.kind,title:String(r.title).slice(0,120),detail:String(r.detail||'').slice(0,160),...(r.due?{due:r.due}:{}),
     ...(r.done?{done:true}:{}),...(noteText&&r.body?{text:r.body.slice(0,900)}:{})}));
 }
-module.exports={find,search,evidence,terms,score};
+module.exports={find,search,evidence,terms,score,root};

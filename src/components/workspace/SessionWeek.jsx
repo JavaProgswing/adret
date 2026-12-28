@@ -23,6 +23,7 @@ export default function SessionWeek({timer,end,date,onChange}){
     const total=Object.values(times).reduce((n,t)=>n+t,0);
     return {day,d,times,total};
   });
+  if(!days.some(d=>d.total))return null;
   const max=Math.max(1,...days.map(d=>d.total));
   return <section aria-label="Time by day" className="session-week">
     <div className="block-between"><h2>{end===localDay()?'Last 7 days':'7 days ending '+new Date(end+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'})}</h2><div>{kinds.map(k=><span key={k} data-kind={k}>{names[k]} · {duration(totals[k])}</span>)}</div></div>

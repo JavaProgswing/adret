@@ -1,41 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- System parts (dialogs, date pickers, bars) in the colours of Themes.kt. -->
 <resources>
-    <style name="ApexMobileTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="AdretBlack" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">@color/apex_bg</item>
-        <item name="android:colorAccent">@color/apex_accent</item>
-        <item name="android:navigationBarColor">@color/apex_bg</item>
-        <item name="android:statusBarColor">@color/apex_bg</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:colorBackgroundFloating">#1B1B1E</item>
+        <item name="android:textColorPrimary">#E5E6E9</item>
+        <item name="android:textColorSecondary">#B2B5BC</item>
+        <item name="android:colorAccent">#93B4EC</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:alertDialogTheme">@style/ApexDialog</item>
-        <item name="android:popupMenuStyle">@style/ApexPopup</item>
+        <item name="android:alertDialogTheme">@style/AdretBlackDialog</item>
+        <item name="android:datePickerDialogTheme">@style/AdretBlackDialog</item>
+        <item name="android:timePickerDialogTheme">@style/AdretBlackDialog</item>
     </style>
-    <style name="ApexPaperTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F5F6F8</item>
-        <item name="android:colorAccent">#245D98</item>
-        <item name="android:statusBarColor">#F5F6F8</item>
-        <item name="android:navigationBarColor">#F5F6F8</item>
+    <style name="AdretBlackDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_card</item>
+        <item name="android:colorBackgroundFloating">#1B1B1E</item>
+        <item name="android:colorBackground">#1B1B1E</item>
+        <item name="android:colorControlHighlight">#3B3B41</item>
+        <item name="android:textColorPrimary">#E5E6E9</item>
+        <item name="android:textColorSecondary">#B2B5BC</item>
+        <item name="android:colorAccent">#93B4EC</item>
+        <item name="android:buttonBarButtonStyle">@style/AdretDialogButton</item>
+    </style>
+    <style name="AdretDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#16171A</item>
+        <item name="android:colorBackground">#16171A</item>
+        <item name="android:colorBackgroundFloating">#292B30</item>
+        <item name="android:textColorPrimary">#E5E6E9</item>
+        <item name="android:textColorSecondary">#B2B5BC</item>
+        <item name="android:colorAccent">#93B4EC</item>
+        <item name="android:statusBarColor">#16171A</item>
+        <item name="android:navigationBarColor">#16171A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:alertDialogTheme">@style/AdretDarkDialog</item>
+        <item name="android:datePickerDialogTheme">@style/AdretDarkDialog</item>
+        <item name="android:timePickerDialogTheme">@style/AdretDarkDialog</item>
+    </style>
+    <style name="AdretDarkDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_card</item>
+        <item name="android:colorBackgroundFloating">#292B30</item>
+        <item name="android:colorBackground">#292B30</item>
+        <item name="android:colorControlHighlight">#4A4D55</item>
+        <item name="android:textColorPrimary">#E5E6E9</item>
+        <item name="android:textColorSecondary">#B2B5BC</item>
+        <item name="android:colorAccent">#93B4EC</item>
+        <item name="android:buttonBarButtonStyle">@style/AdretDialogButton</item>
+    </style>
+    <style name="AdretLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F6F6F7</item>
+        <item name="android:colorBackground">#F6F6F7</item>
+        <item name="android:colorBackgroundFloating">#FFFFFF</item>
+        <item name="android:textColorPrimary">#1F2125</item>
+        <item name="android:textColorSecondary">#53565E</item>
+        <item name="android:colorAccent">#2F5FAE</item>
+        <item name="android:statusBarColor">#F6F6F7</item>
+        <item name="android:navigationBarColor">#F6F6F7</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:alertDialogTheme">@style/ApexPaperDialog</item>
-        <item name="android:popupMenuStyle">@style/ApexPaperPopup</item>
+        <item name="android:alertDialogTheme">@style/AdretLightDialog</item>
+        <item name="android:datePickerDialogTheme">@style/AdretLightDialog</item>
+        <item name="android:timePickerDialogTheme">@style/AdretLightDialog</item>
     </style>
-    <style name="ApexDialog" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:windowBackground">@drawable/dialog_graphite</item>
-        <item name="android:buttonBarButtonStyle">@style/ApexDialogButton</item>
-        <item name="android:colorAccent">@color/apex_accent</item>
+    <style name="AdretLightDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_card</item>
+        <item name="android:colorBackgroundFloating">#FFFFFF</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:colorControlHighlight">#E0E1E4</item>
+        <item name="android:textColorPrimary">#1F2125</item>
+        <item name="android:textColorSecondary">#53565E</item>
+        <item name="android:colorAccent">#2F5FAE</item>
+        <item name="android:buttonBarButtonStyle">@style/AdretDialogButton</item>
     </style>
-    <style name="ApexPaperDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
-        <item name="android:windowBackground">@drawable/dialog_paper</item>
-        <item name="android:buttonBarButtonStyle">@style/ApexDialogButton</item>
-        <item name="android:colorAccent">#245D98</item>
+    <style name="AdretWarm" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F2EFE4</item>
+        <item name="android:colorBackground">#F2EFE4</item>
+        <item name="android:colorBackgroundFloating">#FFFCF0</item>
+        <item name="android:textColorPrimary">#282726</item>
+        <item name="android:textColorSecondary">#575653</item>
+        <item name="android:colorAccent">#205EA6</item>
+        <item name="android:statusBarColor">#F2EFE4</item>
+        <item name="android:navigationBarColor">#F2EFE4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:alertDialogTheme">@style/AdretWarmDialog</item>
+        <item name="android:datePickerDialogTheme">@style/AdretWarmDialog</item>
+        <item name="android:timePickerDialogTheme">@style/AdretWarmDialog</item>
     </style>
-    <style name="ApexPopup" parent="@android:style/Widget.Material.PopupMenu">
-        <item name="android:popupBackground">@drawable/popup_graphite</item>
+    <style name="AdretWarmDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_card</item>
+        <item name="android:colorBackgroundFloating">#FFFCF0</item>
+        <item name="android:colorBackground">#FFFCF0</item>
+        <item name="android:colorControlHighlight">#DEDACB</item>
+        <item name="android:textColorPrimary">#282726</item>
+        <item name="android:textColorSecondary">#575653</item>
+        <item name="android:colorAccent">#205EA6</item>
+        <item name="android:buttonBarButtonStyle">@style/AdretDialogButton</item>
     </style>
-    <style name="ApexPaperPopup" parent="@android:style/Widget.Material.Light.PopupMenu">
-        <item name="android:popupBackground">@drawable/popup_paper</item>
-    </style>
-    <style name="ApexDialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+    <!-- What the system draws before the app is up. -->
+    <style name="AdretMobileTheme" parent="@style/AdretDark" />
+    <style name="AdretDialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
         <item name="android:textAllCaps">false</item>
         <item name="android:minWidth">72dp</item>
     </style>

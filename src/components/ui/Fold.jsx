@@ -3,7 +3,7 @@ import {reducedMotion} from '../../lib/celebrate.js';
 
 // Keep drafts mounted while closed. Only the open preference is persisted.
 export default function Fold({name,title,summary,children,initial=false,className=''}) {
-  const id=useId(),key='apex.fold.'+name,body=useRef(null),moving=useRef(null);
+  const id=useId(),key='adret.fold.'+name,body=useRef(null),moving=useRef(null);
   const [open,setOpen]=useState(()=>{
     try {const value=localStorage.getItem(key);return value===null?initial:value==='1';}catch{return initial;}
   });

@@ -37,19 +37,24 @@ function pieces(text){
 const bare=text=>String(text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
 /** True while a reply is data and not words. */
 const isData=text=>/^(?:\{\s*(?:"|\}|$)|\[\s*(?:\{|"|\]|$))/.test(bare(text));
+/** Small models close a full answer with "Nothing saved mentions that." It only means something on its own. */
+function trim(text){
+  const rest=text.replace(/\s*(?:nothing|no) saved(?: \w+)?(?: here)? mentions? (?:it|that|this|any of (?:it|that|this))\.?\s*$/i,'').trim();
+  return rest.length>=20?rest:text;
+}
 /** The reply in words. `question` is checked because some people do ask for JSON. */
 function plain(text,question=''){
   const raw=String(text||'').trim();
-  if(!isData(raw)||/\bjson\b/i.test(question))return raw;
+  if(!isData(raw)||/\bjson\b/i.test(question))return trim(raw);
   const body=bare(raw);
   let row;
   try{row=JSON.parse(body);}catch{row=pieces(body);}
   return sentence(row)||'I could not work that out. Try asking it another way.';
 }
 
-const HELLO=/^(?:hi+|hey+|hello+|yo+|hola|sup|namaste|good (?:morning|afternoon|evening))(?: (?:there|apex|again))?[\s!.,?]*$/i;
-const THANKS=/^(?:thanks?|thank you|thx|ty|tysm|cheers)(?: (?:so much|a lot|apex))?[\s!.]*$/i;
-const BYE=/^(?:bye+|goodbye|good night|gn|see (?:you|ya)|cya)(?: apex)?[\s!.]*$/i;
+const HELLO=/^(?:hi+|hey+|hello+|yo+|hola|sup|namaste|good (?:morning|afternoon|evening))(?: (?:there|adret|again))?[\s!.,?]*$/i;
+const THANKS=/^(?:thanks?|thank you|thx|ty|tysm|cheers)(?: (?:so much|a lot|adret))?[\s!.]*$/i;
+const BYE=/^(?:bye+|goodbye|good night|gn|see (?:you|ya)|cya)(?: adret)?[\s!.]*$/i;
 const FINE=/^(?:ok(?:ay)?|k|cool|nice|great|got it|perfect|alright)[\s!.]*$/i;
 /** Greetings need no model. `next` adds what to do now, when tasks may be read. */
 function smallTalk(message,next=()=>''){

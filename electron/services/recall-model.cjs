@@ -1,4 +1,4 @@
-// Apex Recall — model routing (P3). Decides whether a window's recap is produced
+// Adret Recall — model routing (P3). Decides whether a window's recap is produced
 // locally (Ollama vision / text) or in the cloud (Gemini), and owns the prompts.
 //   recall.model setting: "auto" | "local" | "cloud"
 //     auto  → local first; escalate to Gemini if local fails, OR cloud-first for
@@ -42,6 +42,7 @@ async function testGeminiKey() {
 // ── prompts ──────────────────────────────────────────────────────────────────
 // `task` (set for focus-guard sessions) turns the recap into a post-task
 // review: same factual summary, plus an explicit on-track verdict + a nudge.
+const TO_THEM = 'Write to them as "you" ("You opened…"), never "the user".';
 function reviewTail(task) {
   if (!task) return "";
   return `\n\nThe user had set out to work on: "${task}". ` +
@@ -60,7 +61,7 @@ function visionPrompt(span, frameCount, transcript, task) {
     `These ${frameCount} screenshots are keyframes captured between ${span} on one desktop, ` +
     `in chronological order. Summarize what the user was actually doing across this window: ` +
     `the main apps/sites, the tasks or topics, and whether it read as focused work or distraction. ` +
-    `Be concrete and brief (3–5 sentences). Do not invent detail you cannot see.` +
+    `${TO_THEM} Be concrete and brief (3–5 sentences). Do not invent detail you cannot see.` +
     audioClause(transcript) + reviewTail(task)
   );
 }
@@ -84,13 +85,13 @@ async function localRecap(args) {
   });
 }
 
-async function cloudRecap({ frames, transcript, audio, span, task }) {
+async function cloudRecap({ frames, transcript, audio, span, task, known }) {
   const key = geminiKey();
   if (!key) return { ok: false, error: "no Gemini key" };
   const model = geminiModel();
-  const prompt = frames.length
+  const prompt = (known ? `The PC's own log of this time, which is accurate:\n${known}\n\n` : "") + (frames.length
     ? visionPrompt(span, frames.length, transcript, task)
-    : audioOnlyPrompt(span, transcript, task);
+    : audioOnlyPrompt(span, transcript, task));
   const r = await gemini.generate({
     apiKey: key, model, prompt,
     imagesBase64: frames,
@@ -101,7 +102,7 @@ async function cloudRecap({ frames, transcript, audio, span, task }) {
 }
 
 // recap({ frames:[b64], transcript, audio, span, deep, task }) → { ok, summary, model }
-async function recap({ frames = [], transcript = "", audio = null, span, deep = false, task = null, signal }) {
+async function recap({ frames = [], transcript = "", audio = null, span, deep = false, task = null, known = "", signal }) {
   const mode = setting("recall.model") || "auto";
   // Default = CLOUD-FIRST for speed: Gemini Flash-Lite recaps in ~1–2s vs the
   // local VLM's minute-plus, so when a key is set, auto routes cloud→local.
@@ -121,15 +122,15 @@ async function recap({ frames = [], transcript = "", audio = null, span, deep = 
     if (signal?.aborted) return { ok: false, summary: 'Summary failed: recap timed out or cancelled', model: null };
     if (route === "cloud" && !hasGeminiKey()) { lastErr = "no Gemini key"; continue; }
     let r = route === "cloud"
-      ? await cloudRecap({ frames, transcript, audio, span, task })
-      : await localRecap({ frames, transcript, span, task, signal });
+      ? await cloudRecap({ frames, transcript, audio, span, task, known })
+      : await localRecap({ frames, transcript, span, task, known, signal });
     // One retry on a transient connection blip ("fetch failed" = couldn't
     // reach Ollama/Gemini) before giving up on this route + falling through.
     if (!r.ok && /fetch failed|ECONNREFUSED|ETIMEDOUT|network/i.test(r.error || "")) {
       await new Promise((res) => setTimeout(res, 800));
       r = route === "cloud"
-        ? await cloudRecap({ frames, transcript, audio, span, task })
-        : await localRecap({ frames, transcript, span, task, signal });
+        ? await cloudRecap({ frames, transcript, audio, span, task, known })
+        : await localRecap({ frames, transcript, span, task, known, signal });
     }
     if (r.ok) return r;
     // Friendlier message for the common local case.

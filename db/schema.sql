@@ -1,4 +1,4 @@
--- Apex schema. Applied on first boot by electron/services/db.cjs.
+-- Adret schema. Applied on first boot by electron/services/db.cjs.
 -- IMPORTANT: use IF NOT EXISTS on everything — this file runs on every launch.
 -- Column-level migrations for pre-existing DBs live in db.cjs runMigrations().
 
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   priority INTEGER DEFAULT 3,            -- 1 (urgent) .. 5 (someday)
   deadline TEXT,                         -- ISO datetime
   category TEXT,                         -- DSA / Academics / Project / Personal / …
-  course_code TEXT,                      -- e.g. '21CSC204J' for schedule-linked tasks
+  course_code TEXT,                      -- e.g. 'CS204' for schedule-linked tasks
   tags TEXT,                             -- JSON array
   estimated_minutes INTEGER,
   completed INTEGER DEFAULT 0,
@@ -81,28 +81,28 @@ CREATE TABLE IF NOT EXISTS weekly_goals (
 );
 
 -- ────────────────────────────────────────────────────────────────────────────
--- College schedule: 5 day orders → N periods each.
--- Seeded on first boot from AcademiaScraper/data/timetable.json if the path
--- is set. Otherwise it starts empty.
+-- College schedule: 5 day orders → N periods each. Added by hand, from a
+-- picture, or by a plugin (services/plugins.cjs).
 -- ────────────────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS classes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   day_order INTEGER NOT NULL,            -- 1..5 rotating, 6..12 Monday through Sunday
   period INTEGER,                        -- 1..10 ordering within a day
-  slot TEXT,                             -- 'A','B','F','G','P6',… (from SRM)
+  slot TEXT,                             -- 'A','B','F','G','P6',… from the college
   subject TEXT NOT NULL,                 -- short name shown in UI
-  code TEXT,                             -- course code (e.g. '21CSC204J')
+  code TEXT,                             -- course code (e.g. 'CS204')
   room TEXT,                             -- e.g. 'TP 205'
   faculty TEXT,                          -- full name with employee id
   start_time TEXT NOT NULL,              -- 'HH:MM' 24h
   end_time TEXT NOT NULL,
   kind TEXT DEFAULT 'lecture',           -- lecture | lab | tutorial
   note TEXT,
+  source TEXT,                           -- id of the plugin that added it
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_classes_day ON classes(day_order);
 
--- Pin an arbitrary ISO date to an SRM day-order when the normal rotation is
+-- Pin an arbitrary ISO date to a college day order when the normal rotation is
 -- broken (holidays, make-up days). NULL means "use default rotation".
 CREATE TABLE IF NOT EXISTS day_order_overrides (
   date TEXT PRIMARY KEY,                 -- YYYY-MM-DD
@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS people (
   leetcode_username TEXT,
   codeforces_username TEXT,
   codechef_username TEXT,
-  source TEXT,                           -- 'manual' | 'ntl:satoshi' | 'friend' | 'gh-follow'
+  source TEXT,                           -- 'manual' | 'friend' | 'gh-follow' | 'link'
   tags TEXT,                             -- JSON array
   notes TEXT,
   avatar_url TEXT,
@@ -281,7 +281,7 @@ CREATE INDEX IF NOT EXISTS idx_feed_at ON activity_feed(at);
 -- ────────────────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS course_materials (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  course_code TEXT,                       -- e.g. '21CSC204J'; nullable for general notes
+  course_code TEXT,                       -- e.g. 'CS204'; nullable for general notes
   course_name TEXT,                       -- friendly display name
   kind TEXT NOT NULL DEFAULT 'syllabus',  -- syllabus | unit_plan | notes | reference
   title TEXT,                             -- short label for the material
@@ -331,7 +331,7 @@ CREATE TABLE IF NOT EXISTS live_timer (
 );
 
 -- Zen mode sessions. A Zen session wraps the live timer with a focused app
--- policy and optional Spotify focus playlist. Strict/locked modes raise Apex
+-- policy and optional Spotify focus playlist. Strict/locked modes raise Adret
 -- when the foreground app violates the policy; relaxed mode only logs/nudges.
 CREATE TABLE IF NOT EXISTS zen_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -410,7 +410,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_class_overrides_date_class
   ON class_overrides(date, class_id) WHERE class_id IS NOT NULL;
 
 -- Private per-day journal notes. `summary` is an optional AI-generated
--- distillation the user has opted in to feed back as context for Ask Apex /
+-- distillation the user has opted in to feed back as context for Ask Adret /
 -- burnout reports. `private` is a belt-and-braces flag — when true the row
 -- is never sent to Ollama or any external call, even if the summary exists.
 CREATE TABLE IF NOT EXISTS day_notes (

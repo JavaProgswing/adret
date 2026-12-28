@@ -11,29 +11,29 @@ export default function Focus({go,log,timer}) {
   useEffect(()=>{
     const reload=()=>api.workspace.list().then(setData).catch(e=>setMessage(e.message));
     reload();
-    window.addEventListener('apex:tasks-changed',reload);
-    window.addEventListener('apex:show-timer',reload);
+    window.addEventListener('adret:tasks-changed',reload);
+    window.addEventListener('adret:show-timer',reload);
     return ()=>{
-      window.removeEventListener('apex:tasks-changed',reload);
-      window.removeEventListener('apex:show-timer',reload);
+      window.removeEventListener('adret:tasks-changed',reload);
+      window.removeEventListener('adret:show-timer',reload);
     };
   },[]);
   useEffect(()=>{
     if(!data)return;
     const take=key=>{const val=sessionStorage.getItem(key);sessionStorage.removeItem(key);return val;};
-    if(take('apex.chooseBreak')){setRequest({rest:true});return;}
-    const id=take('apex.focusTask'),title=take('apex.focusTitle');
+    if(take('adret.chooseBreak')){setRequest({rest:true});return;}
+    const id=take('adret.focusTask'),title=take('adret.focusTitle');
     const task=data.tasks.find(t=>String(t.id)===id);
-    const lane=take('apex.focusArea'),area=data.lanes.find(l=>String(l.id)===lane&&l.status==='active');
+    const lane=take('adret.focusArea'),area=data.lanes.find(l=>String(l.id)===lane&&l.status==='active');
     let preset;
-    try {preset=JSON.parse(take('apex.focusPreset'));}catch{}
+    try {preset=JSON.parse(take('adret.focusPreset'));}catch{}
     if(task||area||title||preset)setRequest({task,area,title:title||preset?.title,minutes:preset?.minutes});
   },[data]);
   async function park(event){
     event.preventDefault();
     try{
       await api.tasks.create({title:parking.trim(),category:'Personal',source:'workspace'});
-      setParking('');setMessage('Added to your tasks.');window.dispatchEvent(new Event('apex:tasks-changed'));
+      setParking('');setMessage('Added to your tasks.');window.dispatchEvent(new Event('adret:tasks-changed'));
     }catch(e){setMessage(e.message);}
   }
   return <div className="focus-page">

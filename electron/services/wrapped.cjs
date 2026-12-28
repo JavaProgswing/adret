@@ -33,7 +33,7 @@ function snapshot(input={},now=new Date()){
   const exists=name=>!!d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
   const days=new Map();
   for(let date=from;date<=to;date=shift(date,1))days.set(date,{date,...zero(),tasks:0,solved:0});
-  const totals=zero(),blocks=new Set(),areas=new Map();
+  const totals=zero(),blocks=new Map(),areas=new Map();
   const timer=db.getActiveTimer?.();
   const links=exists('timer_segments');
   const rows=d.prepare("SELECT s.date,s.category,s.started_at,"+(links?"m.block_start,m.lane_id,COALESCE(m.seconds,round(s.minutes*60))":"NULL block_start,NULL lane_id,round(s.minutes*60)")+
@@ -43,7 +43,8 @@ function snapshot(input={},now=new Date()){
     if(!kinds.includes(r.category)||!days.has(r.date)||((r.block_start||r.started_at)===timer?.started_at))continue;
     days.get(r.date)[r.category]+=r.seconds;
     if(r.category==='productive'){
-      blocks.add(r.block_start||r.started_at);
+      const block=r.block_start||r.started_at;
+      blocks.set(block,(blocks.get(block)||0)+r.seconds);
       if(r.lane_id)areas.set(r.lane_id,(areas.get(r.lane_id)||0)+r.seconds);
     }
   }
@@ -70,6 +71,11 @@ function snapshot(input={},now=new Date()){
   const topAreas=[...areas].filter(([id])=>areasById.has(id)).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,seconds])=>({title:areasById.get(id),seconds}));
   const focusDays=[...days.values()].filter(d=>d.productive>0);
   const best=focusDays.slice().sort((a,b)=>b.productive-a.productive)[0]||null;
+  // The period before, up to the same day, so a week still running is compared fairly.
+  const past=bounds(input.period,range.prev,now),until=shift(past.from,days.size-1),pastTo=until<past.to?until:past.to;
+  const before={from:past.from,to:pastTo,seconds:d.prepare("SELECT COALESCE(sum("+(links?"COALESCE(m.seconds,round(s.minutes*60))":"round(s.minutes*60)")+"),0) AS n FROM activity_sessions s "+
+    (links?"LEFT JOIN timer_segments m ON m.activity_id=s.id ":"")+"WHERE s.source='timer' AND s.category='productive' AND s.date BETWEEN ? AND ?").get(past.from,pastTo).n,
+    tasks:d.prepare("SELECT count(*) AS n FROM tasks WHERE completed=1 AND date(completed_at,'localtime') BETWEEN ? AND ?").get(past.from,pastTo).n};
   const activity={active:0,idle:0},apps=[];
   if(exists('attention_samples')){
     const start=+new Date(from+'T00:00:00'),end=+new Date(shift(to,1)+'T00:00:00');
@@ -90,7 +96,7 @@ function snapshot(input={},now=new Date()){
       routine[k].push({date:e.date,at:e.at});
     }
   }
-  return {...range,...(range.to===day(now)&&input.withRhythm?{rhythm:require('./patterns.cjs').rhythm(day(now))}:{}),days:[...days.values()],totals,blocks:blocks.size,focusDays:focusDays.length,best,
+  return {...range,...(range.to===day(now)&&input.withRhythm?{rhythm:require('./patterns.cjs').rhythm(day(now))}:{}),days:[...days.values()],totals,before,longest:Math.max(0,...blocks.values()),blocks:blocks.size,focusDays:focusDays.length,best,
     projects,tasks:completed.length,finished:completed.slice(0,5).map(t=>t.title),goals,solved:solved.size,attempts:attempts.length,
     goalMinutes:Math.max(0,Number(db.getSetting('home.focusGoal'))||0),topAreas,apps,activity,routine,live:running?{category:timer.category,seconds:liveSeconds}:null};
 }

@@ -1,4 +1,7 @@
 import React from "react";
+import { Spot } from "./Art.jsx";
+import { useGlide } from "../../hooks/useGlide.js";
+import { swap } from "../../lib/swap.js";
 
 export function PageHeader({
   eyebrow,
@@ -20,18 +23,19 @@ export function PageHeader({
 
 // Intrinsic-width tabs wrap safely. Arrow, Home and End keys move focus.
 export function SegmentedTabs({ items, value, onChange, label, className = "" }) {
-  const index = Math.max(0, items.findIndex((item) => item.key === value));
+  const index = Math.max(0, items.findIndex((item) => item.key === value)), glide = useGlide(value);
   function onKey(event) {
     if (!["ArrowRight","ArrowLeft","Home","End"].includes(event.key)) return;
     event.preventDefault();
     const step = event.key === "ArrowRight" ? 1 : -1;
     const next = items[event.key==="Home"?0:event.key==="End"?items.length-1:(index + step + items.length) % items.length];
-    onChange(next.key);
+    swap(()=>onChange(next.key));
     const control=event.currentTarget;
     requestAnimationFrame(() => control.querySelector('[aria-selected="true"]')?.focus());
   }
   return (
     <div
+      {...glide}
       className={"product-tabs tab-strip " + className}
       role="tablist"
       aria-label={label}
@@ -46,7 +50,7 @@ export function SegmentedTabs({ items, value, onChange, label, className = "" })
           tabIndex={value === item.key ? 0 : -1}
           className={(value === item.key ? "active " : "") + (item.tone ? "tone-" + item.tone : "")}
           title={item.detail || undefined}
-          onClick={() => onChange(item.key)}
+          onClick={() => { if (item.key !== value) swap(() => onChange(item.key)); }}
         >
           {item.icon && <span className="seg-icon" aria-hidden>{item.icon}</span>}
           <span>{item.label}</span>
@@ -68,12 +72,7 @@ export function MetricCard({ label, value, detail, tone = "neutral" }) {
 
 export function EmptyState({ title, detail, action }) {
   return (
-    <div className="product-empty">
-      <div className="product-empty-mark" aria-hidden>·</div>
-      <strong>{title}</strong>
-      {detail && <p>{detail}</p>}
-      {action}
-    </div>
+    <Spot name="bars" title={title} action={action}>{detail}</Spot>
   );
 }
 

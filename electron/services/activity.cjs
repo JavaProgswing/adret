@@ -1,4 +1,4 @@
-// Apex — activity service.
+// Adret — activity service.
 // - time_entries CRUD (manual time logging; foundation for the desktop tracker in v0.2)
 // - Classmate activity feed (recent pushes across cached repos)
 

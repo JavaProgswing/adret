@@ -40,5 +40,5 @@ test('recall routing forwards image batches and context limits to the actual Oll
   }
   requests.length = 0;
   await require(paths[1]).chat({ user: 'Ordinary chat' });
-  assert.deepEqual(requests[0].options, { temperature: 0.4 });
+  assert.deepEqual(requests[0].options, { temperature: 0.4, num_ctx: 8192 });
 });

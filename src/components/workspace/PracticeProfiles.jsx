@@ -3,10 +3,11 @@ import {profileAnalysis} from '../../lib/practice.mjs';
 import {parseSheet} from '../../lib/sheets.mjs';
 import {Options,usePage} from '../ui/Options.jsx';
 import {SegmentedTabs} from '../ui/ProductUI.jsx';
-import api from '../../lib/api.js';
+import LeetCodeLink from './LeetCodeLink.jsx';
 const date=at=>new Date(at).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
 const labels={codeforces:'Codeforces',leetcode:'LeetCode',codechef:'CodeChef'};
 
+const capitalLevel=l=>l&&l!=='unrated'?l[0].toUpperCase()+l.slice(1):'Added';
 function RatingChart({rows}){
   const [hover,setHover]=useState(null);
   const last=rows.at(-1);
@@ -33,12 +34,12 @@ function Breakdown({pairs}){
   return <div className="cp-bars">{pairs.map(([name,value])=><div key={name}><span>{name}</span><i><b style={{width:(value/max*100)+'%'}}/></i><strong>{value}</strong></div>)}</div>;
 }
 
-export default function PracticeProfiles({imported=[],saveSolved,loadBank,data,accounts,openProfile,onPractice,onSchedule,pending}){
+export default function PracticeProfiles({imported=[],solvedList=[],saveSolved,loadBank,link={},data,accounts,openProfile,onPractice,onSchedule,pending,loading,refresh,edit,importRoadmap}){
   const [key,setKey]=useState(accounts[0]),[filter,setFilter]=useState('solved'),[search,setSearch]=useState('');
   const current=accounts.includes(key)?key:accounts[0],profile=data?.[current]||{},cf=current==='codeforces',lc=current==='leetcode';
   const analysis=useMemo(()=>profileAnalysis(profile),[profile]);
   const saved=imported.filter(q=>q.platform===current);
-  const importedRows=saved.filter(q=>!analysis.all.some(p=>p.url===q.url||p.problem_id===q.slug)).map(q=>({...q,problem_id:q.slug,solved:true,imported:true}));
+  const importedRows=[...new Map([...saved,...(lc?solvedList:[])].map(q=>[q.slug,q])).values()].filter(q=>!analysis.all.some(p=>p.url===q.url||p.problem_id===q.slug)).map(q=>({...q,problem_id:q.slug,solved:true,imported:true}));
   const contests=profile.contestsLog||[];
   const rows=filter==='contests'?[...contests].reverse():[...analysis.all,...importedRows].filter(p=>(filter==='solved'?p.solved:!p.solved)&&[p.title,p.rating,...(p.tags||[])].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
   const [page,pager]=usePage(rows,6,[current,filter,search].join('/'));
@@ -47,13 +48,15 @@ export default function PracticeProfiles({imported=[],saveSolved,loadBank,data,a
   const counts=lc?[['Easy',profile.easy||0],['Medium',profile.medium||0],['Hard',profile.hard||0]]:analysis.bands;
   const solved=cf&&profile.complete===false&&profile.totalSolved!=null?analysis.solved:profile.totalSolved;
   return <section className="cp-record">
-    <div className="desk-row">
-      <SegmentedTabs label="Coding platform" value={current} items={accounts.map(k=>({key:k,label:labels[k]}))} onChange={k=>{setKey(k);setSearch('');setFilter('solved');}}/>
+    <div className="desk-row cp-top">
+      {accounts.length>1&&<SegmentedTabs label="Coding platform" value={current} items={accounts.map(k=>({key:k,label:labels[k]}))} onChange={k=>{setKey(k);setSearch('');setFilter('solved');}}/>}
       <button type="button" className="ghost small" onClick={()=>openProfile(current)}>@{profile.handle||labels[current]} ↗</button>
-      {fetched&&<span className="spacer subtle">{Date.now()-Date.parse(fetched)>86400000?'Saved snapshot · ':'Updated '}{date(fetched)}</span>}
+      <span className="spacer subtle" aria-live="polite">{loading?'Updating…':fetched?'Updated '+date(fetched):''}</span>
+      <button type="button" className="ghost small" onClick={()=>refresh()} disabled={loading}>Refresh</button>
+      <Options dots label="Manage accounts" width={190}>{close=><div className="menu-list"><button type="button" onClick={()=>{close();edit();}}>Edit accounts</button><button type="button" onClick={()=>{close();importRoadmap();}}>Import roadmap</button></div>}</Options>
     </div>
     {profile.refreshError&&<p role="status">Refresh incomplete. Showing saved results.</p>}
-    {!profile.ok?<p role="status">{profile.error||'Refresh stats to load this account.'}</p>:<>
+    {!profile.ok?<p role="status">{profile.error||'Refresh to load this account.'}</p>:<>
       <div className="cp-stats">{[
         [cf&&!profile.complete?'Solved in snapshot':'Solved',solved??'—'],
         ['Rating',profile.rating??'Unrated'],
@@ -68,44 +71,41 @@ export default function PracticeProfiles({imported=[],saveSolved,loadBank,data,a
         </div>
         <div><h3>Contest rating</h3><RatingChart rows={contests}/></div>
       </div>}
-      {analysis.tags.length>0&&<div className="desk-row cp-topics"><span className="subtle">Solved / tried</span>
+      {lc&&<LeetCodeLink link={link} known={link.known} total={link.total} onRead={link.onRead}/>}
+      {(analysis.tags.length>0||analysis.retry)&&<section className="cp-card">
+      {analysis.tags.length>0&&<div className="desk-row cp-topics"><h3>Solved of tried, by topic</h3>
         {analysis.tags.slice(0,6).map(t=><button type="button" className="ghost small" key={t.name} onClick={()=>{setFilter(t.total>t.solved?'retry':'solved');setSearch(t.name);}}>{t.name} {t.solved}/{t.total}</button>)}</div>}
       {analysis.retry&&<div className="desk-row cp-retry"><strong>Retry next</strong><span>{analysis.retry.title} {analysis.retry.rating||''}</span>
         <button className="ghost small spacer" onClick={()=>onPractice(analysis.retry,current)}>Practice</button>
-        {analysis.retry.url&&<button type="button" disabled={pending} className="ghost small" onClick={()=>onSchedule(analysis.retry,current)}>Add to Planner</button>}</div>}
-      <div className="desk-row">
+        {analysis.retry.url&&<button type="button" disabled={pending} className="ghost small" onClick={()=>onSchedule(analysis.retry,current)}>Add to Planner</button>}</div>}</section>}
+      <section className="cp-card"><div className="desk-row">
         <SegmentedTabs label="Problem history" items={[{key:'solved',label:'Solved'},{key:'retry',label:'Unsolved'},{key:'contests',label:'Contests'}]} value={filter} onChange={setFilter}/>
         {filter!=='contests'&&<input type="search" aria-label="Find a submission" className="fill" value={search} onChange={e=>setSearch(e.target.value)} placeholder={cf?'Problem, tag or rating':'Find a problem'}/>}
       </div>
-      {filter!=='contests'&&<div className="desk-row"><span className="subtle fill">{lc&&(!profile.submissions?.length||profile.savedSubmissions)?
-          'LeetCode returned totals without recent submissions.'+(profile.savedSubmissions?' Showing saved submissions.':''):
-          (cf&&profile.complete?'Public submissions':'Latest public submissions')+' · '+(profile.submissions||[]).length+' loaded'}</span>
-        {(lc||cf)&&<ImportSolved key={current+profile.handle} platform={current} saved={saved} save={saveSolved}/>}</div>}
+      {filter!=='contests'&&(lc||cf)&&<div className="cp-known"><span><b>{lc?link.known:solved}</b> of {profile.totalSolved??'—'} solved problems known</span>
+        <ImportSolved key={current+profile.handle} platform={current} saved={saved} save={saveSolved}/></div>}
       <div className="cp-record-list">{page.map((r,i)=>filter==='contests'?<div key={i}><strong>{r.name}</strong><span>#{r.rank} · {r.rating}</span><small>{date(r.at)}</small></div>:
-        <div key={r.problem_id||r.title}><button className="ghost small" onClick={()=>onPractice(r,current)}>{r.title} ↗</button><span>{r.rating?r.rating+' · ':''}{r.imported?'Imported':r.tries+(r.tries===1?' try':' tries')}</span><small>{r.submitted_at?date(r.submitted_at):''}</small></div>)}
+        <div key={r.problem_id||r.title}><button className="ghost small" onClick={()=>onPractice(r,current)}>{r.title} ↗</button><span>{r.rating?r.rating+' · ':''}{r.imported?capitalLevel(r.difficulty):r.tries+(r.tries===1?' try':' tries')}</span><small>{r.submitted_at?date(r.submitted_at):''}</small></div>)}
         {!page.length&&<p className="subtle">No matching {filter==='contests'?'contests':'problems'} in this snapshot.</p>}
-      </div>{pager}
+      </div>{pager}</section>
     </>}
   </section>;
 }
 function ImportSolved({platform,saved,save}){
-  const [text,set]=useState(''),[err,fail]=useState('');
+  const [text,set]=useState(''),[err,fail]=useState(''),[adding,add]=useState(false);
   const parsed=useMemo(()=>{
     try{return {list:parseSheet(text).filter(q=>q.platform===platform)};}
     catch(e){return {list:[],error:e.message};}
   },[text,platform]);
-  const merged=[...new Map([...saved,...parsed.list].map(q=>[q.slug,q])).values()];
-  return <Options label="Import solved" width={342}>{close=><>
-    <strong>Previously solved on {labels[platform]}</strong>
-    <small>Add links to Revisit solved. Profile totals and daily points stay unchanged.</small>
-    <textarea aria-label="Solved problem links" value={text} maxLength={1000000} rows={4} onChange={e=>{set(e.target.value);fail('');}} placeholder="Paste solved problem URLs"/>
-    <input type="file" accept=".csv,.tsv,.md,.txt" aria-label="Solved list file" onChange={async e=>{
+  const merged=[...new Map([...saved,...parsed.list].map(q=>[q.slug,q])).values()],more=merged.length-saved.length;
+  return <Options dots label="Solved list options" width={adding?360:220}>{close=>!adding?<div className="menu-list">
+    <button type="button" onClick={()=>add(true)}>Add solved links</button>
+    {saved.length>0&&<button type="button" className="danger" onClick={()=>{close();save(platform,[]);}}>Forget {saved.length} added</button>}
+  </div>:<div className="sheet-form"><header><button type="button" className="ghost small" onClick={()=>add(false)}>← Back</button><small>{more>0?more+' new':''}</small></header>
+    <textarea aria-label="Solved problem links" value={text} maxLength={1000000} rows={6} onChange={e=>{set(e.target.value);fail('');}} placeholder={labels[platform]+' links, one per line'}/>
+    {(err||parsed.error||merged.length>1000)&&<p role="alert">{err||parsed.error||'Up to 1,000 links for each account.'}</p>}
+    <footer><label className="file-button">Open a file<input type="file" accept=".csv,.tsv,.md,.txt" onChange={async e=>{
       const f=e.target.files?.[0];if(!f)return;
       try{if(f.size>1000000)throw Error('Use a file under 1 MB.');set(await f.text());fail('');}catch(e){fail(e.message);}
-    }}/>
-    <small>{saved.length} imported · {merged.length-saved.length} new links</small>
-    {(err||parsed.error||merged.length>1000)&&<span role="alert">{err||parsed.error||'Limit of 1,000 links per account.'}</span>}
-    <button type="button" className="primary" disabled={merged.length<=saved.length||merged.length>1000} onClick={()=>{try{save(platform,merged);set('');close();}catch(e){fail(e.message);}}}>Add to revision</button>
-    {saved.length>0&&<button type="button" className="ghost small" onClick={()=>{if(confirm('Clear imported links for this account?')){save(platform,[]);close();}}}>Clear imported links</button>}
-  </>}</Options>;
+    }}/></label><button type="button" className="primary small" disabled={more<1||merged.length>1000} onClick={()=>{try{save(platform,merged);set('');add(false);close();}catch(e){fail(e.message);}}}>Add</button></footer></div>}</Options>;
 }

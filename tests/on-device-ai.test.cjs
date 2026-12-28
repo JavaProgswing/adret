@@ -4,7 +4,7 @@ const path = require("node:path");
 const Module = require("node:module");
 
 const svc = (n) => path.resolve(__dirname, "../electron/services", n + ".cjs");
-const LIVE = process.env.APEX_LIVE_OLLAMA === "1";
+const LIVE = process.env.ADRET_LIVE_OLLAMA === "1";
 
 // Loads the real briefing/planner/ollama services over a stubbed database.
 function load(t, { settings = {}, fetch } = {}) {

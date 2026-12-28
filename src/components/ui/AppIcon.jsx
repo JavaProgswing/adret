@@ -24,7 +24,7 @@ function markPlain(event){
   const px=g.getImageData(0,0,16,16).data;let sum=0,seen=0;
   for(let i=0;i<px.length;i+=4)if(px[i+3]>120){sum+=(px[i]+px[i+1]+px[i+2])/3;seen++;}
   const tone=seen?sum/seen:128;
-  img.dataset.tone=tone>232?'white':tone<34?'black':'';
+  img.dataset.tone=tone>215?'white':tone<72?'black':'';
 }
 /** A program's own icon, or a coloured initial until there is one. */
 export default function AppIcon({app,size=28}){
@@ -34,7 +34,7 @@ export default function AppIcon({app,size=28}){
     listeners.add(again);want(name);
     return ()=>listeners.delete(again);
   },[name]);
-  if(name==='apex')return <Mark size={size}/>;
+  if((name==='adret'||name==='adret'))return <Mark size={size}/>;
   const src=icons.get(name);
   return src?<img className="app-icon" src={src} alt="" onLoad={markPlain} style={{width:size,height:size}}/>:<Face name={prettyAppName(app)||app} size={size}/>;
 }

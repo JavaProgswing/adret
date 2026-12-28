@@ -7,45 +7,8 @@
 .accountability-prompt-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .accountability-panel { max-width:1000px; min-width:0; }
 .accountability-panel .settings-panel { min-width:0; }
-.accountability-form-grid { display:grid; grid-template-columns:1.6fr 1fr; gap:18px; }
-.accountability-help { color:var(--text-faint)!important; font-size:12px!important; line-height:1.9!important; }
-.accountability-quiet-actions,.accountability-proof-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.accountability-quiet-actions small,.accountability-proof-actions span { font-size:11px; color:var(--text-dim); overflow-wrap:anywhere; }
-.accountability-proof { margin-top:24px; border-top:1px solid var(--border); padding-top:20px; }
-.accountability-proof > summary { cursor:pointer; font-size:12px; color:var(--text-dim); }
-.accountability-proof-preview { font:12px/1.7 var(--font-code); max-height:150px; overflow:auto; white-space:pre-wrap; background:var(--inset); padding:14px; border-radius:8px; }
-.accountability-consent { display:flex; align-items:flex-start; gap:12px; margin:20px 0; font-size:11px; line-height:1.8; color:var(--text-dim); }
-.accountability-consent input { flex:0 0 auto; margin-top:4px; }
-.accountability-ai-result { margin-top:22px; padding:20px; border:1px solid var(--border-strong); border-radius:10px; }
-.accountability-ai-result strong { display:block; font-size:13px; }
-.accountability-ai-result small { display:block; color:var(--text-faint); font-size:11px; line-height:1.8; }
-.accountability-ai-result button { margin-top:18px; }
-.accountability-exception { display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:20px 0; border-bottom:1px solid var(--border); }
-.accountability-exception > div { flex:1; min-width:180px; }
-.accountability-exception strong { font-size:12px; }
-.accountability-exception p { margin:8px 0; overflow-wrap:anywhere; }
-.accountability-exception small { color:var(--text-faint); font-size:11px; line-height:1.8; }
-.accountability-event-list article { display:grid; grid-template-columns:110px minmax(0,1fr) auto; align-items:baseline; gap:16px; border-top:1px solid var(--border); padding:14px 0; }
-.accountability-event-list article > span { font-size:11px; color:var(--accent-strong); text-transform:uppercase; letter-spacing:.5px; }
-.accountability-event-list p { margin:0; overflow-wrap:anywhere; font-size:11px; }
-.accountability-event-list time { font-size:11px; color:var(--text-faint); }
 .time-exception-strip { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; background:var(--accent-soft); border-radius:10px; padding:12px 16px; margin-bottom:20px; font-size:11px; color:var(--text-dim); }
-.app-guide-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
-.app-module-list { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
-.app-module-list .settings-panel { margin:0; display:flex; flex-direction:column; align-items:flex-start; }
-.app-module header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; width:100%; }
-.app-module header label { display:flex; gap:8px; align-items:center; font-size:11px; color:var(--text-faint); }
-.app-module small { color:var(--text-faint); font-size:11px; line-height:1.8; margin-bottom:18px; }
-.app-module button { margin-top:auto; }
-.app-module-list + .settings-panel { margin-top:20px; }
-.app-guide .settings-panel p { max-width:750px; }
-@media(max-width:760px){.accountability-form-grid,.app-module-list { grid-template-columns:1fr; }.accountability-event-list article { grid-template-columns:1fr; gap:6px; }.accountability-prompt { padding:18px; }.accountability-prompt-actions { gap:6px; }}
+@media(max-width:760px){.accountability-prompt { padding:18px; }.accountability-prompt-actions { gap:6px; }}
 @media(prefers-reduced-motion:reduce){.accountability-prompt { animation:none!important; }}
 
-.accountability-event-detail { display:block; margin-top:6px; color:var(--text-dim); font-size:11px; line-height:1.7; }
-
 /* Long prompt labels wrap within their grid cell at window zoom. */
-.assistant-starters { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.assistant-starters button { min-width:0; white-space:normal; overflow-wrap:anywhere; }
-.assistant-starters button > span { flex-shrink:0; }
-@media(max-width:1100px){ .assistant-starters { grid-template-columns:minmax(0,1fr); } }

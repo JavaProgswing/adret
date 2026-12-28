@@ -5,6 +5,7 @@
 // an on-device model to write it up. Gemini is used only if chosen (text only,
 // and never note contents); a plain template is the last resort, so the card
 // always renders. One cached result per day and kind.
+const { NAME } = require("../brand.cjs");
 const db = require("./db.cjs");
 const ollama = require("./ollama.cjs");
 const gemini = require("./gemini.cjs");
@@ -46,7 +47,7 @@ async function getJson(url) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 8000);
   try {
-    const res = await fetch(url, { signal: ctl.signal, headers: { "User-Agent": "Apex/desktop" } });
+    const res = await fetch(url, { signal: ctl.signal, headers: { "User-Agent": NAME + "/desktop" } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } finally { clearTimeout(t); }

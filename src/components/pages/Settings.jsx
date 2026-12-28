@@ -1,14 +1,20 @@
+import { useGlide } from "../../hooks/useGlide.js";
+import { swap } from "../../lib/swap.js";
+import {sure} from '../../lib/ask.js';
+import {CourseList} from '../workspace/Courses.jsx';
 import PhoneCode, { usePhones } from '../ui/PhoneCode.jsx';
-import {Glyph} from '../ui/Art.jsx';
-import {Chevron,Options} from '../ui/Options.jsx';
+import {Face,Glyph} from '../ui/Art.jsx';
+import SceneryCard from '../ui/SceneryCard.jsx';
 import {ReviewControls} from "../workspace/AppBreakdown.jsx";
 import AccountabilityPanel from '../AccountabilityPanel.jsx';
-import AssistantPreferences from '../AssistantPreferences.jsx';
+import AssistantPreferences,{LocalGuidance} from '../AssistantPreferences.jsx';
+import AiSetup from '../AiSetup.jsx';
+import LeetCodeLink from '../workspace/LeetCodeLink.jsx';
 import {PageHeader} from '../ui/ProductUI.jsx';
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import ScheduleEditor from "../ScheduleEditor.jsx";
-import Academia from "../workspace/Academia.jsx";
+import Plugins,{SchedulePlugins} from '../Plugins.jsx';
 import WeeklyGoalsEditor from "../WeeklyGoalsEditor.jsx";
 import { prettyAppName } from "../../lib/appName.js";
 import { THEME_PRESETS, presetFor } from "../../lib/themes.js";
@@ -16,7 +22,7 @@ import { applyTheme, chooseMode, chooseTheme } from "../../lib/theme.js";
 import LensModule from "../LensModule.jsx";
 import {searchSettings} from "../../lib/settings-index.mjs";
 import OverlaySettings, { SegPick } from "../workspace/OverlaySettings.jsx";
-import {Row,Switch,ToggleRow,NumberRow,TextRow} from "../ui/Rows.jsx";
+import {Row,Switch,ToggleRow,NumberRow,TextRow,Card,LinkCard,More} from "../ui/Rows.jsx";
 import SentinelPanel from "../SentinelPanel.jsx"; // [sentinel]
 
 const TABS = [
@@ -28,7 +34,7 @@ const TABS = [
   {key:'assistant',icon:'spark',label:'AI & privacy'},
   {key:'mobile',icon:'phone',label:'Phone'},
   {key:'integrations',icon:'link',label:'Connections'},
-  {key:'data',icon:'save',label:'Backups'},
+  {key:'data',icon:'save',label:'Backups & about'},
 ];
 // Older deep links and saved tabs.
 const MOVED={goals:'focus',guide:'general',sentinel:'advanced'};
@@ -48,22 +54,11 @@ function revealSetting(find) {
   setTimeout(() => target.classList.remove("settings-found"), 1800);
 }
 
-// Tiny presentational helper for in-tab section headers. Used between
-// merged sub-tabs (e.g. Activity contains "Activity tracking" +
-// "Mobile wellbeing"). Inline styles dropped in favour of a class so
-// the CSS layer can tune spacing globally.
-function SectionHeader({ title, hint }) {
-  return (
-    <div className="settings-section-header">
-      <div className="settings-section-label">{title}</div>{hint&&<p>{hint}</p>}
-    </div>
-  );
-}
 
 export default function Settings({ go }) {
   const [tab, setTab] = useState(() => {
     // [sentinel] the listening indicator deep-links here.
-    try { const t = sessionStorage.getItem("apex.settings.tab"); sessionStorage.removeItem("apex.settings.tab"); if (t) return MOVED[t]||t; } catch { /* ignore */ }
+    try { const t = sessionStorage.getItem("adret.settings.tab"); sessionStorage.removeItem("adret.settings.tab"); if (t) return MOVED[t]||t; } catch { /* ignore */ }
     return "general";
   });
   const [query, setQuery] = useState("");
@@ -72,7 +67,7 @@ export default function Settings({ go }) {
   function pick(r) {
     if(r.tab==='accountability')setReminderSection({tab:r.section||'settings'});
     setQuery("");
-    setTab(r.tab);
+    swap(() => setTab(r.tab));
     setTimeout(() => revealSetting(r.find), 350);
   }
   const [all, setAll] = useState({});
@@ -91,11 +86,11 @@ export default function Settings({ go }) {
   useEffect(() => { reload(); }, []);
   // A setting picked in the quick bar.
   useEffect(()=>{
-    const find=sessionStorage.getItem('apex.settings.find');sessionStorage.removeItem('apex.settings.find');
+    const find=sessionStorage.getItem('adret.settings.find');sessionStorage.removeItem('adret.settings.find');
     if(find)setTimeout(()=>revealSetting(find),450);
     const show=e=>pick(e.detail);
-    window.addEventListener('apex:setting',show);
-    return()=>window.removeEventListener('apex:setting',show);
+    window.addEventListener('adret:setting',show);
+    return()=>window.removeEventListener('adret:setting',show);
   },[]);
   async function reload() {try{setAll(await api.settings.all()||{});}catch(e){setMsg(e.message||'Could not load settings.');}}
 
@@ -104,6 +99,7 @@ export default function Settings({ go }) {
     catch(e){setMsg(e.message||'Could not save this setting.');}
   }
 
+  const glide = useGlide(tab);
   const activeTab = TABS.find((t) => t.key === tab) || {label:'Microphone'};
 
   return (
@@ -113,7 +109,7 @@ export default function Settings({ go }) {
           scrolls. Replaces the cramped horizontal pill bar. */}
       <aside className="settings-rail">
         <div className="settings-rail-head" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setQuery('');}}>
-          <select className="settings-compact-select" aria-label="Settings category" value={tab} onChange={e=>{setQuery('');setTab(e.target.value);}}>{TABS.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}</select>
+          <select className="settings-compact-select" aria-label="Settings category" value={tab} onChange={e=>{const to=e.target.value;setQuery('');swap(()=>setTab(to));}}>{TABS.map(t=><option key={t.key} value={t.key}>{t.label}</option>)}</select>
           <input
             className="settings-search"
             type="search"
@@ -137,14 +133,14 @@ export default function Settings({ go }) {
           </nav>
         )}
         </div>
-        <nav className="settings-rail-nav">
+        <nav className="settings-rail-nav" {...glide}>
           {TABS.map((t) => {
             const active = tab === t.key;
             return (
               <button
                 key={t.key}
                 type="button"
-                onClick={() => setTab(t.key)}
+                onClick={() => { if (!active) swap(() => setTab(t.key)); }}
                 className={"settings-rail-item" + (active ? " active" : "")}
                 aria-current={active?"page":undefined}
               >
@@ -163,9 +159,9 @@ export default function Settings({ go }) {
         </div>
 
       {tab === "accountability"&&<AccountabilityPanel go={go} onSettingsTab={setTab} section={reminderSection} showRoutine notifications={all["notifications.enabled"]}/>}
-      {tab === "assistant"&&<AssistantPreferences go={go} onNotice={setMsg}><OllamaTab all={all} setAll={setAll} save={save}/></AssistantPreferences>}
+      {tab === "assistant"&&<AssistantPreferences onNotice={setMsg} about={<AboutYou all={all} setAll={setAll} save={save}/>}><OllamaTab all={all} setAll={setAll} save={save}/></AssistantPreferences>}
       {tab === "schedule" && (
-        <ScheduleTab all={all} setAll={setAll} save={save} setMsg={setMsg} />
+        <ScheduleTab all={all} setAll={setAll} save={save} go={() => setTab("integrations")} />
       )}
 
       {tab === "tracking" && (
@@ -174,11 +170,13 @@ export default function Settings({ go }) {
 
       {tab === "focus" && (
         <>
+          <Card><Row label="Daily focus goal"><select aria-label="Daily focus goal" value={String(Number(all["home.focusGoal"])||0)} onChange={e=>save("home.focusGoal",e.target.value)}>
+            {[...new Set([0,30,60,90,120,150,180,240,300,360,480,Number(all["home.focusGoal"])||0])].sort((a,b)=>a-b).map(m=><option key={m} value={m}>{m?fmtHM(m):"No goal"}</option>)}</select></Row></Card>
           <OverlaySettings Switch={Switch}/>
-          <Collapse title="Weekly goals"><WeeklyGoalsEditor /></Collapse>
-          <Collapse title="Planning reminders"><PlannerAgentCard /></Collapse>
-          <Collapse title="Folder lock"><FocusLockTab /></Collapse>
-          <Collapse title="Screen recaps"><RecallTab setMsg={setMsg} /></Collapse>
+          <More title="Weekly goals"><WeeklyGoalsEditor /></More>
+          <More title="Planning reminders"><PlannerAgentCard /></More>
+          <More title="Folder lock"><FocusLockTab /></More>
+          <More title="Screen recaps"><RecallTab setMsg={setMsg} /></More>
         </>
       )}
 
@@ -188,11 +186,7 @@ export default function Settings({ go }) {
       </>}
 
       {tab === "integrations" && <>
-        <LensModule/>
-        <Collapse title="Obsidian"><ObsidianCard setMsg={setMsg}/></Collapse>
-        <Collapse title="Competitive programming"><CpTab all={all} setAll={setAll} save={save}/></Collapse>
-        <Collapse title="Spotify"><SpotifyTab setMsg={setMsg}/></Collapse>
-        <Collapse title="GitHub"><GithubTab all={all} setAll={setAll} save={save}/></Collapse>
+        <Connections all={all} setAll={setAll} save={save} setMsg={setMsg}/>
       </>}
 
       {tab === "general" && (
@@ -211,11 +205,10 @@ export default function Settings({ go }) {
       {tab === "data" && (
         <>
           <BackupTab setMsg={setMsg} />
-          <Collapse
-            title="Delete data"
-          >
+          <More title="Delete data">
             <DangerZone setMsg={setMsg} />
-          </Collapse>
+          </More>
+          <About />
         </>
       )}
       </section>
@@ -227,23 +220,47 @@ export default function Settings({ go }) {
 
 
 
-// Tiny collapsible - uses <details> so screen readers handle it natively.
-// Wrap rarely-touched sections so the primary content (auth + editor) is
-// the visual headline.
-function Collapse({ title, hint, children, defaultOpen = false }) {
-  return (
-    <details className="settings-collapse" open={defaultOpen}>
-      <summary>
-        <span className="settings-collapse-title">{title}</span>
-        {hint && <small className="muted">{hint}</small>}
-        <span className="settings-collapse-chevron"><Chevron side/></span>
-      </summary>
-      <div className="settings-collapse-body">{children}</div>
-    </details>
-  );
+const HOME = "https://github.com/JavaProgswing/adret";
+function About() {
+  const [version, setVersion] = useState("");
+  useEffect(() => { api.app.version().then(setVersion).catch(() => {}); }, []);
+  return <Card title="About">
+    <Row label={`Adret ${version}`} sub="Made by Yashasvi. Free to use and change under the MIT licence.">
+      <button type="button" className="ghost small" onClick={() => api.ext.open(HOME + "/releases")}>What's new</button>
+      <button type="button" className="ghost small" onClick={() => api.ext.open(HOME)}>Source</button>
+    </Row>
+  </Card>;
 }
 
-// Focus lock — import roadmap goals as Apex tasks, then lock folders (e.g.
+// Every outside service as the same kind of card: what it is, whether it is on, and its options when opened.
+function Connections({ all, setAll, save, setMsg }) {
+  const [vault, setVault] = useState(null), [music, setMusic] = useState(null);
+  useEffect(() => {
+    api.obsidian?.status?.().then(setVault).catch(() => {});
+    api.spotify?.status?.().then(setMusic).catch(() => {});
+  }, []);
+  async function rename(value) {
+    const name = value.slice(0, 36);
+    let profile = {};
+    try { profile = JSON.parse(all["user.profile"] || "{}"); } catch { /* start clean */ }
+    await save("home.name", name);
+    await save("user.profile", JSON.stringify({ ...profile, name }));
+    window.dispatchEvent(new CustomEvent("adret:profile", { detail: name }));
+  }
+  const names = ["leetcode", "codeforces", "codechef"].filter((id) => all["cp." + id]);
+  return <>
+    <label className="set-card you-card"><Face name={all["home.name"] || "?"} size={36}/><span>Your name</span>
+      <input className="set-textbox" placeholder="Shown on Today" maxLength={36} value={all["home.name"] ?? ""} onChange={(e) => setAll({ ...all, "home.name": e.target.value })} onBlur={(e) => rename(e.target.value.trim())} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
+    <Plugins/>
+    <LensModule/>
+    <LinkCard title="Obsidian" kind="book" on={!!vault?.vault} status={vault?.vault ? vault.vaultName : "Not linked"}><ObsidianCard setMsg={setMsg}/></LinkCard>
+    <LinkCard title="Competitive programming" kind="medal" on={names.length > 0} status={names.length ? names.map((id) => ({ leetcode: "LeetCode", codeforces: "Codeforces", codechef: "CodeChef" })[id]).join(", ") : "No usernames yet"}><CpTab all={all} setAll={setAll} save={save}/></LinkCard>
+    <LinkCard title="Spotify" kind="play" on={!!music?.connected} status={music?.connected ? music.user?.displayName || "Connected" : "Not connected"}><SpotifyTab setMsg={setMsg}/></LinkCard>
+    <LinkCard title="GitHub" kind="dsa" on={!!all["github.username"]} status={all["github.username"] || "No username yet"}><GithubTab all={all} setAll={setAll} save={save}/></LinkCard>
+  </>;
+}
+
+// Focus lock — import roadmap goals as Adret tasks, then lock folders (e.g.
 // D:\Games) until enough of those goals are done. Soft + reversible: apps
 // launched from a locked folder are closed while the lock is on; nothing is
 // deleted. Enforcement is Windows-only and resumes on app restart.
@@ -300,7 +317,7 @@ function FocusLockTab() {
   async function arm() {
     if (!status?.folders?.length) { flash("Add at least one folder to lock first."); return; }
     if (!status?.threshold) { flash("Set how many goals must be done to unlock."); return; }
-    if (status.hold && !confirm(`You cannot turn this off until ${status.threshold} goals are done. Lock now?`)) return;
+    if (status.hold && !await sure(`Lock the folders now? You cannot turn this off until ${status.threshold} goals are done.`,{yes:'Lock',danger:false})) return;
     setBusy(true);
     try { setStatus(await api.folderLock.arm({})); }
     finally { setBusy(false); }
@@ -336,241 +353,18 @@ function FocusLockTab() {
   );
 }
 
-function ScheduleTab({ all, setAll, save }) {
+function ScheduleTab({ all, setAll, save, go }) {
   const [edition,setEdition]=useState(0);
   return (<>
-      <Academia onChanged={()=>setEdition(n=>n+1)}/>
+      <Card><SchedulePlugins go={go} onChanged={()=>setEdition(n=>n+1)}/></Card>
       <div id="schedule-editor"><ScheduleEditor key={edition}/></div>
-      <Collapse
-        title="Day order"
-        hint="Choose a known date for the five-day rotation"
-      >
-        <div className="set-group">
-          <Row label="A date you know"><input type="date" aria-label="Known date" value={all["timetable.anchorDate"] || ""} onChange={(e) => setAll({ ...all, "timetable.anchorDate": e.target.value })} onBlur={(e) => save("timetable.anchorDate", e.target.value)} /></Row>
-          <Row label="Day order on that date"><select aria-label="Day order on that date" value={all["timetable.anchorOrder"] || "1"} onChange={(e) => { setAll({ ...all, "timetable.anchorOrder": e.target.value }); save("timetable.anchorOrder", e.target.value); }}>
-            {[1, 2, 3, 4, 5].map((i) => <option key={i} value={i}>{i}</option>)}</select></Row>
-        </div>
-      </Collapse>
-
-
-
-      <Collapse
-        title="Course materials"
-        hint="Syllabus context fed into AI prompts"
-      >
-        <CourseMaterialsCard />
-      </Collapse>
+      <Card>
+          <Row label="Day order" sub="Pick one date you know. The five-day rotation follows from it."><input type="date" aria-label="Known date" value={all["timetable.anchorDate"] || ""} onChange={(e) => setAll({ ...all, "timetable.anchorDate": e.target.value })} onBlur={(e) => save("timetable.anchorDate", e.target.value)} />
+          <select aria-label="Day order on that date" value={all["timetable.anchorOrder"] || "1"} onChange={(e) => { setAll({ ...all, "timetable.anchorOrder": e.target.value }); save("timetable.anchorOrder", e.target.value); }}>
+            {[1, 2, 3, 4, 5].map((i) => <option key={i} value={i}>Order {i}</option>)}</select></Row>
+      </Card>
+      <CourseList />
     </>
-  );
-}
-
-// ─── CourseMaterialsCard ─────────────────────────────────────────────────
-// Per-course syllabus / unit-plan / notes. Materials with "Include in AI"
-// on get stitched into every Ollama prompt so academic suggestions are
-// grounded in the actual coursework.
-const KINDS = { syllabus: "Syllabus", unit_plan: "Unit plan", notes: "Notes", reference: "Reference" };
-function CourseMaterialsCard() {
-  const [items, setItems] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [editing, setEditing] = useState(null); // material being edited / null
-  const [adding, setAdding] = useState(false);
-
-  async function refresh() {
-    const [list, knownCourses] = await Promise.all([
-      api.courseMaterials.list({}),
-      api.courseMaterials.knownCourses(),
-    ]);
-    setItems(list || []);
-    setCourses(knownCourses || []);
-  }
-
-  useEffect(() => {
-    refresh();
-  }, []);
-
-  async function toggleAi(it) {
-    await api.courseMaterials.setAi(it.id, !it.include_in_ai);
-    refresh();
-  }
-  async function remove(it) {
-    if (!confirm(`Delete "${it.title || it.kind}" for ${it.course_code || "-"}?`))
-      return;
-    await api.courseMaterials.delete(it.id);
-    refresh();
-  }
-
-  // Group materials by course code for display.
-  const groups = useMemo(() => {
-    const map = new Map();
-    for (const it of items) {
-      const k = it.course_code || "-";
-      if (!map.has(k)) map.set(k, []);
-      map.get(k).push(it);
-    }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [items]);
-
-  return (
-    <div className="set-group">
-      <Row label={items.length ? `${items.length} file${items.length === 1 ? "" : "s"}` : "No materials yet"} sub="The assistant reads the ones you switch on. They stay on this PC.">
-        <button type="button" className="ghost small" onClick={() => setAdding(true)}>Add</button></Row>
-      {groups.flatMap(([, list]) => list).map((it) => <Row key={it.id} label={it.title || KINDS[it.kind] || it.kind} sub={[it.course_name || it.course_code || "General", KINDS[it.kind] || it.kind].join(" · ")}>
-        <Switch label={"Use in answers: " + (it.title || it.kind)} checked={!!it.include_in_ai} onChange={() => toggleAi(it)} />
-        <Options dots label="Material options" width={160}>{(close) => <div className="menu-list">
-          <button type="button" onClick={() => { close(); setEditing(it); }}>Edit</button>
-          <button type="button" className="danger" onClick={() => { close(); remove(it); }}>Delete</button></div>}</Options></Row>)}
-      {(adding || editing) && <CourseMaterialEditor courses={courses} material={editing}
-        onClose={() => { setAdding(false); setEditing(null); }}
-        onSaved={() => { setAdding(false); setEditing(null); refresh(); }} />}
-    </div>
-  );
-}
-
-function CourseMaterialEditor({ courses, material, onClose, onSaved }) {
-  const [form, setForm] = useState({
-    id: material?.id ?? null,
-    course_code: material?.course_code || (courses[0]?.code || ""),
-    course_name: material?.course_name || (courses[0]?.subject || ""),
-    kind: material?.kind || "syllabus",
-    title: material?.title || "",
-    body: material?.body || "",
-    include_in_ai:
-      material == null ? true : !!material.include_in_ai,
-  });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-
-  function pickCourse(code) {
-    const c = courses.find((x) => x.code === code);
-    setForm({
-      ...form,
-      course_code: code,
-      course_name: c?.subject || form.course_name,
-    });
-  }
-
-  async function pickFile() {
-    const f = await api.settings.pickFile([
-      { name: "Text / Markdown", extensions: ["txt", "md", "markdown"] },
-    ]);
-    if (!f) return;
-    const r = await api.courseMaterials.readFile(f);
-    if (r?.ok) {
-      setForm({ ...form, body: r.body, source: "file", source_path: f });
-    } else {
-      setErr(r?.error || "Couldn't read file");
-    }
-  }
-
-  async function save() {
-    setBusy(true); setErr(null);
-    try {
-      const r = await api.courseMaterials.upsert(form);
-      if (r?.ok) onSaved();
-      else setErr(r?.error || "Save failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="modal-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={material ? "Edit course material" : "New course material"}
-        style={{ maxWidth: 720 }}
-      >
-        <div className="row between" style={{ alignItems: "center" }}>
-          <h3 style={{ margin: 0 }}>
-            {material ? "Edit material" : "New course material"}
-          </h3>
-          <button className="ghost" onClick={onClose} aria-label="Close course material editor">✕</button>
-        </div>
-        <div className="grid-2" style={{ marginTop: 10 }}>
-          <div className="form-row">
-            <label>Course</label>
-            {courses.length > 0 ? (
-              <select
-                value={form.course_code || ""}
-                onChange={(e) => pickCourse(e.target.value)}
-              >
-                <option value="">General</option>
-                {courses.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.code} · {c.subject}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                value={form.course_code || ""}
-                placeholder="e.g. 21CSC204J"
-                onChange={(e) => setForm({ ...form, course_code: e.target.value })}
-              />
-            )}
-          </div>
-          <div className="form-row">
-            <label>Kind</label>
-            <select
-              value={form.kind}
-              onChange={(e) => setForm({ ...form, kind: e.target.value })}
-            >
-              <option value="syllabus">Syllabus</option>
-              <option value="unit_plan">Unit plan</option>
-              <option value="notes">Notes</option>
-              <option value="reference">Reference</option>
-            </select>
-          </div>
-        </div>
-        <div className="form-row">
-          <label>Title (optional)</label>
-          <input
-            value={form.title}
-            placeholder="e.g. DBMS - Unit 1: Relational Model"
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-          />
-        </div>
-        <div className="form-row">
-          <label className="row between" style={{ alignItems: "center" }}>
-            <span>Text</span>
-            <button
-              type="button"
-              className="ghost xsmall"
-              onClick={pickFile}
-              title="Read .txt or .md from disk"
-            >
-              Import a file
-            </button>
-          </label>
-          <textarea
-            rows={14}
-            value={form.body}
-            placeholder="Paste your syllabus, unit plan or notes"
-            onChange={(e) => setForm({ ...form, body: e.target.value })}
-          />
-          {form.body.length > 6000 && <small className="muted">Long text is shortened to its first part.</small>}
-        </div>
-        <div className="form-row">
-          <label className="row" style={{ gap: 8, alignItems: "center" }}>
-            <input
-              type="checkbox"
-              checked={form.include_in_ai}
-              onChange={(e) => setForm({ ...form, include_in_ai: e.target.checked })}
-            />
-            <span>Use in answers</span>
-          </label>
-        </div>
-        {err && <div className="error">{err}</div>}
-        <div className="row" style={{ marginTop: 14, justifyContent: "flex-end", gap: 8 }}>
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={save} disabled={busy || !form.body.trim()}>
-            {busy ? "Saving…" : material ? "Save" : "Add"}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -631,6 +425,7 @@ function ObsidianCard({ setMsg }) {
   const pref = (key, label, sub, disabled) => <ToggleRow label={label} sub={sub} disabled={disabled} checked={flag(key)} onChange={(on) => set({ [key]: on })} />;
   const place = st?.vault ? `Today: ${st.daily.today}` : "";
   return (
+    <>
     <div className="set-group">
       <Row label="Vault" sub={vaultLabel}>
         {st?.detected && <button type="button" className="primary small" disabled={!!busy} onClick={() => run("detect", () => api.obsidian.useDetectedVault())}>Use “{st.detected.split(/[\\/]/).pop()}”</button>}
@@ -647,12 +442,12 @@ function ObsidianCard({ setMsg }) {
           <button type="button" className="ghost small" disabled={!st?.vault || !!busy} onClick={() => run("today", () => api.obsidian.openToday())}>Open today</button>
           <button type="button" className="ghost small" disabled={!st?.ready || !!busy} onClick={() => run("summary", () => api.obsidian.writeDaySummary())}>{busy === "summary" ? "Writing…" : "Day summary"}</button>
           <button type="button" className="ghost small" disabled={!st?.ready || !!busy} onClick={() => run("week", () => api.obsidian.writeWeeklyReview({ open: true }))}>{busy === "week" ? "Writing…" : "Weekly review"}</button></Row>
-        <details className="set-fold"><summary><span className="set-name">Headings and folder</span></summary>
-          {[["obsidian.daily.captureHeading", "Quick notes"], ["obsidian.daily.focusHeading", "Focus blocks"], ["obsidian.daily.summaryHeading", "Day summary"], ["obsidian.reviews.folder", "Weekly reviews folder"]].map(([key, label]) =>
-            <TextRow key={key} label={label} value={headings[key] ?? ""} onChange={(v) => setHeadings((h) => ({ ...h, [key]: v }))} onSave={() => saveHeading(key)} />)}
-        </details>
       </>}
     </div>
+    {st?.enabled && <More title="Headings and folder"><div className="set-group">
+          {[["obsidian.daily.captureHeading", "Quick notes"], ["obsidian.daily.focusHeading", "Focus blocks"], ["obsidian.daily.summaryHeading", "Day summary"], ["obsidian.reviews.folder", "Weekly reviews folder"]].map(([key, label]) =>
+            <TextRow key={key} label={label} value={headings[key] ?? ""} onChange={(v) => setHeadings((h) => ({ ...h, [key]: v }))} onSave={() => saveHeading(key)} />)}</div></More>}
+    </>
   );
 }
 
@@ -827,6 +622,7 @@ function uniqueRecentApps(rows = []) {
   return out.slice(0, 12);
 }
 
+const AFAR = { old: "Update your sync server to use this.", waiting: "Your server is not answering." };
 function LanHubPanel({ setMsg }) {
   const { s, busy, run } = usePhones((text) => setMsg("Phone: " + text));
   if (!s) return null;
@@ -840,17 +636,26 @@ function LanHubPanel({ setMsg }) {
       {phones.map((d) => <Row key={d.id} label={d.name} sub={"Last seen " + time(d.last_seen_at)}>
         <button type="button" className="ghost small" disabled={busy === "unlink:" + d.id} onClick={() => run("unlink:" + d.id, () => api.lanHub.unlink(d.id))}>Unlink</button></Row>)}
       <ToggleRow
-        label="Phones on the same Wi-Fi"
-        sub={s.error || "Not encrypted, so only use it on networks you trust."}
+        label="Phones nearby"
+        sub={s.error || "Same Wi-Fi, hotspot or USB. Not encrypted, so only use it on networks you trust."}
         checked={!!s.enabled}
         disabled={busy === "toggle"}
         onChange={() => run("toggle", () => api.lanHub.setEnabled(!s.enabled))}
       />
+      {s.afar?.server && <ToggleRow
+        label="Phones on any network"
+        sub={!s.afar.on ? "" : AFAR[s.afar.state] || "Through your server, sealed so only your phone and this PC can read it."}
+        checked={!!s.afar.on}
+        disabled={busy === "afar"}
+        onChange={() => run("afar", () => api.lanHub.setAfar(!s.afar.on))}
+      />}
     </div>
   );
 }
 
 function CloudWellbeingPanel({ save, setMsg }) {
+  // With the Wi-Fi link on, its one code joins the server as well.
+  const hub = usePhones();
   const [status, setStatus] = useState(null);
   const [apiBase, setApiBase] = useState("");
   const [adminToken, setAdminToken] = useState("");
@@ -927,7 +732,7 @@ function CloudWellbeingPanel({ save, setMsg }) {
       const res = await api.wellbeing.pullCloud();
       if (!res?.ok) throw new Error(res?.error || "sync failed");
       setMsg(res.note === "no-mobile-data"
-        ? "No phone usage on the server yet - open Apex Mobile and tap Sync usage."
+        ? "No phone usage yet. Open the phone app and tap Sync usage."
         : `Pulled ${res.count} apps · ${res.total_minutes} min from phone (${res.daysWritten} day${res.daysWritten === 1 ? "" : "s"}).`);
       await refresh();
     } catch (e) { setMsg("Sync failed: " + e.message); }
@@ -945,11 +750,12 @@ function CloudWellbeingPanel({ save, setMsg }) {
   const ready = !!apiBase && !!adminToken;
 
   return (
+    <>
     <div className="card set-group">
       <Row label={paired ? "Your server" : "Sync away from home"} sub={status?.lastSyncAt ? "Last sync " + time(status.lastSyncAt) : paired ? undefined : "Needs a server of your own."}>
         {paired && <button type="button" className="ghost small" onClick={syncNow} disabled={busy === "sync"}>{busy === "sync" ? "Syncing…" : "Sync now"}</button>}
         {paired
-          ? <button type="button" className="primary small" onClick={phoneCode} disabled={busy === "code" || !ready}>Add a phone</button>
+          ? !hub.s?.running && <button type="button" className="primary small" onClick={phoneCode} disabled={busy === "code" || !ready}>Add a phone</button>
           : ready && <button type="button" className="primary small" onClick={pairDesktop} disabled={busy === "pair"}>{busy === "pair" ? "Connecting…" : "Connect this PC"}</button>}
       </Row>
 
@@ -957,7 +763,7 @@ function CloudWellbeingPanel({ save, setMsg }) {
         <div className="pairing-qr-card">
           <img className="pairing-qr-img" src={`${apiBase}/pairing-codes/${code.code}/qr.png`} alt={`Pairing code ${code.code}`} width={164} height={164} />
           <div className="pairing-qr-info">
-            <strong>Scan this in Apex on your phone</strong>
+            <strong>Scan this with the phone app</strong>
             <div className="pairing-qr-code">{code.code}</div>
             <small className="muted">Works once, until {new Date(code.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
           </div>
@@ -975,19 +781,23 @@ function CloudWellbeingPanel({ save, setMsg }) {
       {paired && devices.map((d) => <Row key={d.id} label={d.name + (d.id === selfId ? " (this PC)" : "")} sub={d.last_seen_at ? "Last seen " + time(d.last_seen_at) : undefined}>
         <button type="button" className="ghost small" onClick={() => unlink(d)} disabled={busy === "unlink:" + d.id}>Unlink</button></Row>)}
 
-      <details className="set-fold">
-        <summary><span className="set-name">Server</span></summary>
-        <TextRow label="Address" placeholder="https://apex.example.com" value={apiBase} onChange={setApiBase} onSave={(v) => save("cloud.apiBase", v)} />
-        <TextRow label="Server password" type="password" value={adminToken} onChange={setAdminToken} onSave={(v) => save("cloud.adminToken", v)} />
-        {paired && <Row label="Pair this PC again"><button type="button" className="ghost small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>Connect again</button></Row>}
-      </details>
     </div>
+    <More title="Server" hint={apiBase.replace(/^https?:\/\//, "")}>
+      <div className="server-form">
+        <label>Address<input placeholder="https://adret.example.com" value={apiBase} onChange={(e) => setApiBase(e.target.value)} onBlur={(e) => save("cloud.apiBase", e.target.value.trim())} /></label>
+        <label>Password<input type="password" value={adminToken} onChange={(e) => setAdminToken(e.target.value)} onBlur={(e) => save("cloud.adminToken", e.target.value.trim())} /></label>
+        {paired && <button type="button" className="ghost small" onClick={pairDesktop} disabled={busy === "pair" || !ready}>Connect again</button>}
+      </div>
+    </More>
+    </>
   );
 }
 
 function CpTab({ all, setAll, save }) {
   const [selfStats, setSelfStats] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false), [lc, setLc] = useState(null);
+  const readLc = () => api.practice.lcState?.().then(setLc).catch(() => {});
+  useEffect(() => { readLc(); }, []);
 
   async function refreshSelf() {
     setLoading(true);
@@ -1003,139 +813,64 @@ function CpTab({ all, setAll, save }) {
         const sub = !r ? undefined : r.ok ? `${r.totalSolved ?? 0} solved${r.rating ? `, rating ${r.rating}` : ""}` : r.error;
         return <TextRow key={id} label={name} sub={sub} placeholder="Username" value={all[key] || ""} onChange={(v) => setAll({ ...all, [key]: v })} onSave={(v) => save(key, v)} />;
       })}
-      <Row label="My numbers"><button type="button" className="ghost small" onClick={refreshSelf} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></Row>
+      <Row label="Solved counts"><button type="button" className="ghost small" onClick={refreshSelf} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></Row>
+      {lc && <LeetCodeLink link={lc} known={lc.count} total={selfStats?.results?.leetcode?.totalSolved || 0} onRead={readLc} />}
     </div>
   );
 }
 
 
-function OllamaTab({ all, setAll, save }) {
-  const [models, setModels] = useState([]);
-  const [ok, setOk] = useState(null);
-  const [best, setBest] = useState(null);
-  const [starting, setStarting] = useState(false);
-  const [startMsg, setStartMsg] = useState("");
-
-  const profile = (() => {
-    try { return JSON.parse(all["user.profile"] || "{}"); } catch { return {}; }
-  })();
-  function saveProfile(next) {
-    const json = JSON.stringify(next);
-    setAll({ ...all, "user.profile": json });
-    save("user.profile", json);
-  }
-
-  async function refresh() {
-    const [r, b] = await Promise.all([
-      api.ollama.listModels(),
-      api.ollama.best().catch(() => ({ model: null })),
-    ]);
-    setModels(r?.models || []);
-    setOk(r?.ok);
-    setBest(b?.model || null);
-  }
-
-  async function startOllama() {
-    setStarting(true);
-    setStartMsg("");
-    try {
-      const r = await api.ollama.start?.();
-      if (r?.ok) await refresh();
-      else setStartMsg(r?.error || "Could not start Ollama.");
-    } catch (e) {
-      setStartMsg(e?.message || "Could not start Ollama.");
-    } finally {
-      setStarting(false);
-    }
-  }
-
-  useEffect(() => { refresh(); }, []);
-
-  const autoStart = all["ollama.autoStart"] === "true" || all["ollama.autoStart"] === "1";
-
-  return (
-    <>
-      <div className="settings-panel set-group">
-        <h3>Ollama</h3>
-        <Row label={ok ? "Running" : ok === null ? "Checking" : "Not running"} sub={startMsg || undefined} alert={!!startMsg}>
-          {ok === false && <button type="button" className="primary small" onClick={startOllama} disabled={starting}>{starting ? "Starting…" : "Start"}</button>}</Row>
-        <ToggleRow label="Start with Apex" checked={autoStart} onChange={(on) => { setAll({ ...all, "ollama.autoStart": String(on) }); save("ollama.autoStart", String(on)); }} />
-        <Row label="Model for plans, reviews and recaps">
-          <select aria-label="Model for plans, reviews and recaps" value={all["ollama.model"] || ""}
-            onChange={(e) => { setAll({ ...all, "ollama.model": e.target.value }); save("ollama.model", e.target.value); }}>
-            <option value="">Automatic{best ? ` (${best})` : ""}</option>
-            {all["ollama.model"] && !models.includes(all["ollama.model"]) && <option value={all["ollama.model"]}>{all["ollama.model"]}</option>}
-            {models.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select></Row>
-      </div>
-
-      <Collapse title="About you">
-      <div className="card" style={{ marginBottom: 0 }}>
-        <div className="grid-2" style={{ marginTop: 8 }}>
-          <div className="form-row">
-            <label>Name</label>
-            <input value={profile.name || ""}
-              onChange={(e) => saveProfile({ ...profile, name: e.target.value })} />
-          </div>
-          <div className="form-row">
-            <label>College</label>
-            <input value={profile.college || ""}
-              onChange={(e) => saveProfile({ ...profile, college: e.target.value })} />
-          </div>
-          <div className="form-row">
-            <label>Major</label>
-            <input value={profile.major || ""}
-              onChange={(e) => saveProfile({ ...profile, major: e.target.value })} />
-          </div>
-          <div className="form-row">
-            <label>Year</label>
-            <input value={profile.year || ""}
-              onChange={(e) => saveProfile({ ...profile, year: e.target.value })} />
-          </div>
-        </div>
-        <div className="form-row">
-          <label>Interests (comma-separated)</label>
-          <input value={Array.isArray(profile.interests) ? profile.interests.join(", ") : (profile.interests || "")}
-           
-            onChange={(e) => saveProfile({ ...profile, interests: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />
-        </div>
-        <div className="form-row">
-          <label>Long-term goals</label>
-          <textarea rows={2} value={profile.goals || ""}
-           
-            onChange={(e) => saveProfile({ ...profile, goals: e.target.value })} />
-        </div>
-        <div className="form-row">
-          <label>Preferred tone</label>
-          <input value={profile.tone || ""}
-            onChange={(e) => saveProfile({ ...profile, tone: e.target.value })} />
-        </div>
-        <div className="form-row">
-          <label>Anything else</label>
-          <textarea rows={3} value={all["user.extraContext"] || ""}
-           
-            onChange={(e) => setAll({ ...all, "user.extraContext": e.target.value })}
-            onBlur={(e) => save("user.extraContext", e.target.value)} />
-        </div>
-        <div className="form-row">
-          <label>In your own words</label>
-          <textarea
-            rows={5}
-            value={all["user.aboutMe"] || ""}
-            onChange={(e) => setAll({ ...all, "user.aboutMe": e.target.value })}
-            onBlur={(e) => save("user.aboutMe", e.target.value)}
-            
-          />
-        </div>
-      </div>
-      </Collapse>
-    </>
-  );
+// Everything the assistant is told about you, in one place.
+function AboutYou({ all, setAll, save }) {
+  const profile = (() => { try { return JSON.parse(all["user.profile"] || "{}"); } catch { return {}; } })();
+  const [draft, setDraft] = useState(null);
+  const now = draft || profile;
+  const keep = () => { if (draft) { save("user.profile", JSON.stringify(draft)); setDraft(null); } };
+  const field = (key, label) => <label className="about-field"><span>{label}</span>
+    <input value={now[key] || ""} onChange={(e) => setDraft({ ...now, [key]: e.target.value })} onBlur={keep} /></label>;
+  const long = (key, label, rows = 2) => <label className="about-field wide"><span>{label}</span>
+    <textarea rows={rows} value={all[key] || ""} onChange={(e) => setAll({ ...all, [key]: e.target.value })} onBlur={(e) => save(key, e.target.value)} /></label>;
+  return <LinkCard title="About you" kind="heart" on={!!(profile.college || profile.goals || all["user.aboutMe"])} status="What the assistant knows about you and how it should reply">
+    <div className="about-grid">
+      {field("college", "College")}{field("major", "Major")}{field("year", "Year")}
+      <label className="about-field"><span>Interests</span><input value={Array.isArray(now.interests) ? now.interests.join(", ") : now.interests || ""}
+        onChange={(e) => setDraft({ ...now, interests: e.target.value })}
+        onBlur={(e) => { save("user.profile", JSON.stringify({ ...now, interests: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })); setDraft(null); }} /></label>
+      <label className="about-field wide"><span>Goals</span><textarea rows={2} value={now.goals || ""} onChange={(e) => setDraft({ ...now, goals: e.target.value })} onBlur={keep} /></label>
+      {long("user.extraContext", "Anything else")}
+      {all["user.aboutMe"] && long("user.aboutMe", "In your own words", 3)}
+      {profile.tone && field("tone", "Tone")}
+    </div>
+    <LocalGuidance/>
+  </LinkCard>;
 }
 
-// Renders the rich debug payload returned by api.srm.diagnose(). Shows a
-// summary suggestion + a collapsed table of every fetch attempt so the
-// user can see exactly what each URL/prefix combo did.
+function OllamaTab({ all, setAll, save }) {
+  const [models, setModels] = useState([]), [best, setBest] = useState(null);
+  async function refresh() {
+    const [r, b] = await Promise.all([api.ollama.listModels(), api.ollama.best().catch(() => ({ model: null }))]);
+    setModels(r?.models || []);
+    setBest(b?.model || null);
+  }
+  useEffect(() => {
+    refresh();
+    window.addEventListener("adret:ollama", refresh);
+    return () => window.removeEventListener("adret:ollama", refresh);
+  }, []);
+  const set = (key, value) => { setAll({ ...all, [key]: value }); save(key, value); };
+  const own = all["ollama.model"];
+  return <>
+    <AiSetup />
+    <ToggleRow label="Start Ollama with the app" checked={["true", "1"].includes(all["ollama.autoStart"])} onChange={(on) => set("ollama.autoStart", String(on))} />
+    <Row label="Model for plans and recaps">
+      <select aria-label="Model for plans and recaps" value={own || ""} onChange={(e) => set("ollama.model", e.target.value)}>
+        <option value="">Automatic{best ? ` (${best})` : ""}</option>
+        {own && !models.includes(own) && <option value={own}>{own}</option>}
+        {models.map((m) => <option key={m} value={m}>{m}</option>)}
+      </select></Row>
+  </>;
+}
+
 function GithubTab({ all, setAll, save }) {
   return (
     <div className="set-group">
@@ -1217,7 +952,7 @@ function BackupTab({ setMsg }) {
   }
   async function importDb() {
     const res = await api.backup.import();
-    if (res.ok) setMsg("Backup restored. Apex will restart.");
+    if (res.ok) setMsg("Backup restored. Restarting.");
     else if (!res.canceled) setMsg("Error: " + (res.error || "unknown"));
   }
 
@@ -1226,7 +961,7 @@ function BackupTab({ setMsg }) {
     <div className="card set-group">
       <Row label="Back up" sub={[last && "Last backup " + when(last), dbInfo?.sizeBytes && (dbInfo.sizeBytes / 1048576).toFixed(0) + " MB"].filter(Boolean).join(", ")}>
         <button type="button" className="primary small" onClick={exportDb}>Save a backup</button></Row>
-      <Row label="Restore" sub="Replaces everything in Apex. Your current data is kept as a copy.">
+      <Row label="Restore" sub="Replaces everything. Your current data is kept as a copy.">
         <button type="button" className="ghost small" onClick={importDb}>Choose a backup</button></Row>
     </div>
   );
@@ -1265,7 +1000,7 @@ function SpotifyTab({ setMsg }) {
     } finally { setBusy(false); }
   }
   async function disconnect() {
-    if (!confirm("Disconnect Spotify and forget tokens?")) return;
+    if (!await sure("Disconnect Spotify?")) return;
     await api.spotify.disconnect();
     await refresh();
     setMsg("Disconnected.");
@@ -1318,11 +1053,7 @@ function SpotifyTab({ setMsg }) {
         <Row label={status.connected ? status.user?.displayName || status.user?.id || "Connected" : "Not connected"} sub="Needs Spotify Premium and Spotify open on a device.">
           {status.connected ? <button type="button" className="ghost small" onClick={disconnect}>Disconnect</button>
             : <button type="button" className="primary small" onClick={connect} disabled={busy}>{busy ? "Opening…" : "Connect"}</button>}</Row>
-        {status.connected && status.needsReconnectForPlaylistWrite && <Row label="Apex cannot change playlists yet" sub="Connect once more to allow it."><button type="button" className="ghost small" onClick={connect} disabled={busy}>Connect again</button></Row>}
-        <details className="set-fold"><summary><span className="set-name">Use my own Spotify app</span></summary>
-          <Row label="Client ID" sub="Redirect address: http://127.0.0.1:8000/callback"><input className="set-textbox" aria-label="Spotify client ID" value={customId} onChange={(e) => setCustomId(e.target.value)} />
-            <button type="button" className="ghost small" onClick={saveClientId}>Save</button></Row>
-        </details>
+        {status.connected && status.needsReconnectForPlaylistWrite && <Row label="Playlists cannot be changed yet" sub="Connect once more to allow it."><button type="button" className="ghost small" onClick={connect} disabled={busy}>Connect again</button></Row>}
       </div>
       {status.connected && (
         <div className="set-group">
@@ -1339,7 +1070,7 @@ function SpotifyTab({ setMsg }) {
               style={{ marginTop: 10 }}
             >
               {(searchResults.length > 0 ? searchResults : playlists).map((p) => {
-                const isLiked = p.synthetic && p.uri === "apex:liked-songs";
+                const isLiked = p.synthetic && p.uri === "adret:liked-songs";
                 const isPrivate = p.private && !p.synthetic;
                 return (
                   <button
@@ -1397,6 +1128,9 @@ function SpotifyTab({ setMsg }) {
           )}
         </div>
       )}
+      <More title="Use my own Spotify app"><div className="set-group">
+        <Row label="Client ID" sub="Redirect address: http://127.0.0.1:8000/callback"><input className="set-textbox" aria-label="Spotify client ID" value={customId} onChange={(e) => setCustomId(e.target.value)} />
+            <button type="button" className="ghost small" onClick={saveClientId}>Save</button></Row></div></More>
     </>
   );
 }
@@ -1406,11 +1140,11 @@ function SpotifyTab({ setMsg }) {
 // nothing leaves the device, no raw frames persisted).
 function RecallTab({ setMsg }) {
   const [status, setStatus] = useState({ active: false });
-  const [summaries, setSummaries] = useState([]);
   const [windowMin, setWindowMin] = useState(60);
   const [busy, setBusy] = useState(false);
   // persisted toggles / selects
   const [audio, setAudio] = useState(false);
+  const [focus, setFocus] = useState(false);
   const [deep, setDeep] = useState(false);
   const [sync, setSync] = useState(true);
   const [preferLocal, setPreferLocal] = useState(false);
@@ -1423,13 +1157,13 @@ function RecallTab({ setMsg }) {
   async function refresh() {
     try {
       setStatus((await api.recall?.status?.()) || { active: false });
-      setSummaries((await api.recall?.summaries?.(20)) || []);
     } catch { /* ignore */ }
   }
   useEffect(() => {
     refresh();
     const g = (k, set, map = (v) => v) => api.settings?.get?.(k).then((v) => { if (v != null) set(map(v)); }).catch(() => {});
     g("recall.audio", setAudio, (v) => v === "1");
+    g("recall.focus", setFocus, (v) => v === "1");
     g("recall.sync", setSync, (v) => v !== "0");
     g("recall.preferLocal", setPreferLocal, (v) => v === "1");
     g("recall.model", setModelMode);
@@ -1445,14 +1179,6 @@ function RecallTab({ setMsg }) {
   const toggle = (k, set) => (on) => { set(on); setPref(k, on ? "1" : "0"); };
   const setSel = (k, set) => (v) => { set(v); setPref(k, v); };
 
-  async function removeRecap(id) {
-    try { await api.recall.delete(id); refresh(); } catch (e) { setMsg("Delete failed: " + e.message); }
-  }
-  async function clearAll() {
-    if (!confirm("Delete every recap here and on the phone? This can't be undone.")) return;
-    try { const r = await api.recall.clear(); refresh(); setMsg(`Cleared ${r?.deleted ?? ""} recap(s).`); }
-    catch (e) { setMsg("Clear failed: " + e.message); }
-  }
   async function saveKey() {
     setCloudMsg("Saving…");
     try {
@@ -1484,10 +1210,6 @@ function RecallTab({ setMsg }) {
 
   const remMin = status.active ? Math.ceil((status.remainingSeconds || 0) / 60) : 0;
   const cloud = modelMode !== "local";
-  async function keep(s) {
-    const n = await api.notes?.create?.({ title: `Focus: ${s.focus_task || "review"} · ${(s.started_at || "").slice(0, 10)}`, body: s.summary || "", source: "recall", ref_id: String(s.id), tags: ["focus"] });
-    setMsg(n && n.id ? "Saved to Notes." : "Could not save the note.");
-  }
   return (
     <div className="set-group">
       {status.active
@@ -1496,6 +1218,7 @@ function RecallTab({ setMsg }) {
         : <Row label="Record a recap" sub="Watches the screen, then writes what you did.">
             <select aria-label="Recap length" value={windowMin} onChange={(e) => setWindowMin(e.target.value)}>{[15, 30, 60, 90, 120].map((n) => <option key={n} value={n}>{n} min</option>)}</select>
             <button type="button" className="primary small" onClick={start} disabled={busy}>Start</button></Row>}
+      <ToggleRow label="Recap every focus block" sub="One look a minute, never at private windows." checked={focus} onChange={toggle("recall.focus", setFocus)} />
       <ToggleRow label="Include sound" checked={audio} onChange={toggle("recall.audio", setAudio)} />
       <ToggleRow label="Show recaps on the phone" checked={sync} onChange={toggle("recall.sync", setSync)} />
       <Row label="Written by" sub={cloud ? "Gemini sends screenshots to Google, which may train on data from free keys." : undefined}>
@@ -1519,16 +1242,6 @@ function RecallTab({ setMsg }) {
           <button type="button" className="ghost small" onClick={saveKey} disabled={!keyInput.trim() && !hasKey}>{keyInput.trim() || !hasKey ? "Save" : "Remove"}</button>
           {hasKey && <button type="button" className="ghost small" onClick={testKey}>Check</button>}</Row>
       </>}
-      <details className="set-fold">
-        <summary><span className="set-name">Past recaps</span><small>{summaries.length || "None"}</small></summary>
-        {summaries.map((s) => <div key={s.id} className="recap-line">
-          <span><strong>{new Date(s.started_at).toLocaleDateString([], { day: "numeric", month: "short" })}, {(s.started_at || "").slice(11, 16)} to {(s.ended_at || "").slice(11, 16)}{s.focus_task ? ` · ${s.focus_task}` : ""}</strong><p>{s.summary}</p></span>
-          <Options dots label="Recap options" width={180}>{(close) => <div className="menu-list">
-            <button type="button" onClick={() => { close(); keep(s); }}>Save as a note</button>
-            <button type="button" className="danger" onClick={() => { close(); removeRecap(s.id); }}>Delete</button></div>}</Options>
-        </div>)}
-        {summaries.length > 0 && <button type="button" className="ghost small set-danger" onClick={clearAll}>Delete all recaps</button>}
-      </details>
     </div>
   );
 }
@@ -1550,12 +1263,9 @@ function ThemePreview({ p }) {
     </span>
   );
 }
-const ACCENTS = [["Amber", "#fbbf24"], ["Orange", "#f97316"], ["Pink", "#ec4899"], ["Violet", "#8b5cf6"], ["Blue", "#3b82f6"], ["Cyan", "#06b6d4"], ["Green", "#10b981"], ["Red", "#ef4444"]];
 function AppearanceTab({ all, setAll, save }) {
   const current = presetFor(all["ui.themePreset"], all["ui.theme"]);
   const mode = current.mode;
-  const accent = all["ui.customAccent"] || "";
-  const own = accent && !ACCENTS.some(([, hex]) => hex === accent);
   const chosen = { dark: presetFor(all["ui.themeDark"], "dark").id, light: presetFor(all["ui.themeLight"], "light").id };
   // In "Match Windows" both sets show, and picking one keeps following Windows.
   async function pick(p) {
@@ -1566,11 +1276,6 @@ function AppearanceTab({ all, setAll, save }) {
     applyTheme();
   }
   async function setMode(next) { const changes = await chooseMode(next); setAll((old) => ({ ...old, ...changes })); }
-  async function setAccent(hex) {
-    setAll((old) => ({ ...old, "ui.customAccent": hex }));
-    await save("ui.customAccent", hex);
-    applyTheme();
-  }
   const grid = (kind) => <div className="theme-grid v2" role="radiogroup" aria-label={kind === "dark" ? "Dark themes" : "Light themes"}>
     {THEME_PRESETS.filter((p) => p.mode === kind).map((p) => <button key={p.id} type="button" role="radio" className="theme-card v2"
       aria-checked={(mode === "auto" ? chosen[kind] : current.id) === p.id} onClick={() => pick(p)}><ThemePreview p={p} /><span className="theme-card-name">{p.label}</span></button>)}
@@ -1580,12 +1285,8 @@ function AppearanceTab({ all, setAll, save }) {
       <div className="card appearance">
         <div className="set-row"><span>Theme</span><SegPick label="Theme mode" value={mode} items={[["dark", "Dark"], ["light", "Light"], ["auto", "Match Windows"]]} onChange={setMode} /></div>
         {mode === "auto" ? <><h4>When Windows is dark</h4>{grid("dark")}<h4>When Windows is light</h4>{grid("light")}</> : grid(mode)}
-        <div className="set-row"><span>Accent</span><span className="accent-row" role="radiogroup" aria-label="Accent">
-          <button type="button" role="radio" className="accent-auto" aria-checked={!accent} onClick={() => setAccent("")}><i style={{ background: current.preview.accent }} />From theme</button>
-          {ACCENTS.map(([name, hex]) => <button key={hex} type="button" role="radio" className="accent-dot" aria-label={name} title={name} aria-checked={accent === hex} style={{ "--dot": hex }} onClick={() => setAccent(hex)} />)}
-          <label className="accent-dot custom" title="Any colour" data-on={own || undefined} style={own ? { "--dot": accent } : undefined}><input type="color" aria-label="Any colour" value={accent || current.preview.accent} onChange={(e) => setAccent(e.target.value)} /></label>
-        </span></div>
       </div>
+      <SceneryCard />
       <ContrastCard all={all} setAll={setAll} save={save} />
       <SystemStartupCard all={all} setAll={setAll} save={save} />
     </>
@@ -1640,13 +1341,13 @@ function SystemStartupCard({ all, setAll, save }) {
   return (
     <div className="card set-group">
       <ToggleRow
-        label="Keep Apex running when I close the window"
-        sub={trayOn?"Use Quit Apex in the tray to exit.":"Closing the window quits Apex and stops reminders."}
+        label="Keep running when I close the window"
+        sub={trayOn?"Quit from the tray to exit.":"Closing the window quits and stops reminders."}
         checked={trayOn}
         onChange={(v) => flip("ui.minimizeToTray", v)}
       />
       <ToggleRow
-        label="Start Apex with Windows"
+        label="Start with Windows"
         sub={trayOn ? "Starts hidden in the tray" : undefined}
         checked={autoOn}
         onChange={(v) => flip("ui.autostart", v)}
@@ -1688,7 +1389,7 @@ function ContrastCard({ all, setAll, save }) {
     const value = JSON.stringify(on ? hidden.filter((id) => id !== "network") : [...hidden, "network"]);
     setAll({ ...all, "ui.nav.hidden": value });
     await save("ui.nav.hidden", value);
-    window.dispatchEvent(new Event("apex:modules-changed"));
+    window.dispatchEvent(new Event("adret:modules-changed"));
   }
   function set(on) {
     const next = on ? "high" : "normal";

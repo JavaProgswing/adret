@@ -1,4 +1,5 @@
 // What the tray icon says and offers. Pure, so it can be tested without Electron.
+const {NAME}=require('../brand.cjs');
 const MIN=60000;
 const short=(s,n=44)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).trimEnd()+'…':s;};
 // Windows menus read "&" as a shortcut marker.
@@ -15,7 +16,7 @@ function status({timer,next,now}){
   return null;
 }
 /** Hovering the icon. Windows cuts this at 127 characters. */
-const tooltip=state=>{const s=status(state);return s?'Apex\n'+s.text:'Apex';};
+const tooltip=state=>{const s=status(state);return s?s.text:NAME;};
 
 /** `act` holds the functions behind each entry, `icon` turns a name into a picture. */
 function template(state,act,icon=()=>undefined){
@@ -33,7 +34,7 @@ function template(state,act,icon=()=>undefined){
     {label:'50 minutes',click:()=>act.start(null,50)},
     {label:'5 minute break',click:()=>act.rest(5)}]});
   menu.push(item('Search or add','pen',act.capture),sep,
-    item('Open Apex','window',()=>act.go()),
+    item('Open','window',()=>act.go()),
     item('Planner','calendar',()=>act.go('plan')),
     item(due?`Reminders (${due})`:'Reminders','bell',act.reminders),sep);
   menu.push(pausedUntil>now
@@ -42,7 +43,8 @@ function template(state,act,icon=()=>undefined){
       {label:'For 1 hour',click:()=>act.pause(now+60*MIN)},
       {label:'For 3 hours',click:()=>act.pause(now+180*MIN)},
       {label:'Until tomorrow morning',click:()=>{const d=new Date(now);d.setDate(d.getDate()+1);d.setHours(7,0,0,0);act.pause(+d);}}]});
-  menu.push(sep,{label:'Quit Apex',click:act.quit});
+  menu.push({label:'Power saver',type:'checkbox',checked:!!state.saver,click:act.saver});
+  menu.push(sep,{label:'Quit',click:act.quit});
   return menu;
 }
 module.exports={template,tooltip,status,left};

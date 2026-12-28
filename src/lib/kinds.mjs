@@ -3,7 +3,7 @@ const RULES = [
   ["codeforces", /codeforces|\bcf\b/i],
   ["leetcode", /leetcode/i],
   ["codechef", /codechef/i],
-  ["scan", /brats|tumou?r|medical|x-?ray|\bmri\b/i],
+  ["scan", /tumou?r|medical|x-?ray|\bmri\b/i],
   ["research", /research|paper|thesis|speaker|conference|asli\b/i],
   ["send", /gsoc|submit|apply|application|internship|resume|\bcv\b/i],
   ["dsa", /\bdsa\b|contest|algorithm|data structure|problem|practice rule/i],

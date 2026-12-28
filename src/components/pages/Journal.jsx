@@ -1,11 +1,13 @@
+import {sure} from '../../lib/ask.js';
 import {duration,useSessionLog} from '../../hooks/useSessionLog.js';
-import {DayScene,Spot} from '../ui/Art.jsx';
+import {DayScene} from '../ui/Scenes.jsx';
 import JournalAssistant from '../workspace/JournalAssistant.jsx';
 import {Options} from '../ui/Options.jsx';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../lib/api.js";
-import { MarkdownBlock } from '../../lib/markdown.jsx';
-import { SegmentedTabs } from '../ui/ProductUI.jsx';
+import JournalSide from '../workspace/JournalSide.jsx';
+import {matchAudio,Moments,Writer} from '../workspace/JournalMoments.jsx';
+import {follow,open as openMoment,openNew,split,write} from '../../lib/journal-blocks.mjs';
 import { announceProgress, burst, cheer, celebrateOncePerDay, fromElement } from "../../lib/celebrate.js";
 
 // Journal: one entry per day, saved as you type. The private flag keeps an
@@ -13,22 +15,22 @@ import { announceProgress, burst, cheer, celebrateOncePerDay, fromElement } from
 // (Obsidian only ever gets the day's numbers, not this text).
 //
 // Moments: "#### HH:MM" headings mark when something was written, so a day
-// reads as a timeline. New writing after a gap is stamped automatically, and
+// reads as a timeline. The line at the bottom starts a new one, and
 // a locked journal still takes today's text and voice notes (write-only).
 
+// One quiet question a day, shown in the empty writing line.
 const PROMPTS = [
   "What mattered today?",
   "What gave or drained energy?",
   "What should tomorrow know?",
-  "One thing I'm grateful for",
+  "What went better than expected?",
+  "What are you still thinking about?",
 ];
 const AUTOSAVE_MS = 1200;
 // Recordings roll over into a new part instead of stopping, so a long voice
 // note keeps going; each part stays well under the 25 MB attachment cap.
 const PART_MS = 15 * 60 * 1000;
 const PART_BYTES = 22 * 1024 * 1024;
-const STAMP_GAP_MS = 30 * 60 * 1000;
-const STAMP_RE = /^#{4}\s+(\d{1,2}):(\d{2})\b(.*)$/;
 
 function localIsoDate(date = new Date()) {
   const y = date.getFullYear();
@@ -67,9 +69,6 @@ function fmtClock(seconds) {
 function hhmm(date = new Date()) {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
-function words(text) {
-  return (text.trim().match(/\S+/g) || []).length;
-}
 function streakFrom(dates, today) {
   const set = new Set(dates);
   let day = set.has(today) ? today : shiftDate(today, -1);
@@ -87,29 +86,6 @@ function appendMoment(body, text, at = new Date(), label = "") {
   const block = `${stampLine(at, label)}\n${String(text || "").trim()}`.replace(/\s+$/, "");
   return prev ? `${prev}\n\n${block}\n` : `${block}\n`;
 }
-function endsWithStamp(body) {
-  const lines = String(body || "").split("\n").filter((l) => l.trim());
-  return lines.length > 0 && STAMP_RE.test(lines[lines.length - 1]);
-}
-function parseMoments(body) {
-  const lines = String(body || "").split(/\r?\n/);
-  const out = [];
-  lines.forEach((line, index) => {
-    const m = line.match(STAMP_RE);
-    if (!m || +m[1] > 23 || +m[2] > 59) return;
-    const next = lines.slice(index + 1).find((l) => l.trim() && !STAMP_RE.test(l)) || "";
-    out.push({
-      key: `t${index}`,
-      time: `${String(+m[1]).padStart(2, "0")}:${m[2]}`,
-      minutes: +m[1] * 60 + +m[2],
-      label: m[3].replace(/^\s*·\s*/, "").trim(),
-      line: index,
-      preview: next.trim().replace(/^>\s*/, "").slice(0, 60),
-    });
-  });
-  return out;
-}
-
 // 899.8 → "15:00": round the total first, so seconds never read "60".
 function clockOf(seconds) {
   const s = Math.round(seconds);
@@ -120,7 +96,7 @@ function clockOf(seconds) {
 function GateScene(){
   const {data}=useSessionLog(),now=new Date();
   const facts=[data?.totals.productive>=60&&duration(data.totals.productive-data.totals.productive%60)+' focused',data?.completed.length>0&&data.completed.length+(data.completed.length===1?' task done':' tasks done')].filter(Boolean);
-  return <div className="gate-scene"><DayScene now={now} shape="tall"/><small>{now.toLocaleDateString([],{weekday:'long'})}</small>
+  return <div className="gate-scene"><DayScene now={now} shape="tall" turn={1}/><small>{now.toLocaleDateString([],{weekday:'long'})}</small>
     <strong>{now.toLocaleDateString([],{day:'numeric',month:'long'})}</strong>{facts.length>0&&<p>{facts.join(' · ')}</p>}</div>;
 }
 
@@ -134,7 +110,9 @@ export default function Journal({ go }) {
   const [helper,toggleHelper]=useState(false);
   const [locked, setLocked] = useState(false);
   const [hasPasscode, setHasPasscode] = useState(false);
-  const [view, setView] = useState("write");
+  // The moment being written: its words, and the text on either side of it.
+  const [edit,setEditState]=useState(null),editRef=useRef(null);
+  const setEdit=value=>{editRef.current=value;setEditState(value);};
   const [recoveryCode, setRecoveryCode] = useState('');
   const [newPass, setNewPass] = useState("");
   const [passcode, setPasscode] = useState("");
@@ -142,7 +120,6 @@ export default function Journal({ go }) {
   const [saveState, setSaveState] = useState("idle"); // idle | dirty | saving | saved | error
   const [savedAt, setSavedAt] = useState(null);
   const [message, setMessage] = useState("");
-  const [query, setQuery] = useState("");
   const [facts, setFacts] = useState(null);
   const [attachments, setAttachments] = useState([]);
   const [recording, setRecording] = useState(false);
@@ -150,10 +127,8 @@ export default function Journal({ go }) {
   const [recordBytes, setRecordBytes] = useState(0);
   const [recordPart, setRecordPart] = useState(1);
   const [playback, setPlayback] = useState(null);
-  const [autoStamp, setAutoStamp] = useState(true);
-  const [cleanAudio, setCleanAudio] = useState(true);
   const [lockLeftMs, setLockLeftMs] = useState(null);
-  const [lockError,setLockError]=useState(''),[captureMode,setCaptureMode]=useState(false),[savingCapture,setSavingCapture]=useState(false);
+  const [lockError,setLockError]=useState(''),[tries,setTries]=useState(0),[captureMode,setCaptureMode]=useState(false),[savingCapture,setSavingCapture]=useState(false);
   const passRef=useRef(null),captureGuard=useRef(false);
   const [captureText, setCaptureText] = useState("");
   const [captureMsg, setCaptureMsg] = useState("");
@@ -176,7 +151,6 @@ export default function Journal({ go }) {
   // The body as last loaded/saved — sent with each save so moments added
   // elsewhere meanwhile (locked capture, quick capture) are merged, not lost.
   const savedBody = useRef("");
-  const lastTypedAt = useRef(0);
   const accessEpoch = useRef(0);
 
   useEffect(() => {
@@ -193,7 +167,7 @@ export default function Journal({ go }) {
       setBody("");
       setSummary("");
       setDates([]);
-      setQuery("");
+      setEdit(null);setTries(0);
       setAttachments([]);
       setPlayback(null);
       setPasscode("");setCaptureText("");setLockError("");setMessage("");setCaptureMsg("");setCaptureMode(false);
@@ -223,8 +197,6 @@ export default function Journal({ go }) {
   }, []);
 
   useEffect(() => {
-    api.settings?.get?.("journal.autoStamp").then((v) => setAutoStamp(v !== "0")).catch(() => {});
-    api.settings?.get?.("journal.audio.enhance").then((v) => setCleanAudio(v !== "0")).catch(() => {});
     return () => {
       const state = recordingRef.current;
       if (state) state.stopRequested = true;
@@ -333,6 +305,9 @@ export default function Journal({ go }) {
     timer.current = setTimeout(flush, AUTOSAVE_MS);
   }
 
+  // Text merged in from the phone lands after the open moment, never inside it.
+  useEffect(()=>{const open=editRef.current;if(open){const next=follow(open,body);if(next!==open)setEdit(next);}},[body]);
+
   // Save on unmount and when the window is hidden.
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === "hidden") flush(); };
@@ -358,7 +333,6 @@ export default function Journal({ go }) {
     if (note?.locked) { setLocked(true); return null; }
     if (selectedRef.current !== date) return null;
     savedBody.current = note?.body || "";
-    lastTypedAt.current = sqliteTime(note?.updated_at)?.getTime() || 0;
     setBody(pending.current?.date === date ? pending.current.body : (note?.body || ""));
     setSummary(note?.summary || "");
     setIsPrivate(pending.current?.date === date ? pending.current.isPrivate : note?.private !== 0);
@@ -419,6 +393,7 @@ export default function Journal({ go }) {
     if (!(await flush())) return;
     setPlayback(null);
     setAttachments([]);
+    setEdit(null);
     setSelected(date);
   }
 
@@ -430,7 +405,7 @@ export default function Journal({ go }) {
       setLockError("");
       const result = await api.dayNotes.unlock(passcode);
       if (!result?.ok) {
-        setPasscode("");
+        setPasscode("");setTries(n=>n+1);
         setLockError(!result?.error || /incorrect|match|invalid/i.test(result.error) ? "Incorrect passcode. Try again." : result.error);
         passRef.current?.focus();
         return;
@@ -451,6 +426,7 @@ export default function Journal({ go }) {
   async function lockJournal() {
     if (!(await flush())) return;
     await api.dayNotes.lock();
+    setEdit(null);
     setBody("");
     setSummary("");
     setAttachments([]);
@@ -477,13 +453,14 @@ export default function Journal({ go }) {
 
   async function removeEntry() {
     if (recording) { setMessage("Stop the recording first."); return; }
-    if (!confirm("Delete this journal entry and all its recordings and attachments? This cannot be undone.")) return;
+    if (!await sure("Delete this journal entry and all its recordings and attachments? This cannot be undone.")) return;
     if (!(await flush())) return;
     const result = await api.dayNotes.delete(selected);
     if (result?.locked) { setLocked(true); return; }
     clearTimeout(timer.current);
     pending.current = null;
     savedBody.current = "";
+    setEdit(null);
     setBody("");
     setSummary("");
     setAttachments([]);
@@ -503,21 +480,20 @@ export default function Journal({ go }) {
     } catch (error) { setMessage(error?.message || "Could not attach files."); }
   }
 
-  // Put a moment at the end of the open entry and park the caret under it.
-  function insertMoment(text = "", label = "", at = new Date()) {
-    const next = appendMoment(bodyRef.current, text, at, label);
-    lastTypedAt.current = Date.now();
-    setBody(next);
-    queue(next);
-    requestAnimationFrame(() => {
-      const el = textRef.current;
-      if (!el) return;
-      el.focus();
-      el.selectionStart = el.selectionEnd = next.length;
-      el.scrollTop = el.scrollHeight;
-    });
+  function put(next){setBody(next);queue(next);}
+  // A finished moment (a recording, a transcript, the day's facts) goes at the end.
+  function insertMoment(text = "", label = "", at = new Date()) { put(appendMoment(bodyRef.current, text, at, label)); }
+  function typeMoment(value){
+    const open=editRef.current||openNew(bodyRef.current,hhmm()),next={...open,value};
+    setEdit(next);put(write(next));
   }
-  stampRef.current = () => insertMoment();
+  function doneMoment(){setEdit(null);flush();}
+  // Another day has no "now": its new words join the last moment.
+  function editDay(){
+    const n=split(bodyRef.current).length;
+    setEdit(n?openMoment(bodyRef.current,n-1):{index:0,time:'',label:'',bare:'',before:'',value:'',after:''});
+  }
+  stampRef.current = () => textRef.current?.focus();
 
   // A moment that may land while the editor is locked or showing another
   // day: the main process appends it to today's entry directly.
@@ -664,62 +640,11 @@ export default function Journal({ go }) {
     if (result?.error) setMessage(result.error);
   }
   async function removeAttachment(item) {
-    if (!confirm(`Remove "${item.name}" from this journal day?`)) return;
+    if (!await sure(`Remove "${item.name}" from this journal day?`)) return;
     const result = await api.dayNotes.attachments.delete(item.id);
     if (result?.error) { setMessage(result.error); return; }
     if (playback?.id === item.id) setPlayback(null);
     await Promise.all([reloadAttachments(selected), reloadIndex()]);
-  }
-
-  function insert(text) {
-    const el = textRef.current;
-    const sep = body && !body.endsWith("\n\n") ? (body.endsWith("\n") ? "\n" : "\n\n") : "";
-    const next = body + sep + text;
-    lastTypedAt.current = Date.now();
-    setBody(next);
-    queue(next);
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.focus();
-      el.selectionStart = el.selectionEnd = next.length;
-      el.scrollTop = el.scrollHeight;
-    });
-  }
-
-  // Typing at the end of today's entry after a quiet spell opens a new
-  // stamped moment first, so the day keeps its timeline without effort.
-  function onType(e) {
-    const el = e.target;
-    let next = el.value;
-    const prev = body;
-    const typed = next.slice(prev.length);
-    if (autoStamp && selected === today && next.startsWith(prev) && typed.trim() &&
-        el.selectionEnd === next.length && Date.now() - lastTypedAt.current >= STAMP_GAP_MS && !endsWithStamp(prev)) {
-      const head = prev.replace(/\s+$/, "");
-      next = (head ? head + "\n\n" : "") + stampLine() + "\n" + typed.replace(/^\s+/, "");
-      requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = next.length; });
-    }
-    lastTypedAt.current = Date.now();
-    setBody(next);
-    queue(next);
-  }
-  function jumpToLine(line) {
-    const el = textRef.current;
-    if (!el) return;
-    const lines = body.split("\n");
-    const offset = lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
-    el.focus();
-    el.setSelectionRange(offset, offset + (lines[line] || "").length);
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || 25;
-    el.scrollTop = Math.max(0, line * lh - 60);
-  }
-  function toggleCleanAudio(value) {
-    setCleanAudio(value);
-    api.settings?.set?.("journal.audio.enhance", value ? "1" : "0");
-  }
-  function toggleAutoStamp(value) {
-    setAutoStamp(value);
-    api.settings?.set?.("journal.autoStamp", value ? "1" : "0");
   }
 
   async function saveCapture(event) {
@@ -736,33 +661,7 @@ export default function Journal({ go }) {
   }
 
   datesRef.current = dates;
-  const writtenDates = useMemo(() => dates.map((d) => d.date), [dates]);
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    // Days that were opened but never written stay out of the list.
-    const list = dates.filter((d) => (d.preview || "").trim() || d.attachments > 0);
-    if (!q) return list;
-    return list.filter((d) => (d.preview || "").toLowerCase().includes(q) || dateLabel(d.date, "full").toLowerCase().includes(q));
-  }, [dates, query, today]);
-  const groups = useMemo(() => {
-    const out = [];
-    for (const d of filtered) {
-      const key = d.date.slice(0, 7);
-      if (!out.length || out[out.length - 1].key !== key) out.push({ key, label: dateLabel(d.date, "month"), items: [] });
-      out[out.length - 1].items.push(d);
-    }
-    return out;
-  }, [filtered]);
-  // Written moments plus recordings, in time order.
-  const timeline = useMemo(() => {
-    const text = parseMoments(body).filter((m) => m.label !== "Voice note");
-    const audio = attachments.filter((a) => a.kind === "audio").map((a) => {
-      const at = sqliteTime(a.created_at);
-      return at ? { key: a.id, time: hhmm(at), minutes: at.getHours() * 60 + at.getMinutes(), label: "Voice", audio: a } : null;
-    }).filter(Boolean);
-    return [...text, ...audio].sort((a, b) => a.minutes - b.minutes);
-  }, [body, attachments]);
-
+  const written = dates.some((d) => d.date === selected);
   const statusText =
     saveState === "saving" ? "Saving…"
       : saveState === "dirty" ? "Editing…"
@@ -787,8 +686,8 @@ export default function Journal({ go }) {
             </div>
             <div id="journal-error" role="alert">{lockError}</div>
             <div className="block-between gate-more">
-              <button type="button" className="ghost" disabled={busy} onClick={()=>{setPasscode('');setLockError('');setMessage('');setCaptureMode(true);}}>Write without unlocking</button>
-              <button type="button" className="link-button" onClick={()=>{sessionStorage.setItem('apex.settings.tab','assistant');go('settings');}}>Passcode recovery</button>
+              <button type="button" className="link-button" disabled={busy} onClick={()=>{setPasscode('');setLockError('');setMessage('');setCaptureMode(true);}}>Add an entry without unlocking</button>
+              {tries>0&&<button type="button" className="link-button" onClick={()=>{sessionStorage.setItem('adret.settings.tab','assistant');go('settings');}}>Forgot passcode?</button>}
             </div>
           </form>:<form key="quick" onSubmit={saveCapture}>
             <div className="block-between"><strong>Today · {new Date().toLocaleDateString([],{day:'numeric',month:'short'})}</strong>
@@ -818,155 +717,71 @@ export default function Journal({ go }) {
   if (facts?.done.length) dayFacts.push(...facts.done.slice(0, 8).map((title) => `- Finished ${title}`));
   const lockSoon = hasPasscode && lockLeftMs != null && lockLeftMs < 3 * 60 * 1000;
 
-  const weekStart=shiftDate(selected,-((new Date(selected+'T12:00:00').getDay()+6)%7));
-  const weekDays=Array.from({length:7},(_,i)=>shiftDate(weekStart,i));
+  const {rest:files}=matchAudio(split(body),attachments);
+  const mediaCard=item=>{
+    const live=recordingRef.current?.id===item.id,at=sqliteTime(item.created_at),audio=item.kind==='audio',playing=playback?.id===item.id||playback?.id===item.id+':original';
+    const size=((live?recordBytes:item.size_bytes)/1024/1024).toFixed(1)+' MB';
+    const meta=[audio&&item.duration_seconds?clockOf(item.duration_seconds):size,!audio&&at&&hhmm(at),live&&'recording',!live&&item.recording_state==='recording'&&'not finished',audio&&item.recording_state==='complete'&&!item.audio_processed&&'converting'].filter(Boolean).join(' · ');
+    return <div className="journal-clip" key={item.id}>
+      {audio&&item.size_bytes>0&&!live?<button type="button" className="journal-play" aria-label={(playing?'Close ':'Play ')+item.name} onClick={()=>playing?setPlayback(null):playRecording(item)}><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{playing?<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>:<path d="M7 4.5v15l12-7.5z"/>}</svg></button>
+        :<span className="journal-play" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg></span>}
+      <span className="journal-clip-name"><b>{audio?'Voice note':item.name}</b><small>{transcribing===item.id?'Writing it out…':meta}</small></span>
+      {item.recording_state==='recording'&&!live&&item.size_bytes>0&&<button type="button" className="ghost small" onClick={()=>recoverRecording(item)}>Recover</button>}
+      {!live&&<Options dots label={'Options for '+item.name} width={190}>{close=><div className="menu-list">
+        {audio&&item.recording_state!=='recording'&&item.size_bytes>0&&<button type="button" disabled={!!transcribing} onClick={()=>{close();transcribe(item);}}>Write it out</button>}
+        {item.audio_processed>0&&<button type="button" onClick={()=>{close();playRecording(item,{original:true});}}>Play the original</button>}
+        {item.size_bytes>0&&<button type="button" onClick={()=>{close();saveAttachment(item);}}>Save a copy</button>}
+        <button type="button" className="danger" onClick={()=>{close();removeAttachment(item);}}>Remove</button></div>}</Options>}
+      {playing&&<audio className="journal-audio-player" controls autoPlay src={playback.url}/>}
+    </div>;
+  };
+  const composing=selected===today&&(!edit||edit.index<0);
 
   return (
     <div className="product-page journal-book">
       <header className="diary-header">
         <div className="page-heading-copy"><h1>Journal</h1></div>
         <div className="diary-header-actions">
-          {recording&&<button type="button" className="primary small journal-recording" onClick={stopRecording}>{recordLabel}</button>}
-          <Options label="Entries" width={390}>{close=><aside className="diary-library" aria-label="Journal entries">
-          <input
-            type="search"
-            className="diary-search" data-first
-            placeholder="Search entries"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search journal entries"
-          />
-          <div className="diary-jump"><button type="button" className="ghost small" onClick={() => {close();switchTo(today);}}>Today</button>
-            <input type="date" aria-label="Go to date" max={today} value={selected} onChange={e=>{if(e.target.value){switchTo(e.target.value);close();}}}/></div>
-          {groups.map((g) => (
-            <div key={g.key} className="diary-month">
-              <h3>{g.label}</h3>
-              {g.items.map((entry) => (
-                <button type="button" key={entry.date} className="diary-entry" aria-current={selected === entry.date || undefined}
-                  onClick={()=>{close();switchTo(entry.date);}}>
-                  <b>{entry.date === today ? "Today" : dateLabel(entry.date)}</b>
-                  <span>{entry.preview.replace(/^\d+ attachments?$/, (t) => t.replace('attachment', 'file'))}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-          {query && !filtered.length && <div className="muted journal-empty">Nothing matches “{query}”.</div>}
-          {!query && !groups.length && <div className="muted journal-empty">Your entries will collect here.</div>}
-        </aside>}</Options>
-          {(!hasPasscode||recoveryCode)&&<Options label="Set a passcode" width={390}><section className="journal-privacy-panel product-panel">
-        
-        <p>The passcode locks Journal in Apex. It does not encrypt files. Private entries stay out of automatic summaries.</p>
-        {!hasPasscode&&<form onSubmit={async e=>{e.preventDefault();try{const res=await api.dayNotes.setPasscode(newPass);if(res?.ok===false)throw Error(res.error);setNewPass('');setHasPasscode(true);setRecoveryCode(res.recoveryCode||'');setMessage('Journal lock enabled.');}catch(e){setMessage(e.message||'Could not set the passcode.');}}}>
-          <label>New journal passcode<input aria-label="New journal passcode" type="password" autoComplete="new-password" value={newPass} minLength={4} onChange={e=>setNewPass(e.target.value)} required/></label>
-          <button type="submit" className="primary" disabled={newPass.length<4}>Enable journal lock</button>
-        </form>}
-        {recoveryCode&&<div className="journal-recovery" role="status"><strong>Keep this recovery code somewhere safe</strong><code>{recoveryCode}</code><p>It can reset your passcode. It will not be shown again.</p><button className="ghost small" onClick={()=>setRecoveryCode('')}>I've stored it safely</button></div>}
-      </section></Options>}
+          {(!hasPasscode||recoveryCode)&&<Options label="Set a passcode" width={300}>{recoveryCode?<div className="pass-set" role="status"><strong>Keep this code somewhere safe</strong><code>{recoveryCode}</code><small>It resets a forgotten passcode and is shown only once.</small>
+              <button type="button" className="primary" onClick={()=>setRecoveryCode('')}>I’ve saved it</button></div>
+            :<form className="pass-set" onSubmit={async e=>{e.preventDefault();try{const res=await api.dayNotes.setPasscode(newPass);if(res?.ok===false)throw Error(res.error);setNewPass('');setHasPasscode(true);setRecoveryCode(res.recoveryCode||'');setMessage('Journal lock is on.');}catch(e){setMessage(e.message||'Could not set the passcode.');}}}>
+              <input data-first aria-label="New passcode" placeholder="New passcode, 4 or more" type="password" autoComplete="new-password" value={newPass} minLength={4} onChange={e=>setNewPass(e.target.value)} required/>
+              <button type="submit" className="primary" disabled={newPass.length<4}>Lock the journal</button>
+              <small>Hides the journal on this PC. The file itself is not encrypted.</small></form>}</Options>}
           {hasPasscode && <button type="button" className="ghost small" onClick={lockJournal}>Lock</button>}
         </div>
       </header>
-
-      <div className="diary-week-strip" aria-label="Journal week"><button type="button" className="ghost small" aria-label="Previous journal week" onClick={()=>switchTo(shiftDate(selected,-7))}>‹</button><div>{weekDays.map(date=><button type="button" key={date} className={date===selected?'selected':''} disabled={date>today} onClick={()=>switchTo(date)} aria-label={dateLabel(date,'full')} aria-pressed={date===selected}><small>{new Date(date+'T12:00:00').toLocaleDateString([],{weekday:'short'})}</small><strong>{new Date(date+'T12:00:00').getDate()}</strong><i className={writtenDates.includes(date)?'has-entry':''}/></button>)}</div><button type="button" className="ghost small" aria-label="Next journal week" disabled={shiftDate(weekStart,7)>today} onClick={()=>switchTo(shiftDate(selected,7)>today?today:shiftDate(selected,7))}>›</button></div>
-      <div className={"diary-workspace"+(helper?" with-reflection":"")}>
-        <article className="diary-paper">
+      <div className={"journal-layout"+(helper?" with-reflection":"")}>
+        <article className="journal-page-body">
           <div className="diary-paper-heading">
-            <h2>{new Date(selected+'T12:00:00').toLocaleDateString([],{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</h2>
+            <h2>{selected===today?'Today':dateLabel(selected,'full')}</h2>
             <div className="diary-tools">
               {(message||lockSoon||['error','saving'].includes(saveState))&&<small role="status" aria-live="polite" className={saveState==='error'?'bad':''}>
                 {message||(lockSoon?'Locks in '+Math.max(1,Math.ceil(lockLeftMs/60000))+' min. Type to stay.':statusText)}</small>}
-              {selected!==today&&<button className="ghost small" onClick={()=>switchTo(today)}>Today</button>}
-              {view==='read'&&<button type="button" className="ghost small" onClick={()=>setView('write')}>Write</button>}
-              <button type="button" aria-expanded={helper} className="ghost small" onClick={()=>toggleHelper(!helper)}>Assistant</button>
-              {!recording&&<button type="button" className="ghost small" onClick={startRecording}>Voice note</button>}
-              <Options dots label="Entry options" width={260}>{close=><div className="menu-list diary-menu">
-                <button type="button" className="ghost small" onClick={()=>{close();setView('write');requestAnimationFrame(()=>insertMoment());}}>Insert the time</button>
-                {dayFacts.length>0&&<button type="button" className="ghost small" onClick={()=>{close();insert('**What I did**\n\n'+dayFacts.join('\n')+'\n');}}>Insert what I did</button>}
-                <button type="button" className="ghost small" onClick={()=>{close();attachFiles();}} disabled={recording}>Attach files</button>
-                {view!=='read'&&body.trim()&&<button type="button" className="ghost small" onClick={async()=>{close();await flush();setView('read');}}>Reading view</button>}
-                {body.trim()&&<button type="button" className="ghost small" onClick={()=>{close();summarize();}} disabled={busy}>Summarise</button>}
-                <details><summary>Writing prompts</summary>{PROMPTS.map(prompt=><button type="button" className="ghost small" key={prompt} onClick={()=>{close();insert(`### ${prompt}\n`);}}>{prompt}</button>)}</details>
-                <details><summary>Options</summary>
-                  <label><span>Add the time after a break</span><input type="checkbox" checked={autoStamp} onChange={e=>toggleAutoStamp(e.target.checked)}/></label>
-                  <label><span>Keep out of AI summaries</span><input type="checkbox" checked={isPrivate} onChange={e=>{setIsPrivate(e.target.checked);queue(body,e.target.checked);}}/></label>
-                  <label><span>Clean up voice notes</span><input type="checkbox" checked={cleanAudio} onChange={e=>toggleCleanAudio(e.target.checked)}/></label>
-                </details>
-                {writtenDates.includes(selected)&&<button type="button" className="ghost small danger" onClick={()=>{close();removeEntry();}}>Delete this entry</button>}
+              {selected!==today&&<button type="button" className="ghost small" onClick={()=>switchTo(today)}>Today</button>}
+              <button type="button" aria-expanded={helper} className="ghost small" onClick={()=>toggleHelper(!helper)}>Talk it through</button>
+              <Options dots label="Entry options" width={230}>{close=><div className="menu-list diary-menu">
+                {dayFacts.length>0&&<button type="button" onClick={()=>{close();insertMoment('**What I did**\n\n'+dayFacts.join('\n'));}}>Add what I did</button>}
+                <button type="button" onClick={()=>{close();attachFiles();}} disabled={recording}>Attach files</button>
+                {body.trim()&&<button type="button" onClick={()=>{close();summarize();}} disabled={busy}>Summarise</button>}
+                <label><span>Keep out of AI</span><input type="checkbox" checked={isPrivate} onChange={e=>{setIsPrivate(e.target.checked);queue(body,e.target.checked);}}/></label>
+                {written&&<button type="button" className="danger" onClick={()=>{close();removeEntry();}}>Delete this day</button>}
               </div>}</Options>
             </div>
           </div>
-
-          {timeline.length > 0 && (
-            <details className="diary-moments"><summary>{timeline.length} {timeline.length===1?'moment':'moments'} in this entry</summary><nav className="journal-timeline" aria-label="Moments in this entry">
-              {timeline.map((m) => (
-                <button key={m.key} type="button" className={"journal-moment" + (m.audio ? " audio" : "")}
-                  onClick={() => {if(m.audio)playRecording(m.audio);else{setView('write');requestAnimationFrame(()=>jumpToLine(m.line));}}}
-                  title={m.audio ? `Play ${m.audio.name}` : (m.preview || m.label || "Jump to this moment")}>
-                  <b>{m.time}</b>
-                  <span>{m.audio ? "♫ voice" : (m.label || m.preview || "…")}</span>
-                </button>
-              ))}
-            </nav></details>
-          )}
-
-          {view==='read'?<div className="diary-reading"><MarkdownBlock text={body||"Nothing written for this day yet."}/></div>:<><textarea
-            ref={textRef}
-            className="diary-textarea"
-            value={body}
-            onChange={onType}
-            onBlur={() => flush()}
-            placeholder={selected === today ? "Start writing…" : "Nothing written for this day."}
-            aria-label={"Journal entry for " + dateLabel(selected, "full")}
-          />{!body&&!attachments.length&&<Spot name="book"/>}
-
-          </>}
-
-          {(attachments.length>0||playback)&&<section className="journal-media">
-            {attachments.length ? <div className="journal-media-list">{attachments.map((item) => {
-              const live = recordingRef.current?.id === item.id;
-              const at = sqliteTime(item.created_at);
-              return (
-                <div className="journal-media-item" key={item.id}>
-                  <span className="journal-media-icon" aria-hidden>{item.kind === "audio" ? "♫" : "↗"}</span>
-                  <div className="journal-media-name">
-                    <strong>{item.name}</strong>
-                    <small>
-                      {at ? `${hhmm(at)} · ` : ""}
-                      {item.duration_seconds ? `${clockOf(item.duration_seconds)} · ` : ""}
-                      {((live ? recordBytes : item.size_bytes) / 1024 / 1024).toFixed(1)} MB
-                      {item.kind === "audio" && item.recording_state === "complete" && !item.audio_processed ? " · converting…" : ""}
-                      {item.audio_processed === 2 ? " · cleaned" : ""}
-                      {item.recording_state === "recording" ? (live ? " · recording…" : " · saved in pieces") : ""}
-                    </small>
-                  </div>
-                  {item.recording_state === "recording" && !live && item.size_bytes > 0 &&
-                    <button type="button" className="ghost small" onClick={() => recoverRecording(item)}>Recover</button>}
-                  {item.kind === "audio" && item.size_bytes > 0 && !live && <button type="button" className="ghost small" onClick={() => playRecording(item)}>{playback?.id === item.id ? "Close" : "Play"}</button>}
-                  {item.audio_processed > 0 && <button type="button" className="ghost small" title="Play the recording before conversion and clean-up"
-                    onClick={() => playRecording(item, { original: true })}>{playback?.id === `${item.id}:original` ? "Close" : "Original"}</button>}
-                  {item.kind === "audio" && item.recording_state !== "recording" && item.size_bytes > 0 &&
-                    <button type="button" className="ghost small" onClick={() => transcribe(item)} disabled={!!transcribing}
-                      title="Speech to text with local Whisper">{transcribing === item.id ? "Transcribing…" : "Transcribe"}</button>}
-                  {item.size_bytes > 0 && !live && <button type="button" className="ghost small" onClick={() => saveAttachment(item)}>Save copy</button>}
-                  <button type="button" className="ghost small" onClick={() => removeAttachment(item)}
-                    disabled={live} aria-label={`Remove ${item.name}`}>✕</button>
-                  {(playback?.id === item.id || playback?.id === `${item.id}:original`) && <audio className="journal-audio-player" controls autoPlay src={playback.url} />}
-                </div>
-              );
-            })}</div> : null}
-            {playback && !attachments.some((a) => playback.id.startsWith(a.id)) && <audio className="journal-audio-player" controls autoPlay src={playback.url} />}
-          </section>}
-
-          {summary && (
-            <div className="journal-summary">
-              <span>Summary</span>
-              <p>{summary}</p>
-            </div>
-          )}
-
+          {summary&&<p className="journal-line-summary">{summary}</p>}
+          {body.trim()||edit?.index===0?<Moments body={body||'\u200b'} edit={edit} attachments={attachments} audioCard={mediaCard} onEdit={i=>setEdit(openMoment(bodyRef.current,i))} onType={typeMoment} onDone={doneMoment}/>:null}
+          {composing?<div className="journal-composer"><time>{edit?edit.time:hhmm()}</time>
+            <Writer inputRef={textRef} label="Write a new moment" placeholder={body.trim()?'What’s on your mind?':PROMPTS[new Date().getDate()%PROMPTS.length]} value={edit?edit.value:''} onChange={typeMoment} onDone={()=>{if(editRef.current)doneMoment();}}/>
+            {recording?<button type="button" className="primary small journal-recording" onClick={stopRecording}>{recordLabel}</button>
+              :<button type="button" className="icon-button" aria-label="Record a voice note" title="Voice note" onClick={()=>startRecording()}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>}
+          </div>:selected!==today&&!edit&&<button type="button" className="ghost small journal-add-past" onClick={editDay}>{body.trim()?'Add to this day':'Write about this day'}</button>}
+          {files.length>0&&<section className="journal-files">{files.map(mediaCard)}</section>}
         </article>
-          {helper&&<JournalAssistant key={selected} date={selected} flush={flush} hasPasscode={hasPasscode}
-            insert={text=>{setView('write');insert('**Reflection**\n\n'+text);}} close={()=>toggleHelper(false)}
-            privacy={async()=>{if(await flush()){sessionStorage.setItem('apex.settings.tab','assistant');go('settings');}}}/>}
+        {helper?<JournalAssistant key={selected} date={selected} flush={flush} hasPasscode={hasPasscode}
+          insert={text=>insertMoment(text,'Reflection')} close={()=>toggleHelper(false)}
+          privacy={async()=>{if(await flush()){sessionStorage.setItem('adret.settings.tab','assistant');go('settings');}}}/>
+          :<JournalSide dates={dates} selected={selected} today={today} onPick={switchTo}/>}
       </div>
     </div>
   );

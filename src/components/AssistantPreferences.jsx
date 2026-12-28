@@ -1,7 +1,11 @@
+import {sure} from '../lib/ask.js';
 import React,{useState,useEffect} from 'react';
 import api from '../lib/api.js';
-import {Row,ToggleRow} from './ui/Rows.jsx';
-export function LocalGuidance({enabled,expanded=false}){
+import {Row,ToggleRow,Card} from './ui/Rows.jsx';
+import {Models} from './AiSetup.jsx';
+import PowerSaver from './PowerSaver.jsx';
+/** How replies should read. Saved when you leave the field. */
+export function LocalGuidance(){
   const [saved,setSaved]=useState(''),[text,setText]=useState(''),[busy,setBusy]=useState(true),[error,fail]=useState('');
   useEffect(()=>{
     let live=true;
@@ -16,31 +20,25 @@ export function LocalGuidance({enabled,expanded=false}){
       setSaved(saved);setText(saved);
     }catch(e){fail(e.message);}finally{setBusy(false);}
   }
-  return <details open={expanded||undefined} className="settings-panel assistant-guidance">
-    <summary>How the assistant should reply</summary>
-    <textarea value={text} aria-label="Personal context" maxLength={600} rows={3} disabled={busy}
-      placeholder="I’m preparing for Java interviews. Start with a worked example and give me one exercise."
-      onChange={e=>setText(e.target.value)}/>
-    <div className="desk-row">
-      <small className="fill subtle">{text.length} / 600</small>
-      {saved&&<button className="ghost small" disabled={busy} onClick={()=>store('')}>Forget context</button>}
-      <button className="primary small" disabled={busy||text.trim()===saved} onClick={()=>store(text)}>Save context</button>
-    </div>
-    {error&&<small role="alert">{error}</small>}
-  </details>;
+  return <label className="about-field wide"><span>How it should reply</span>
+    <textarea value={text} maxLength={600} rows={3} disabled={busy&&!text} placeholder="Start with a worked example, then give me one exercise."
+      onChange={e=>setText(e.target.value)} onBlur={()=>{if(text.trim()!==saved)store(text.trim());}}/>
+    {error&&<small role="alert">{error}</small>}</label>;
 }
-export default function AssistantPreferences({go,onNotice,children}) {
+export default function AssistantPreferences({onNotice,about,children}) {
   const [prefs,setPrefs]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [available,setAvailable]=useState(null),[history,setHistory]=useState(null),[loading,setLoading]=useState(false);
   async function refresh(){
     setLoading(true);setError('');
-    try{setAvailable(await api.assistant.models());}catch{setError('Start Ollama, then refresh the model list.');}
+    try{setAvailable(await api.assistant.models());}catch{setAvailable({names:[]});}
     finally{setLoading(false);}
   }
   useEffect(()=>{
     refresh();
+    window.addEventListener('adret:ollama',refresh);
     api.assistant.preferences().then(setPrefs).catch(e=>setError(e.message));
     api.assistant.history().then(setHistory).catch(e=>setError(e.message));
+    return()=>window.removeEventListener('adret:ollama',refresh);
   },[]);
   async function save(patch){
     setBusy(true);setError('');
@@ -50,48 +48,67 @@ export default function AssistantPreferences({go,onNotice,children}) {
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   const rows=[['workspace','Plan, tasks and progress'],['notes','Notes','Only the ones you pick in a chat.'],['diary','Diary','Only the day you pick. Needs the journal lock.'],['cloud','Ollama cloud models','For work chats. Your diary never leaves this PC.']];
-  return <div className="assistant-preferences setting-choices">
-    <section className="settings-panel set-group">
-      <Row label="Assistant model" sub={available&&!available.names.length?'No models found. Start Ollama below.':undefined}>
-        <select aria-label="Local AI model" value={prefs?.model||''} disabled={!prefs||busy||loading} onChange={e=>save({model:e.target.value})}>
-          <option value="">{loading?'Looking for models…':'Automatic'+(available?.recommended?' · '+available.recommended:'')}</option>
-          {prefs?.model&&!available?.names.includes(prefs.model)&&<option value={prefs.model}>{prefs.model} (unavailable)</option>}
-          {available?.names.map(name=><option key={name} value={name}>{name}</option>)}
-        </select>
-        <button className="ghost small" disabled={loading||busy} onClick={refresh}>Refresh</button>
-      </Row>
+  const own=prefs?.model&&!available?.names.includes(prefs.model);
+  return <div className="assistant-preferences">
+    <Card title="Local AI">
+      {children}
+      <Row label="Model for chats"><select aria-label="Local AI model" value={prefs?.model||''} disabled={!prefs||busy||loading} onChange={e=>save({model:e.target.value})}>
+        <option value="">{loading?'Looking for models…':'Automatic'+(available?.recommended?' ('+available.recommended+')':'')}</option>
+        {own&&<option value={prefs.model}>{prefs.model} (unavailable)</option>}
+        {available?.names.map(name=><option key={name} value={name}>{name}</option>)}
+      </select></Row>
+      <PowerSaver/>
       {error&&<p role="alert">{error}</p>}
-    </section>
-    <section className="settings-panel set-group"><h3>What the assistant can use</h3>
+    </Card>
+    <Models/>
+    <Card title="What the assistant can use">
       {prefs&&rows.map(([key,title,detail])=><ToggleRow key={key} label={title} sub={detail} checked={prefs[key]} disabled={busy||(key==='diary'&&!prefs.journalLock)} onChange={on=>save({[key]:on})}/>)}
-    </section>
-    {children}
-    <LocalGuidance enabled={prefs?.workspace}/>
-    <section className="settings-panel set-group"><h3>Conversation privacy</h3>
+    </Card>
+    {about}
+    <Card title="Chats">
       {history&&<ToggleRow label="Save work chats on this PC" sub="Chats about your diary or notes are never saved." checked={history.enabled} disabled={busy} onChange={on=>save({history:on})}/>}
       <Row label="Saved chats" sub={(history?.chats.length||0)+' on this PC'}><button type="button" className="ghost small set-danger" disabled={busy||!history?.chats.length} onClick={async()=>{
-        if(confirm('Delete all saved work conversations from this computer?')){
+        if(await sure('Delete all saved work conversations from this computer?')){
           try{setHistory(await api.assistant.forget('all'));}catch(e){setError(e.message);}
         }
       }}>Delete all</button></Row>
-    </section>
+    </Card>
     <JournalLockSettings onChange={async()=>setPrefs(await api.assistant.preferences())} onNotice={onNotice}/>
   </div>;
 }
 
 function JournalLockSettings({onChange,onNotice}) {
-  const [state,setState]=useState(null),[mode,setMode]=useState('passcode'),[current,setCurrent]=useState(''),[next,setNext]=useState(''),[recovery,setRecovery]=useState(''),[issued,setIssued]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  useEffect(()=>{api.dayNotes.isUnlocked().then(setState).catch(e=>setError(e.message));},[]);
-  async function change(event,remove=false){
-    event?.preventDefault();setBusy(true);setError('');
+  const [state,setState]=useState(null),[mode,setMode]=useState(''),[current,setCurrent]=useState(''),[next,setNext]=useState(''),[issued,setIssued]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [clean,setClean]=useState(true);
+  useEffect(()=>{
+    api.dayNotes.isUnlocked().then(setState).catch(e=>setError(e.message));
+    api.settings.get('journal.audio.enhance').then(v=>setClean(v!=='0')).catch(()=>{});
+  },[]);
+  const open=next=>{setMode(mode===next?'':next);setError('');setCurrent('');setNext('');};
+  async function change(event){
+    event.preventDefault();setBusy(true);setError('');
+    const remove=mode==='remove';
     try{
       let result;
       if(remove)result=await api.dayNotes.clearPasscode(current);
-      else if(mode==='recovery')result=await api.dayNotes.resetWithRecovery(recovery,next);
+      else if(mode==='recovery')result=await api.dayNotes.resetWithRecovery(current,next);
       else {if(state?.passcode){const access=await api.dayNotes.unlock(current);if(!access?.ok)throw Error(access?.error||'Current passcode did not match.');}result=await api.dayNotes.setPasscode(next);}
       if(!result?.ok)throw Error(result?.error||'Could not update the journal lock.');
-      setIssued(result.recoveryCode||'');setCurrent('');setNext('');setRecovery('');setState(await api.dayNotes.isUnlocked());await onChange();onNotice?.(remove?'Journal lock removed. Private diary conversations are unavailable.':'Journal passcode updated. Keep the new recovery code safe.');
+      setIssued(result.recoveryCode||'');setCurrent('');setNext('');setMode('');setState(await api.dayNotes.isUnlocked());await onChange();
+      onNotice?.(remove?'Journal lock removed.':'Journal passcode saved.');
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  return <section className="settings-panel set-group journal-lock-settings"><h3>Journal lock</h3>{state&&<><Row label={state.passcode?'On':'Off'} sub="Hides the journal inside Apex. It does not encrypt the files.">{state.passcode&&<button className="ghost small" type="button" onClick={()=>{setMode(mode==='recovery'?'passcode':'recovery');setError('');setCurrent('');setNext('');setRecovery('');}}>{mode==='recovery'?'Use my passcode':'Use recovery code'}</button>}</Row><form onSubmit={change}>{mode==='recovery'?<label className="focus-field"><span>Recovery code</span><input type="password" autoComplete="off" value={recovery} onChange={e=>setRecovery(e.target.value)} required/></label>:state.passcode&&<label className="focus-field"><span>Current passcode</span><input type="password" autoComplete="current-password" value={current} onChange={e=>setCurrent(e.target.value)} required/></label>}<label className="focus-field"><span>New passcode</span><input type="password" autoComplete="new-password" minLength={4} value={next} onChange={e=>setNext(e.target.value)} required/></label><div className="lock-actions"><button className="primary small" type="submit" disabled={busy||next.length<4}>{state.passcode?'Change passcode':'Turn on'}</button>{state.passcode&&mode==='passcode'&&<button className="ghost small set-danger" type="button" disabled={busy||!current} onClick={e=>change(e,true)}>Remove lock</button>}</div></form></>}{error&&<p role="alert" className="error">{error}</p>}{issued&&<div className="journal-recovery"><strong>Save this new recovery code</strong><code>{issued}</code><p>This replaces your old recovery code and is shown only once.</p><button type="button" className="ghost small" onClick={()=>setIssued('')}>I've stored it safely</button></div>}</section>;
+  const on=state?.passcode,button=(key,label,cls='ghost small')=><button type="button" className={cls} aria-pressed={mode===key} onClick={()=>open(key)}>{label}</button>;
+  return <Card title="Journal" className="journal-lock-settings">
+    {state&&<Row label="Journal lock" sub={on?'On. Hides the journal on screen, it does not encrypt the file.':'Off'}>
+      {on?<>{button('change','Change')}{button('recovery','Forgot it')}{button('remove','Remove','ghost small set-danger')}</>:button('set','Set a passcode','primary small')}</Row>}
+    {mode&&<form className="lock-form" onSubmit={change}>
+      {mode!=='set'&&<input autoFocus type="password" required autoComplete={mode==='recovery'?'off':'current-password'} aria-label={mode==='recovery'?'Recovery code':'Current passcode'} placeholder={mode==='recovery'?'Recovery code':'Current passcode'} value={current} onChange={e=>setCurrent(e.target.value)}/>}
+      {mode!=='remove'&&<input autoFocus={mode==='set'} type="password" required minLength={4} autoComplete="new-password" aria-label="New passcode" placeholder="New passcode, 4 or more" value={next} onChange={e=>setNext(e.target.value)}/>}
+      <button className="primary small" disabled={busy||(mode!=='set'&&!current)||(mode!=='remove'&&next.length<4)}>{mode==='remove'?'Remove lock':'Save'}</button>
+      <button type="button" className="ghost small" onClick={()=>open('')}>Cancel</button></form>}
+    {error&&<p role="alert" className="error">{error}</p>}
+    {issued&&<div className="journal-recovery"><strong>Save this recovery code</strong><code>{issued}</code><p>The only way back in if you forget the passcode. It is shown once and replaces the old one.</p><button type="button" className="ghost small" onClick={()=>setIssued('')}>I saved it</button></div>}
+    <ToggleRow label="Clean up voice notes" sub="Evens out volume and cuts background noise. The original is kept." checked={clean} onChange={v=>{setClean(v);api.settings.set('journal.audio.enhance',v?'1':'0');}}/>
+  </Card>;
 }

@@ -134,7 +134,7 @@ async function reader(){
 async function service(){
   const electron=require("electron"),root="../electron/services/";
   const stub=(id,exports)=>{const f=require.resolve(id);require.cache[f]={id:f,filename:f,loaded:true,exports}};
-  const scratch=require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(),"apex-flash-"));
+  const scratch=require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(),"adret-flash-"));
   electron.app.setPath("userData",scratch);
   await electron.app.whenReady();
   const cards=[["c","segoeuib","47 -8 +36|",900],["c","segoeuib","47 -8 +36|7",400],["c","segoeuib","47 -8 +36|75",400],

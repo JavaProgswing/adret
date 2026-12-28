@@ -43,8 +43,8 @@ export default function AccountabilityPrompt({go}){
       {actions.filter(x=>x.id!=='snooze'&&!(resting&&x.id==='dismiss')).map(x=><React.Fragment key={x.id}>{button(x.label,()=>run(()=>api.accountability.answer({id,action:x.id})),x.main)}</React.Fragment>)}
       <Options label="Later" width={215} disabled={busy}>{close=><>
         {button('Snooze 15 min',()=>{close();act('snooze');})}
-        {button('Away for 30 min',()=>{close();act('open',()=>api.accountability.snooze(30));})}
-        {button('Add exception',()=>{close();act('open',()=>{sessionStorage.setItem('apex.reminderSection','exceptions');window.dispatchEvent(new Event('apex:reminders'));go('focus-accountability');});})}
+        {button('Pause for 30 min',()=>{close();act('open',()=>api.accountability.snooze(30));})}
+        {button('Pause for 2 hours',()=>{close();act('open',()=>api.accountability.grant({kind:'other',reason:'Paused',minutes:120}));})}
       </>}</Options>
       <button className="ghost small prompt-close" disabled={busy} onClick={()=>act('dismiss')} aria-label="Dismiss reminder">×</button>
     </div>

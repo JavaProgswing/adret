@@ -1,13 +1,13 @@
-# Apex sync API behind Caddy (automatic HTTPS). Lives at /opt/apex on the server.
+# Adret sync API behind Caddy (automatic HTTPS). Lives at /opt/adret on the server.
 services:
-  apex-sync-api:
+  adret-sync-api:
     build: ./sync_api
     restart: unless-stopped
     env_file: .env
     environment:
-      APEX_SYNC_DB: /data/apex_sync.sqlite
+      ADRET_SYNC_DB: /data/adret_sync.sqlite
     volumes:
-      - ./apex-data:/data
+      - ./adret-data:/data
     expose:
       - "8787"
     healthcheck:
@@ -23,9 +23,9 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      APEX_DOMAIN: ${APEX_DOMAIN}
+      ADRET_DOMAIN: ${ADRET_DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy-data:/data
     depends_on:
-      - apex-sync-api
+      - adret-sync-api

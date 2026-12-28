@@ -9,7 +9,6 @@
   font:600 22px/1.3 var(--font-ui)!important;letter-spacing:-.015em!important;margin:0}
 .app .main h2{font-family:var(--font-ui);font-weight:600;letter-spacing:-.01em}
 .app .main h3{font-family:var(--font-ui);font-weight:600;letter-spacing:0}
-.app .section-eyebrow{font:500 12px/1.5 var(--font-ui);letter-spacing:0;text-transform:none;color:var(--text-dim)}
 
 /* ── Page heading: title left, controls right, no rule under it ────────── */
 .app .main :is(.page-title-row,.page-title-row.page-heading,.diary-header,.day-heading){
@@ -18,13 +17,12 @@
 .app .main .page-heading-controls{padding:0;gap:10px}
 .app .main .page-heading-copy{flex:0 1 auto}
 .app .main .page-heading-copy h1{margin:0!important}
-.app .main .planner-studio .planner-view-bar{padding:0;margin:0 0 14px;border:0}
 
 /* One column for every page, so nothing jumps sideways between them. */
 .app .main>*{scrollbar-gutter:stable}
 .app .main :is(.product-page,.ws-page){max-width:1140px;margin-inline:auto;padding:0 0 32px}
 .app .main .running-link{max-width:1140px;margin-inline:auto}
-.app .main .product-page.journal-book,.app .main:has(.journal-book:not(.with-reflection)) .running-link{max-width:860px}
+.app .main .product-page.journal-book,.app .main:has(.journal-book) .running-link{max-width:1120px}
 
 /* ── Buttons ──────────────────────────────────────────────────────────── */
 button.primary{color:var(--primary-label,#080b10)!important}
@@ -74,11 +72,8 @@ button.primary{color:var(--primary-label,#080b10)!important}
 
 /* ── Today and Projects ───────────────────────────────────────────────── */
 .app .queue-item{align-items:center;padding:10px 0}
-.app .projects-board .project-row .step-bar{background:none;border-radius:0;padding:0}
 .app .projects-board{margin-bottom:28px}
 .app .project-row>button.ghost{justify-self:start}
-.app .step-line strong{font-weight:500}
-.app .step-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
 
 /* ── Planner rows ─────────────────────────────────────────────────────── */
 .app .planner-studio .task-row{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;min-height:0;margin:0;padding:10px 0;border:0;border-top:1px solid var(--divider);border-radius:0;background:none;box-shadow:none}
@@ -89,22 +84,13 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .planner-studio :is(.card,.product-panel):has(.task-row){padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
 
 /* ── Journal: header, week and page share one column ──────────────────── */
-.app .diary-week-strip{max-width:none;justify-content:space-between;margin:0 0 20px}
-.app .diary-week-strip>div{width:auto;flex:1}
-.app .diary-week-strip>div>button.selected{border-color:transparent!important}
-.app .diary-week-strip small{font-size:12px;color:var(--text-dim)}
-.app .diary-week-strip strong{font-size:15px}
-.app .diary-workspace{max-width:none;margin:0}
-.app .diary-paper{max-width:none;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 .app .diary-paper-heading{align-items:center;margin-bottom:10px;gap:12px}
 .app .diary-paper-heading h2{font:600 18px/1.4 var(--font-ui)}
 .app .diary-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-left:auto}
-.app .diary-book .diary-textarea,.app .journal-book .diary-textarea,.app .diary-reading{font:400 16px/1.75 var(--font-ui);min-height:52vh}
-.app .diary-reading h4{font:500 13px/1.5 var(--font-ui)}
 .app :is(.diary-menu,.note-library-menu){display:grid;gap:4px}
 .app :is(.diary-menu,.note-library-menu)>button{justify-content:flex-start;text-align:left;width:100%}
 
-.app .study-shell h2,.app [class*=study] article h2{font-size:18px}
+.app [class*=study] article h2{font-size:18px}
 
 /* ── Notes ────────────────────────────────────────────────────────────── */
 .app .note-panes :is(.note-document-body,.note-rendered){font:400 15px/1.7 var(--font-ui)}
@@ -116,38 +102,21 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .note-save-error{color:var(--distraction);font-size:13px}
 
 /* ── Progress and Assistant ───────────────────────────────────────────── */
-.app .insight-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 24px;margin:0 0 28px}
-.app .insight-totals>div{min-width:0}
-.app .insight-totals dt{font-size:12.5px;color:var(--text-dim)}
-.app .insight-totals dd{margin:2px 0 0;font-size:22px;font-weight:600;letter-spacing:-.015em}
-.app .insight-totals .insight-before{font-size:12.5px;font-weight:400;letter-spacing:0;color:var(--text-faint)}
-@container (max-width:720px){.app .insight-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.app .assistant-page .assistant-starters button{display:grid;justify-content:start;align-content:center;gap:2px;padding:12px 14px;border-radius:10px}
-.app .assistant-starters button strong{font-size:14px;font-weight:500;color:var(--text)}
-.app .assistant-starters button small{font-size:12.5px;color:var(--text-dim)}
 
 /* ── Settings, Practice, Time & focus ─────────────────────────────────── */
 .app .settings-page .settings-rail-nav{align-content:start;display:grid;gap:2px}
 .app .settings-page .settings-rail-item{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;height:auto;min-height:36px;padding:7px 12px}
 .app .settings-page .settings-rail-label{font-weight:500;letter-spacing:0}
 .app .settings-page .settings-rail{max-height:none;overflow:visible;padding:0}
-.app .settings-page .settings-section-header{border:0;padding:0;margin:28px 0 10px}
-.app .settings-page .settings-content>*:first-child .settings-section-header:first-child,.app .settings-page .settings-content>.settings-section-header:first-child{margin-top:0}
-.app .practice-grid .practice-recommendation{border-top:1px solid var(--border)}
-.app .practice-grid .practice-title{font-size:20px;font-weight:600}
 .app .main .time-hub>.page-heading{margin-bottom:16px}
 
 /* ── Repository window ────────────────────────────────────────────────── */
 .app .modal.project-detail{width:min(860px,94vw);padding:22px 26px}
 .app .repo-heading h2{font-size:20px;font-weight:600;margin:0}
-.app .project-detail .repo-modal-tabs{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:14px 0 0;padding:0;border:0}
-.app .project-detail .repo-modal-tabs select{width:auto;max-width:200px;font-size:13px}
 .app .project-detail .repo-overview{display:block;padding-top:18px}
 .app .repo-about{font-size:15px;line-height:1.6;margin:0 0 6px}
 .app .project-detail .repo-facts{padding:0;border:0}
 .app .repo-facts{font-size:13px;color:var(--text-dim);margin:0 0 4px}
-.app .repo-overview .repo-tools{margin:14px 0 18px}
-.app .repo-overview .readme-md{border-top:1px solid var(--border);padding-top:14px;font-size:14px}
 .app .repo-overview .readme-md :is(h1,h2,h3,h4){font-size:15px;font-weight:600;margin:16px 0 6px}
 .app .repo-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:8px}
 .app .repo-cards .repo-topic-card{display:grid;gap:3px;width:100%;height:auto;padding:12px 0;text-align:left;white-space:normal;background:none!important;border:0!important;border-top:1px solid var(--divider)!important;border-radius:0;box-shadow:none!important;color:var(--text);font-weight:400}
@@ -165,46 +134,19 @@ button.primary{color:var(--primary-label,#080b10)!important}
 /* Settings read as one flat list: sections split by a line, not nested boxes. */
 .app .settings-page .settings-content :is(.card,.settings-panel,.settings-collapse,.module-toggle,.assistant-guidance){background:none!important;border:0!important;border-bottom:1px solid var(--border)!important;border-radius:0!important;box-shadow:none!important;padding:18px 0!important;margin:0!important}
 .app .settings-page .settings-content>:first-child+*,.app .settings-page .settings-content>:first-child+*>:first-child{padding-top:4px!important}
-.app .settings-page .settings-content .settings-collapse{padding:0!important}
-.app .settings-page .settings-content .settings-collapse>summary{padding:16px 0!important;min-height:0}
-.app .settings-page .settings-content .settings-collapse>summary small{display:none}
-.app .settings-page .settings-content .settings-collapse-chevron{margin-left:auto}
-.app .settings-page .settings-content .settings-collapse-body{padding:0 0 16px!important;margin:0!important}
 .app .settings-page .settings-content .settings-collapse-body>:is(.card,.settings-panel):last-child{border-bottom:0!important;padding-bottom:0!important}
 .app .settings-page .settings-content .settings-collapse-body>:is(.card,.settings-panel):first-child{padding-top:0!important}
 .app .settings-page .settings-content :is(h3,.card-title,.settings-collapse-title){font:600 15px/1.4 var(--font-ui);letter-spacing:0;margin:0 0 6px;text-transform:none;color:var(--text)}
-.app .settings-page .settings-content .settings-collapse-title{margin:0}
 .app .settings-page .settings-toggle-row{padding:9px 0;margin:0}
-.app .settings-page .settings-toggle-label{font-weight:400;font-size:14px}
-.app .settings-page .settings-divider{display:none}
-.app .settings-line{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px}
-.app .settings-line .fill{flex:1;min-width:0;display:grid;gap:1px}
-.app .settings-line small{font-size:12.5px}
-.app .settings-page .settings-more{margin-top:8px}
-.app .settings-page .settings-more>summary{font-size:14px;color:var(--text-dim);padding:8px 0;cursor:pointer}
 .app .settings-page .settings-content .settings-toggle-row,.app .settings-page .settings-content .settings-toggle-row:hover{background:none!important;border:0!important;border-radius:0;padding:9px 0!important}
-.app .settings-page .settings-content .preference-row{border:0!important;padding:9px 0!important}
-.app .settings-page .settings-content .preference-row strong{font-weight:400;font-size:14px}
 .app .settings-page .settings-content :is(.preference-row small,.settings-toggle-sub,.hint){font-size:12.5px;line-height:1.5;color:var(--text-dim)}
 .app .settings-page .settings-content .hint{max-width:none}
 .app .settings-page .settings-content label{font-size:13px;font-weight:400}
 .app .settings-page .settings-content .form-row{margin:0 0 12px}
-.app .settings-page .settings-content details:not(.settings-collapse)>summary{display:flex!important;align-items:center;flex-direction:row-reverse;justify-content:space-between;font:600 15px/1.4 var(--font-ui);padding:0;color:var(--text)}
-.app .settings-page .settings-content details.settings-more>summary{font-weight:400;font-size:14px;padding:8px 0}
-.app .settings-page .settings-content .weekly-goal-row,.app .settings-page .settings-content .goal-row{background:none!important;border:0!important;border-top:1px solid var(--border)!important;border-radius:0!important;padding:12px 0!important}
+.app .settings-page .settings-content details:not(.more-card)>summary{display:flex!important;align-items:center;flex-direction:row-reverse;justify-content:space-between;font:600 15px/1.4 var(--font-ui);padding:0;color:var(--text)}
 .app .settings-page .settings-content :is(.wg-row,.wg-presets,.weekly-goals){background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding-inline:0!important}
-.app .settings-page .settings-content .wg-row{border-top:1px solid var(--border)!important;padding-block:12px!important}
-.app .settings-page .settings-content .wg-actions .danger{border-color:transparent!important;background:none!important}
-.app .block-panel .block-links{display:flex;gap:18px;justify-content:center;margin-top:-2px}
 .app .block-panel button.link-button{background:none!important;border:0!important;padding:4px 0;margin:0;min-height:0;font-size:13px;font-weight:400;color:var(--text-dim);text-decoration:none;box-shadow:none}
 .app .block-panel button.link-button:hover{color:var(--accent);text-decoration:none}
-.app .block-panel .block-review{gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
-.app .block-panel .block-review form{display:flex;gap:8px}
-.app .block-panel .block-review form input{flex:1;min-width:0}
-.app .block-review-head{display:flex;align-items:center;gap:6px}
-.app .block-review-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.app .block-panel .block-review-head button{border:0;padding:5px 8px}
-.app .block-panel .block-review button.link-button{justify-self:start}
 
 /* ── Milestones ───────────────────────────────────────────────────────── */
 .app .ms-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 32px;margin:4px 0 30px}
@@ -213,9 +155,6 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .ms-top dd{margin:2px 0 8px;font-size:24px;font-weight:600;letter-spacing:-.015em}
 .app .ms-top dd small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--text-dim)}
 .app .main .ms-top progress{display:block;width:100%;max-width:220px}
-.app .ms-days{min-width:64px;text-align:right;font-size:14px;font-weight:500;color:var(--text)}
-.app .ms-goal{display:flex;align-items:center;gap:12px;font-size:14px;margin:4px 0 14px}
-.app .ms-goal select{width:auto}
 .app .milestones .fold-content .work-row:first-child,.app .repo-overview .fold-content .work-row:first-child{border-top:0}
 
 /* ── Explore and the repository window ────────────────────────────────── */
@@ -352,13 +291,6 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .ask-desk.with-history{grid-template-columns:230px minmax(0,1fr)}
 .app .ask-pane{display:flex;flex-direction:column;min-height:0;min-width:0;width:100%;max-width:760px;margin:0 auto}
 .app .ask-thread{flex:1;min-height:0;overflow:auto;padding:4px 4px 16px;font-size:14.5px;line-height:1.65;scrollbar-gutter:stable both-edges}
-.app .ask-start{min-height:100%;display:grid;align-content:center;gap:18px}
-.app .ask-start h2{margin:0;font-size:20px;text-align:center}
-.app .ask-starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.app .main .ask-starters button.ghost{display:grid;align-content:start;justify-content:stretch;justify-items:start;gap:4px;height:auto;padding:14px 16px;text-align:left;white-space:normal;border-radius:12px}
-.app .ask-starters .wide{grid-column:1/-1}
-.app .ask-starters strong{font-size:14px;font-weight:500;color:var(--text)}
-.app .ask-starters small{font-size:13px;line-height:1.5;color:var(--text-dim);font-weight:400}
 .app .ask-thread .journal-asked{margin:22px 0 14px auto;max-width:85%;padding:10px 14px;border-radius:14px}
 .app .ask-thread .journal-asked:first-child{margin-top:0}
 .app .ask-reply .reply-actions{display:flex;align-items:center;gap:4px;margin:10px 0 0 -10px;opacity:.75}
@@ -379,25 +311,10 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .menu-list details>:not(summary){margin-left:10px;width:calc(100% - 10px)}
 .app .menu-list label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;padding:4px 10px;font-size:13px;font-weight:400;color:var(--text)}
 .app .menu-list label input[type=checkbox]{flex:none;margin:0}
-.app .opt-menu .diary-library{gap:0}
-.app .diary-library .diary-jump{display:flex;gap:8px;margin:8px 0 4px}
-.app .diary-library .diary-jump input{flex:1;min-width:0}
-.app .diary-month h3{margin:14px 10px 4px;font:500 12.5px/1.5 var(--font-ui);letter-spacing:0;text-transform:none;color:var(--text-dim)}
-.app .diary-library .diary-entry{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;align-items:baseline;width:100%;min-height:36px;padding:7px 10px;border:0;border-radius:8px;background:none;box-shadow:none;text-align:left;color:var(--text)}
-.app .diary-library .diary-entry b{font-size:13px;font-weight:500}
-.app .diary-library .diary-entry span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:400;color:var(--text-dim)}
-.app .diary-library .diary-entry:hover{background:var(--hover)}
-.app .diary-library .diary-entry[aria-current]{background:var(--accent-soft)}
 .app .main .menu-list button,.app .menu-list button{justify-content:flex-start;text-align:left;background:transparent;border-color:transparent}
 .app .menu-list button:hover{background:var(--hover)}
-.app .ask-scope{display:grid;gap:12px}
-.app .ask-scope>label:not(.check){display:flex;align-items:center;justify-content:space-between;gap:12px}
-.app .ask-scope :is(input[type=date],select){width:170px}
-.app .ask-scope .check{display:flex;align-items:center;gap:9px;padding:4px 0}
 .app .ask-rail{min-height:0;display:flex;flex-direction:column;gap:8px;padding-bottom:20px}
 .app .ask-rail header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px}
-.app .ask-rail h3{margin:0 0 0 10px;font-size:14px}
-.app .ask-rail header input{flex:1;min-width:0;height:34px}
 .app .main .ask-rail header button{padding:6px;min-width:30px;background:transparent;border-color:transparent;color:var(--text-dim)}
 .app .rail-list{flex:1;min-height:0;overflow:auto}
 .app .rail-list h4{margin:14px 10px 4px;font-size:12px;font-weight:500;color:var(--text-dim)}
@@ -408,22 +325,15 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .rail-remove{padding:4px 10px;opacity:0;color:var(--text-dim)}
 .app .rail-item:is(:hover,:focus-within) .rail-remove{opacity:1}
 @media(max-width:1119px){.app .ask-desk.with-history{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.app .ask-rail{max-height:220px;padding:0}}
-@media(max-width:700px){.app .ask-starters{grid-template-columns:minmax(0,1fr)}}
-.app .wrap-app{display:flex;justify-content:space-between;gap:16px;padding:6px 0}
 .app .rail-item button:first-child{display:block}
 
 /* One rule for every page: content sits on the page with hairlines. Only the
    timer, dialogs and menus are cards, and every page uses the same width. */
 .app .main :is(.practice-page,.review-desk,.cp-record){max-width:1140px;width:100%}
 .app .main :is(.review-desk,.cp-record){margin:0}
-.app .contact-work,.app .main .day-stats,.app .training-queue,.app .network-page .people-grid{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+.app .contact-work,.app .main .day-stats,.app .network-page .people-grid{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
 .app .main .day-stats{margin:4px 0 20px;padding:0 0 18px;border-bottom:1px solid var(--border)}
 .app .main .day-stats>div:first-child{padding-left:0}
-.app .main .practice-grid{gap:40px}
-.app .main .practice-grid .practice-recommendation{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
-.app .training-queue>.block-between{padding:4px 0 12px}
-.app .main .training-queue>button{padding-inline:0}
-.app .main .training-queue>button:hover{background:none}.app .training-queue>button:hover strong{color:var(--accent-strong,var(--accent))}
 .app .network-page .directory-entry{padding:13px 0}
 .app .people-bar,.app .schedule-bar{display:flex;align-items:center;gap:8px;margin:0 0 16px}
 .app .people-bar>input{flex:1;min-width:140px;height:36px;margin:0}
@@ -466,19 +376,11 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .main .time-hub :is(.product-panel,.settings-panel){background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:0!important;max-width:none;width:100%}
 .app .main .time-hub .accountability-panel{max-width:none}
 .app .main .time-hub .saved-sessions>.block-between select{width:auto;min-width:150px}
-.app .main .time-hub .settings-panel>.preference-row:first-child{border-top:0}
-.app .main .practice-page .practice-recommendation{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
 .app .main .practice-page .practice-rec-meta :is(span,.practice-difficulty-badge){font-size:13px;text-transform:none;letter-spacing:0;font-weight:400;background:none;padding:0;border:0;color:var(--text-dim)}
-.app .main .practice-page .practice-rec-meta .practice-difficulty-badge::first-letter{text-transform:uppercase}
-.app .main .practice-page .practice-difficulty-badge{display:inline-block}
 .app .main .planner-studio .pill{font-size:12.5px;background:none;padding:0;border:0;color:var(--text-dim)}
 .app .main :is(.week-dow,.week-order,.week-axis-label,.filter-field-label,.section-label){font-size:12px;text-transform:none;letter-spacing:0}
 .app .main .pager small{font-size:12.5px}
 .app .topic-people .link-button{text-decoration:none}.app .topic-people .link-button:hover{text-decoration:underline}
 .app .modal :is(.section-label,.card-title,h4){text-transform:none;letter-spacing:0;font-size:13.5px}
 .app .main .time-hub .saved-sessions>.block-between{margin-bottom:18px}
-.app .main .practice-grid .practice-title{flex:1 1 auto}
-.app .main .practice-grid .practice-recommendation{gap:14px}
-.app .main .practice-page .practice-rec-meta{margin:0}
-.app .main .practice-page .practice-rec-actions{padding:6px 0 10px}
 .app .main:has(.assistant-page) .accountability-prompt{bottom:150px}

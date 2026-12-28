@@ -1,4 +1,4 @@
-/* The block screen, over other apps and inside Apex. Its own dark colours in both themes. */
+/* The block screen, over other apps and inside Adret. Its own dark colours in both themes. */
 .block-screen{position:fixed;inset:0;scrollbar-gutter:auto!important;z-index:90;overflow:hidden;display:grid;align-items:center;background:#0b1330;color:#fff;text-align:left;user-select:none;font-size:16px;line-height:1.5}
 .block-screen .summit{position:absolute;inset:0;width:100%;height:100%}
 .block-text{position:relative;width:min(560px,86vw);margin-left:clamp(28px,7vw,120px);padding:32px 0;text-shadow:0 1px 10px rgb(5 10 28/.5)}

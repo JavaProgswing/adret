@@ -57,7 +57,7 @@ export function OtherTasks({tasks,running,act,busy,dueText,go}) {
         <small>{[t.id===running?'Running now':'',t.category||'Task',dueText(t.deadline?.slice(0,10))].filter(Boolean).join(' · ')}</small>
       </button>
       {t.id!==running&&<Options dots label={'Options for '+t.title} width={180}>{close=><>
-        <button className="ghost small" onClick={()=>{close();sessionStorage.setItem('apex.focusTask',String(t.id));go('focus');}}>Set timer</button>
+        <button className="ghost small" onClick={()=>{close();sessionStorage.setItem('adret.focusTask',String(t.id));go('focus');}}>Set timer</button>
         <button className="ghost small" onClick={()=>{close();editTask({id:t.id});}}>Edit</button>
       </>}</Options>}
     </article>)}

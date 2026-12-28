@@ -46,7 +46,10 @@ function timing(text,now,alarm){
 }
 const clean=s=>tidy(s).replace(/^(?:(?:to|for|called|named|that says|about|due)\s+)+/i,'').trim();
 function propose(raw,now=new Date()){
-  let text=tidy(raw).replace(/^(?:(?:hey )?apex[ ,]+|(?:could|can|would|will) (?:you|u) |please |pls )+/i,'');
+  let text=tidy(raw).replace(/^(?:(?:hey )?adret[ ,]+|(?:could|can|would|will) (?:you|u) |please |pls )+/i,'');
+  // "add buy graph paper by friday to my list" names no kind, but means a task.
+  const listed=text.match(/^(?:add|put|note(?: down)?|jot(?: down)?)\s+(.+?)\s+(?:to|on|in) (?:my |the )?(?:to-?do(?: list)?s?|list|tasks?(?: list)?|planner)$/i);
+  if(listed)text='add task '+listed[1];
   const kind=Object.keys(verbs).find(k=>verbs[k].test(text));
   if(!kind)return null;
   let rest=text.replace(verbs[kind],'');

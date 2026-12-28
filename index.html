@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Local desktop app. CSP covers Vite HMR, custom apex-img:// protocol for timetable PNGs,
-         and outbound calls to Ollama (localhost), GitHub, NextTechLab. -->
+    <!-- Local desktop app. CSP covers Vite HMR, custom// protocol for timetable PNGs,
+         and outbound calls to Ollama (localhost), GitHub. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: apex-img: file: https: http://localhost:* ws://localhost:*; img-src 'self' data: blob: apex-img: file: https:;"
+      content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: file: https: http://localhost:* ws://localhost:*; img-src 'self' data: blob: file: https:;"
     />
-    <title>Apex</title>
+    <title>Today</title>
   </head>
   <body>
     <div id="root"></div>

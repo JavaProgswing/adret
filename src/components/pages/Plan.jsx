@@ -15,8 +15,8 @@ export default function Plan({ go, route }) {
 
   React.useEffect(()=>{
     const show=()=>setView('task');
-    window.addEventListener('apex:find-task',show);
-    return()=>window.removeEventListener('apex:find-task',show);
+    window.addEventListener('adret:find-task',show);
+    return()=>window.removeEventListener('adret:find-task',show);
   },[]);
   return (
     <div className="product-page plan-workspace planner-studio">

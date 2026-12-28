@@ -18,9 +18,9 @@ export function useSessionLog({date,days=1,withTasks=false}={}) {
     const off=api.timer.onUpdate(load), changed=api.focus.onChanged(load);
     const poll=setInterval(()=>{if(days==='hour'||day!==localDay()){day=localDay();load();}},15000);
     window.addEventListener('focus',load);
-    window.addEventListener('apex:tasks-changed',load);
+    window.addEventListener('adret:tasks-changed',load);
     return ()=>{current++;off?.();changed?.();clearInterval(poll);
-      window.removeEventListener('focus',load);window.removeEventListener('apex:tasks-changed',load);};
+      window.removeEventListener('focus',load);window.removeEventListener('adret:tasks-changed',load);};
   },[date,days,withTasks]);
   return {data,error};
 }

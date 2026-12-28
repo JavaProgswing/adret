@@ -17,5 +17,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ApexMobile"
+rootProject.name = "AdretMobile"
 include(":app")

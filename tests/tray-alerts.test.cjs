@@ -24,7 +24,7 @@ test('tray menu pauses until the next morning and offers resume while paused',()
   const paused=template({now,pausedUntil:until},act).find(i=>/^Resume/.test(i.label));paused.click();assert.equal(until,0);
 });
 test('tooltip fits the Windows limit and a finished timer never shows negative time',()=>{
-  assert.equal(tooltip({now}),'Apex');
+  assert.equal(tooltip({now}),'Adret');
   assert(tooltip({now,timer:{...timer,title:'x'.repeat(300)}}).length<=127);
   assert.equal(left(timer,now+99*60000),0);
 });

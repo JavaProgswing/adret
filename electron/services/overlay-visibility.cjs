@@ -1,4 +1,4 @@
-// Apex has its own timer controls. The floating timer belongs over other apps.
+// Adret has its own timer controls. The floating timer belongs over other apps.
 function watchOverlay(hud,{app,BrowserWindow,foregroundProbe,db}) {
   let ready=false,wanted=true,blurTimeout;
   function refresh(){
@@ -14,7 +14,7 @@ function watchOverlay(hud,{app,BrowserWindow,foregroundProbe,db}) {
     }
   }
   function onBlur(){
-    // Let focus settle when moving between two Apex windows.
+    // Let focus settle when moving between two Adret windows.
     clearTimeout(blurTimeout);
     blurTimeout=setTimeout(refresh,100);
   }
@@ -30,6 +30,6 @@ function watchOverlay(hud,{app,BrowserWindow,foregroundProbe,db}) {
     unwatch();
   });
   // The page has nothing to show without a timer, so the window can go away.
-  return {want(on){on=!!on;if(on===wanted)return;wanted=on;refresh();}};
+  return {showing(){return ready&&!hud.isDestroyed()&&hud.isVisible();},want(on){on=!!on;if(on===wanted)return;wanted=on;refresh();}};
 }
 module.exports={watchOverlay};

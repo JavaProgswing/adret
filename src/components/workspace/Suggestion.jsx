@@ -15,10 +15,10 @@ export default function Suggestion({refresh,start,busy}){
   async function apply(){
     setError('');
     if(tip.start){start({id:tip.start.task_id,title:tip.start.title},tip.start.minutes);return;}
-    if(tip.guide||tip.edit?.changes.length>1){window.dispatchEvent(new CustomEvent('apex:quick',{detail:tip.guide?{guide:{...tip.guide,title:tip.title.match(/“(.+)”/)?.[1]||''}}:{edit:tip.edit}}));return;}
+    if(tip.guide||tip.edit?.changes.length>1){window.dispatchEvent(new CustomEvent('adret:quick',{detail:tip.guide?{guide:{...tip.guide,title:tip.title.match(/“(.+)”/)?.[1]||''}}:{edit:tip.edit}}));return;}
     const r=await api.quick.edit(tip.edit);
     if(!r.ok){setError(r.error);return;}
-    window.dispatchEvent(new Event('apex:tasks-changed'));away();showUndo(tip.edit.label);
+    window.dispatchEvent(new Event('adret:tasks-changed'));away();showUndo(tip.edit.label);
   }
   // About one task: its subject gives the icon and colour. About the day: the suggestion's own.
   const about=tip.about,look=about&&lookOf(about,lists),kind=look?.icon||kindOf(about?.title,about?.category)||tip.tile;

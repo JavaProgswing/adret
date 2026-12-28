@@ -1,8 +1,11 @@
-// Apex — preload script. Exposes a safe, typed-ish API to the renderer.
+// Adret — preload script. Exposes a safe, typed-ish API to the renderer.
 
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
-const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
+// Electron puts its own words before the message of a failed call. People only need the message.
+const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args).catch((e) => {
+  throw Error(String(e?.message || e).replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, ""));
+});
 // Fire-and-forget renderer → main (no reply), e.g. streaming audio chunks.
 const send = (channel, ...args) => ipcRenderer.send(channel, ...args);
 // Subscribe to main-process events; returns an unsubscribe fn.
@@ -12,7 +15,7 @@ const on = (channel, handler) => {
   return () => ipcRenderer.removeListener(channel, wrapped);
 };
 
-contextBridge.exposeInMainWorld("apex", {
+contextBridge.exposeInMainWorld("adret", {
   assistant: {
     warm:()=>invoke('assistant:warm'),perform:value=>invoke('assistant:perform',value),
     guidance:value=>invoke('assistant:guidance',value),
@@ -28,7 +31,6 @@ contextBridge.exposeInMainWorld("apex", {
   accountability:{
     state:()=>invoke('accountability:state'),answer:value=>invoke('accountability:answer',value),savePreferences:value=>invoke('accountability:savePreferences',value),
     snooze:minutes=>invoke('accountability:snooze',minutes),resume:()=>invoke('accountability:resume'),grant:value=>invoke('accountability:grant',value),endException:id=>invoke('accountability:endException',id),
-    review:value=>invoke('accountability:review',value),applyReview:token=>invoke('accountability:applyReview',token),pickProof:()=>invoke('accountability:pickProof'),discardProof:token=>invoke('accountability:discardProof',token),respond:value=>invoke('accountability:respond',value),onPrompt:handler=>on('accountability:prompt',handler),onChanged:handler=>on('accountability:changed',handler),
   },
   focus: {
     wrapped:p=>invoke("focus:wrapped",p),
@@ -43,7 +45,18 @@ contextBridge.exposeInMainWorld("apex", {
   practice: {
     accepted:()=>invoke('practice:accepted'),
     contests:()=>invoke('practice:contests'),
-    catalog:p=>invoke('practice:catalog',p),
+    picks:p=>invoke('practice:picks',p),
+    search:text=>invoke('practice:search',text),
+    lookup:slugs=>invoke('practice:lookup',slugs),
+    solved:()=>invoke('leetcode:solved'),
+    lcState:()=>invoke('leetcode:state'),
+    lcSync:()=>invoke('leetcode:sync'),
+    lcSignIn:()=>invoke('leetcode:signIn'),
+    lcSignOut:()=>invoke('leetcode:signOut'),
+    lcForget:()=>invoke('leetcode:forget'),
+    lcFromBrowser:()=>invoke('leetcode:fromBrowser'),
+    lcStopBrowser:()=>invoke('leetcode:stopBrowser'),
+    lcFromText:text=>invoke('leetcode:fromText',text),
     list:()=>invoke('practice:list'),
     record:input=>invoke('practice:record',input),
     remove:id=>invoke('practice:remove',id),
@@ -52,6 +65,7 @@ contextBridge.exposeInMainWorld("apex", {
     list:()=>invoke('study:list'),
     change:payload=>invoke('study:change',payload),
   },
+  tidy: Object.fromEntries(["taskCounts","clearTasks","removeLane","clearLanes","removeStep","removeItem"].map(k=>[k,value=>invoke("tidy:"+k,value)])),
   workspace: {
     list: () => invoke("workspace:list"),
     recapHistory:page=>invoke("workspace:recapHistory",{page}),
@@ -112,6 +126,7 @@ contextBridge.exposeInMainWorld("apex", {
     upsert: (p) => invoke("checkins:upsert", p),
     last: (days) => invoke("checkins:last", days),
   },
+  scenery: { day: () => invoke("scenery:day") },
   dayNotes: {
     stage: (draft) => send("dayNotes:stage", draft),
     onLocked: (h) => on("journal:locked", h),
@@ -162,13 +177,18 @@ contextBridge.exposeInMainWorld("apex", {
     resetWeek: () => invoke("goals:resetWeek"),
   },
   insights: { report: () => invoke("insights:report") },
-  srm: {
-    state: () => invoke("srm:state"),
-    signIn: () => invoke("srm:signIn"),
-    sync: () => invoke("srm:sync"),
-    setBatch: (value) => invoke("srm:setBatch", value),
-    signOut: () => invoke("srm:signOut"),
-    onChanged: (h) => on("srm:changed", h),
+  plugins: {
+    list: () => invoke("plugins:list"),
+    signIn: (id) => invoke("plugins:signIn", id),
+    sync: (id) => invoke("plugins:sync", id),
+    signOut: (id, options) => invoke("plugins:signOut", id, options),
+    setOn: (id, on) => invoke("plugins:setOn", id, on),
+    setOption: (id, key, value) => invoke("plugins:setOption", id, key, value),
+    choose: () => invoke("plugins:choose"),
+    add: () => invoke("plugins:add"),
+    remove: (id) => invoke("plugins:remove", id),
+    openFolder: () => invoke("plugins:openFolder"),
+    onChanged: (h) => on("plugins:changed", h),
   },
   schedule: {
     saveEvent:value=>invoke('schedule:saveEvent',value),
@@ -181,8 +201,6 @@ contextBridge.exposeInMainWorld("apex", {
     delete: (id) => invoke("schedule:delete", id),
     replaceAll: (rows) => invoke("schedule:replaceAll", rows),
     clearAll: () => invoke("schedule:clearAll"),
-    resyncFromAcademia: (folder) => invoke("schedule:resyncFromAcademia", folder),
-    parseJson: (p) => invoke("schedule:parseJson", p),
     setDayOrderForDate: (iso, d) => invoke("schedule:setDayOrderForDate", iso, d),
     parseImages: (payload) => invoke("schedule:parseImages", payload),
     importImageRows: (rows) => invoke("schedule:importImageRows", rows),
@@ -228,7 +246,11 @@ contextBridge.exposeInMainWorld("apex", {
     testGeminiKey: () => invoke("recall:testGeminiKey"),
     syncNow: () => invoke("recall:syncNow"),
     delete: (id) => invoke("recall:delete", id),
-    clear: () => invoke("recall:clear"),
+    history: () => invoke("recall:history"),
+    page: (at) => invoke("recall:page", at),
+    one: (id) => invoke("recall:one", id),
+    blocks: (list) => invoke("recall:blocks", list),
+    clean: (what) => invoke("recall:clean", what),
     // Fires when a focus-guard session wraps with a post-task review.
     onReview: (h) => on("recall:review", h),
     // P7: fires on each periodic Zen check-in with the on-track/drifted verdict.
@@ -273,13 +295,28 @@ contextBridge.exposeInMainWorld("apex", {
     revokeDevice: (id) => invoke("routine:revokeDevice", id),
   },
   courseMaterials: {
-    list: (opts) => invoke("courseMaterials:list", opts),
     context: (opts) => invoke("courseMaterials:context", opts),
-    upsert: (p) => invoke("courseMaterials:upsert", p),
-    delete: (id) => invoke("courseMaterials:delete", id),
-    setAi: (id, on) => invoke("courseMaterials:setAi", id, on),
-    knownCourses: () => invoke("courseMaterials:knownCourses"),
-    readFile: (p) => invoke("courseMaterials:readFile", p),
+  },
+  courses: {
+    list: () => invoke("courses:list"),
+    pick: () => invoke("courses:pick"),
+    folder: () => invoke("courses:folder"),
+    pickFolder: () => invoke("courses:pickFolder"),
+    refresh: () => invoke("courses:refresh"),
+    forgetFolder: () => invoke("courses:forgetFolder"),
+    stopReading: () => invoke("courses:stopReading"),
+    onReading: (h) => on("courses:reading", h),
+    // Dropped files: the page never sees the path, only their contents once read.
+    drop: (files) => invoke("courses:read", [...files].map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+    save: (p) => invoke("courses:save", p),
+    remove: (code) => invoke("courses:remove", code),
+    next: (p) => invoke("courses:next", p),
+    answer: (id, right) => invoke("courses:answer", id, right),
+    dropQuestion: (id) => invoke("courses:drop", id),
+    write: (p) => invoke("courses:write", p),
+    stop: () => invoke("courses:stop"),
+    onQuestion: (h) => on("courses:question", h),
+    onChanged: (h) => on("courses:changed", h),
   },
   notifier: {
     inbox:()=>invoke('notifier:inbox'),
@@ -359,7 +396,6 @@ contextBridge.exposeInMainWorld("apex", {
   },
   // kept for backwards-compat; UI should use schedule.*
   timetable: {
-    load: (folder) => invoke("timetable:load", folder),
     today: () => invoke("timetable:today"),
   },
   ollama: {
@@ -384,10 +420,32 @@ contextBridge.exposeInMainWorld("apex", {
     burnoutCheck: (ctx) => invoke("ollama:burnoutCheck", ctx),
     eveningReview: (ctx) => invoke("ollama:eveningReview", ctx),
     extractTasks: (opts) => invoke("ollama:extractTasks", opts),
-    extractFromFile: (opts) => invoke("apex:extractFromFile", opts),
+    extractFromFile: (opts) => invoke("adret:extractFromFile", opts),
     best: () => invoke("ollama:best"),
     start: () => invoke("ollama:start"),
     ping: () => invoke("ollama:ping"),
+  },
+  // Lighter AI and background work on battery or over a full-screen app.
+  power: {
+    state: () => invoke("power:state"),
+    set: (mode) => invoke("power:set", mode),
+    toggle: () => invoke("power:toggle"),
+    onChanged: (h) => on("power:changed", h),
+  },
+  ai: {
+    state: (again) => invoke("ai:state", again),
+    get: (names) => invoke("ai:get", names),
+    stop: () => invoke("ai:stop"),
+    // Each of these answers with the new state.
+    start: () => invoke("ai:start"),
+    halt: () => invoke("ai:halt"),
+    update: () => invoke("ai:update"),
+    uninstall: () => invoke("ai:uninstall"),
+    remove: (name) => invoke("ai:remove", name),
+    rest: (name) => invoke("ai:rest", name),
+    move: () => invoke("ai:move"),
+    openFolder: () => invoke("ai:folder"),
+    onChanged: (h) => on("ai:changed", h),
   },
   // Planner agent: morning proposeDay (accept/edit) + always-on live
   // interventions (onPropose). accept/decline feed the throttle; undo stops
@@ -483,11 +541,6 @@ contextBridge.exposeInMainWorld("apex", {
     summarize: (args) => invoke("cp:summarize", args),
     onProgress: (h) => on("cp:progress", h),
   },
-  ntl: {
-    scrape: (lab) => invoke("ntl:scrape", lab),
-    scrapeAll: () => invoke("ntl:scrapeAll"),
-    import: (members) => invoke("ntl:import", members),
-  },
   interests: {
     list: () => invoke("interests:list"),
     upsert: (i) => invoke("interests:upsert", i),
@@ -542,7 +595,7 @@ contextBridge.exposeInMainWorld("apex", {
     categorize: (app, category) => invoke("tracker:categorize", app, category),
     onSessionEnded: (h) => on("activity:sessionEnded", h),
   },
-  // Import goals from a roadmap-tracker HTML file into Apex tasks.
+  // Import goals from a roadmap-tracker HTML file into Adret tasks.
   roadmap: {
     import: (filePath) => invoke("roadmap:import", filePath),
     stats: () => invoke("roadmap:stats"),
@@ -588,6 +641,7 @@ contextBridge.exposeInMainWorld("apex", {
   lanHub: {
     status: () => invoke("lanHub:status"),
     setEnabled: (on) => invoke("lanHub:setEnabled", on),
+    setAfar: (on) => invoke("lanHub:setAfar", on),
     newCode: () => invoke("lanHub:newCode"),
     unlink: (id) => invoke("lanHub:unlink", id),
     onChange: (h) => on("lanHub:changed", h),
@@ -598,14 +652,8 @@ contextBridge.exposeInMainWorld("apex", {
     latest: () => invoke("battery:latest"),
     syncToActivity: (duration) => invoke("battery:syncToActivity", duration),
   },
-  calendar: {
-    parse: (p) => invoke("calendar:parse", p),
-    sync: (p) => invoke("calendar:sync", p),
-    list: (limit) => invoke("calendar:list", limit),
-  },
   import: {
     preview: (url) => invoke("import:preview", url),
-    previewNtl4: () => invoke("import:previewNtl4"),
     commit: (list) => invoke("import:commit", list),
   },
   repo: {

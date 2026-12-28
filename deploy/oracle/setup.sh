@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# One-shot setup of the Apex sync API on a fresh Oracle Ubuntu instance.
-# Expects the repo's sync_api/ plus this folder's files copied to /tmp/apex-deploy.
+# One-shot setup of the Adret sync API on a fresh Oracle Ubuntu instance.
+# Expects the repo's sync_api/ plus this folder's files copied to /tmp/adret-deploy.
 # Safe to re-run: keeps an existing .env and database.
-# First run: bash setup.sh apex.example.com   (a name that points at this server)
+# First run: bash setup.sh adret.example.com   (a name that points at this server)
 set -euo pipefail
 DOMAIN="${1:-}"
-SRC=/tmp/apex-deploy
-DEST=/opt/apex
+SRC=/tmp/adret-deploy
+DEST=/opt/adret
 
 # 1 GB RAM: a swap file keeps image builds from running out of memory.
 if ! swapon --show | grep -q /swapfile; then
@@ -33,30 +33,45 @@ for port in 80 443; do
 done
 if command -v netfilter-persistent >/dev/null; then sudo netfilter-persistent save >/dev/null; fi
 
+# Moving from a folder set up under another name: FROM=/opt/old bash setup.sh
+# Copies its data and settings, then stops the old one. The old folder is left as it was.
+if [ -n "${FROM:-}" ] && [ ! -e "$DEST/.env" ]; then
+  [ -f "$FROM/.env" ] || { echo "No .env in $FROM" >&2; exit 1; }
+  (cd "$FROM" && sudo docker compose down)
+  sudo mkdir -p "$DEST/adret-data"
+  sudo cp -a "$FROM/caddy-data" "$DEST/"
+  for file in "$FROM"/*-data/*_sync.sqlite*; do
+    [ -e "$file" ] && sudo cp -a "$file" "$DEST/adret-data/adret_sync.sqlite${file##*.sqlite}"
+  done
+  sudo sed -E 's/^[A-Z]+_(SYNC_|DOMAIN)/ADRET_\1/' "$FROM/.env" | sudo tee "$DEST/.env" >/dev/null
+  sudo chown "$USER:$USER" "$DEST/.env"
+  chmod 600 "$DEST/.env"
+fi
+
 sudo mkdir -p "$DEST"
 sudo chown "$USER:$USER" "$DEST"
-mkdir -p "$DEST/sync_api" "$DEST/apex-data" "$DEST/caddy-data"
-cp "$SRC"/sync_api/{apex_sync_api.py,Dockerfile,requirements.txt} "$DEST/sync_api/"
+mkdir -p "$DEST/sync_api" "$DEST/adret-data" "$DEST/caddy-data"
+cp "$SRC"/sync_api/{adret_sync_api.py,Dockerfile,requirements.txt} "$DEST/sync_api/"
 rm -f "$DEST/sync_api/web_app.html"
 cp "$SRC"/docker-compose.yml "$SRC"/Caddyfile "$DEST/"
 
-if ! grep -qs '^APEX_DOMAIN=' "$DEST/.env" && [ -z "$DOMAIN" ]; then
-  echo "Give the server's domain: bash setup.sh apex.example.com" >&2
+if ! grep -qs '^ADRET_DOMAIN=' "$DEST/.env" && [ -z "$DOMAIN" ]; then
+  echo "Give the server's domain: bash setup.sh adret.example.com" >&2
   exit 1
 fi
 if [ ! -f "$DEST/.env" ]; then
   cat > "$DEST/.env" <<EOF
-APEX_SYNC_ADMIN_TOKEN=$(openssl rand -hex 24)
-APEX_SYNC_PUBLIC_BASE=https://${DOMAIN%%,*}
-APEX_SYNC_TZ=${APEX_SYNC_TZ:-Asia/Kolkata}
+ADRET_SYNC_ADMIN_TOKEN=$(openssl rand -hex 24)
+ADRET_SYNC_PUBLIC_BASE=https://${DOMAIN%%,*}
+ADRET_SYNC_TZ=${ADRET_SYNC_TZ:-$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)}
 EOF
   chmod 600 "$DEST/.env"
   echo "Created $DEST/.env with a new admin token."
 fi
 
 if [ -n "$DOMAIN" ]; then
-  sed -i '/^APEX_DOMAIN=/d' "$DEST/.env"
-  echo "APEX_DOMAIN=\"$DOMAIN\"" >> "$DEST/.env"
+  sed -i '/^ADRET_DOMAIN=/d' "$DEST/.env"
+  echo "ADRET_DOMAIN=\"$DOMAIN\"" >> "$DEST/.env"
 fi
 
 cd "$DEST"

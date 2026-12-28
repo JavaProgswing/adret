@@ -18,8 +18,9 @@ const COMMANDS = [
   { id: "theme-dark", title: "Dark theme", words: "theme appearance colour color night", tile: "moon" },
   { id: "theme-light", title: "Light theme", words: "theme appearance colour color day", tile: "sun" },
   { id: "new-note", title: "New note", words: "note create write", tile: "pen" },
-  { id: "setup", title: "Set up Apex", words: "getting started setup first steps tour help", tile: "spark" },
+  { id: "setup", title: "Getting started", words: "getting started setup first steps tour help", tile: "spark" },
   { id: "reminders", title: "Reminders", words: "reminders alerts bell notifications", tile: "bell" },
+  { id: "saver", title: "Power saver", words: "battery performance game slow heat ollama memory ai low power", tile: "spark" },
 ];
 const PAGES = [...MODULES.map((m) => ({ route: m.id, title: m.label })),
   { route: "plan-schedule", title: "Schedule", words: "classes timetable calendar week" },
@@ -48,6 +49,35 @@ const day = (value) => {
   if (!Number.isFinite(+d)) return "";
   return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + (whole ? "" : ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
 };
+/** A deadline the way people say it. */
+export function due(value, now = new Date()) {
+  const d = new Date(value?.length === 10 ? value + "T23:59:59" : value);
+  if (!value || !Number.isFinite(+d)) return "";
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const days = Math.round((start(d) - start(now)) / 864e5);
+  if (days < 0) return days === -1 ? "Was due yesterday" : "Was due " + d.toLocaleDateString([], { day: "numeric", month: "short" });
+  if (days < 2) return (days ? "Due tomorrow" : "Due today") + (value.length === 10 ? "" : ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  return "Due " + d.toLocaleDateString([], days < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
+}
+/** Deadlines worth showing before anything is typed: this fortnight's, and what was picked for today. */
+const near = (r, now = new Date()) => r.detail === "Picked for today" || r.due && new Date(r.due) - now < 14 * 864e5;
+/** The part of a title that was typed, so it can stand out. */
+export function mark(title, text) {
+  const words = intent(text).body.toLowerCase().split(/\s+/).filter((w) => w.length > 1), low = String(title).toLowerCase(), hits = [];
+  for (const w of words) { const at = low.indexOf(w); if (at >= 0) hits.push([at, at + w.length]); }
+  hits.sort((a, b) => a[0] - b[0]);
+  const out = []; let end = 0;
+  for (const [a, b] of hits) { if (a < end) continue; if (a > end) out.push([title.slice(end, a), false]); out.push([title.slice(a, b), true]); end = b; }
+  if (end < title.length) out.push([title.slice(end), false]);
+  return out;
+}
+const HEAD = { page: "Go to", setting: "Go to", command: "Go to", add: "Add or ask", ask: "Add or ask", do: "", tip: "Suggested" };
+/** Puts a heading over each kind. Kinds keep the place of their best row. */
+function grouped(list) {
+  const groups = new Map();
+  for (const r of list) { const g = r.group ?? HEAD[r.type] ?? "Found"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+  return [...groups].flatMap(([g, rows]) => rows.map((r, i) => ({ ...r, head: i === 0 && groups.size > 1 ? g : "" })));
+}
 /** The parts of a task that were read out of the text, for the preview line. */
 export function taskDetail(t) {
   if (!t) return "";
@@ -71,20 +101,20 @@ function editRow(e, n) {
   return { type: "do", key: "edit" + n, title: e.label, detail: one ? (one.from && e.op !== "done" ? "Now " + one.from : "") : e.changes.slice(0, 3).map((c) => c.title).join(", ") + (e.changes.length > 3 ? " and " + (e.changes.length - 3) + " more" : ""), tile, plan: e, now: !!one && e.sure && e.op !== "delete" };
 }
 const tipRow = (t) => ({ type: "tip", key: t.id, title: t.title, detail: t.detail, tile: t.tile, action: t.action, tip: t });
-const item = (r) => ({ type: r.kind, key: r.kind + r.id, title: r.title, detail: r.due && r.detail !== "Picked for today" ? "Due " + day(r.due) : r.detail, done: r.done, picture: r.picture, look: r.look, open: { open: { kind: r.kind, id: r.id, title: r.title, track: r.track } } });
+const item = (r) => ({ type: r.kind, key: r.kind + r.id, title: r.title, detail: r.due && r.detail !== "Picked for today" ? due(r.due) : r.detail, done: r.done, task: r.kind === "task" && !r.done ? r.id : undefined, picture: r.picture, look: r.look, open: { open: { kind: r.kind, id: r.id, title: r.title, track: r.track } } });
 
-export function rows({ text = "", found = {}, timer = null, daily = false }) {
+export const rows = (input) => grouped(list(input));
+function list({ text = "", found = {}, timer = null, daily = false }) {
   const { kind, body } = intent(text), results = (found.rows || []).map(item);
   const add = (to, title, detail, tile) => ({ type: "add", key: "add-" + to, add: to, title, detail, tile });
-  const ask = { type: "ask", key: "ask", ask: body, title: "Ask Apex: " + body, tile: "spark" };
+  const ask = { type: "ask", key: "ask", ask: body, title: "Ask: " + body, tile: "spark" };
   if (!text.trim()) return [
-    ...(timer ? [{ type: "command", key: "finish", command: "finish", title: "Finish " + timer.title, tile: "timer" }, { type: "command", key: "extend", command: "extend", title: "Add 5 minutes", tile: "timer" }]
-      : [{ type: "command", key: "focus", command: "focus", title: "Start focus", tile: "timer" }]),
+    ...(timer ? [] : [{ type: "command", key: "focus", command: "focus", title: "Start focus", tile: "timer", group: "" }]),
     ...(found.undo ? [editRow({ kind: "undo", label: "Undo: " + found.undo })] : []),
     ...(found.tips || []).map(tipRow),
-    ...results,
-    { type: "ask", key: "q0", title: "Plan the rest of my day", tile: "calendar", rearrange: "Plan the rest of my day" },
-    { type: "ask", key: "q1", title: "Where did my time go?", tile: "chart", ask: "Where did my time go?" },
+    ...(found.rows || []).filter((r) => near(r) && !(found.tips || []).some((t) => t.start?.task_id === r.id)).map((r) => ({ ...item(r), group: "Coming up" })),
+    { type: "ask", key: "q0", title: "Plan the rest of my day", tile: "calendar", rearrange: "Plan the rest of my day", group: "Ask" },
+    { type: "ask", key: "q1", title: "Where did my time go?", tile: "chart", ask: "Where did my time go?", group: "Ask" },
   ];
   if (!body) return [];
   if (kind === "ask") return [ask, ...results.slice(0, 4)];

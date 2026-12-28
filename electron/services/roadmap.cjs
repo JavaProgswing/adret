@@ -1,7 +1,7 @@
-// Apex — roadmap import.
+// Adret — roadmap import.
 //
 // Parses a self-contained roadmap-tracker HTML (the kind the user generates,
-// containing a `const DAYS = [ ... ]` array) into Apex tasks. Deterministic —
+// containing a `const DAYS = [ ... ]` array) into Adret tasks. Deterministic —
 // no AI. Each roadmap day becomes one kind:'task' "goal", tagged 'roadmap' and
 // 'roadmap-day:<id>' so the rows are countable (for the folder lock) and
 // dedupable (re-importing the same file won't duplicate days).
@@ -9,7 +9,7 @@
 const fs = require("node:fs");
 const db = require("./db.cjs");
 
-// type → Apex category (free-text, but stay within the canonical UI set).
+// type → Adret category (free-text, but stay within the canonical UI set).
 const TYPE_CATEGORY = { ml: "Deep work", web3: "Project", sec: "Deep work", proj: "Project" };
 const TYPE_LABEL = { ml: "ML / Python", web3: "Web3", sec: "Security", proj: "Project" };
 const MONTHS = {

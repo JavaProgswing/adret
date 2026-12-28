@@ -9,16 +9,16 @@ test('the phone and the desktop show the same quotes',()=>{
 });
 test('a quote never repeats straight away',()=>{
   const list=[['One','A'],['Two','B'],['Three','C']];let last='';
-  for(let i=0;i<60;i++){const {text}=apexQuote(list);assert.notEqual(text,last);last=text;}
+  for(let i=0;i<60;i++){const {text}=adretQuote(list);assert.notEqual(text,last);last=text;}
 });
 test('the mountain is drawn at any hour and for any progress',()=>{
   for(const hour of [0,6,12,18,22])for(const share of [-1,0,.4,1,7,NaN]){
-    const svg=apexSummit({share,now:new Date(2026,11,27,hour)});
+    const svg=adretSummit({share,now:new Date(2026,11,27,hour)});
     assert.match(svg,/^\s*<svg/);assert.doesNotMatch(svg,/NaN|undefined/);
   }
 });
 test('suggestion cards read clearly in every colour',()=>{
-  const css=read('src/styles/tasks.css'),kt=read('mobile_android/app/src/main/java/dev/yashasvi/apex/mobile/Scenery.kt');
+  const css=read('src/styles/tasks.css'),kt=read('mobile_android/app/src/main/java/dev/adret/mobile/Scenery.kt');
   const rgb=(h,s,l)=>[0,8,4].map(n=>{const k=(n+h/30)%12;return l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1));});
   const lum=c=>c.map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4).reduce((n,x,i)=>n+x*[.2126,.7152,.0722][i],0);
   const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return (x+.05)/(y+.05);};

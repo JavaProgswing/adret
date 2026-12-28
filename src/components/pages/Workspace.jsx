@@ -15,12 +15,12 @@ import {StepsButton,StepList} from '../workspace/StepList.jsx';
 import useListMotion from '../../hooks/useListMotion.js';
 import {editTask,lookOf,useTaskLists} from '../../hooks/useTaskLists.js';
 import QuickFocus from '../workspace/QuickFocus.jsx';
-import {WEEKDAYS} from '../workspace/PlanProgress.jsx';
 import ProjectTask from '../workspace/ProjectTask.jsx';
 import {SegmentedTabs} from '../ui/ProductUI.jsx';
 import {Tracks,OtherTasks} from '../workspace/WorkLists.jsx';
 import {Options} from '../ui/Options.jsx';
 import {CheckButton} from '../workspace/WorkspaceControls.jsx';
+const WEEKDAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const TABS = ['Today', 'Projects', 'Learning'];
 const isProject = lane => ['project', 'hackathon'].includes(lane.kind);
 const TYPES = ['academics', 'learning', 'project', 'hackathon', 'practice', 'research', 'life'];
@@ -57,16 +57,11 @@ function Empty({
 }) {
   return <div className="ws-empty">{children}</div>;
 }
-function Badge({
-  children
-}) {
-  return <span className="ws-badge">{children}</span>;
-}
 export default function Workspace({
   go
 }) {
   const [data, setData] = useState(EMPTY);
-  const [tab, setTab] = useState(() => {try {const saved=sessionStorage.getItem('apex.workspaceTab');sessionStorage.removeItem('apex.workspaceTab');return TABS.includes(saved)?saved:'Today';} catch {return 'Today';}});
+  const [tab, setTab] = useState(() => {try {const saved=sessionStorage.getItem('adret.workspaceTab');sessionStorage.removeItem('adret.workspaceTab');return TABS.includes(saved)?saved:'Today';} catch {return 'Today';}});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -95,7 +90,7 @@ export default function Workspace({
   const ready = !!api?.workspace;
   async function load() {
     if (!ready) {
-      setError('This view needs the updated desktop app. Restart Apex after installing this build.');
+      setError('This view needs the updated desktop app. Restart it after installing this build.');
       setLoading(false);
       return;
     }
@@ -108,24 +103,24 @@ export default function Workspace({
     }
   }
   useEffect(()=>{
-    const show=e=>{if(tab!=='Projects')sessionStorage.setItem('apex.projectSearch',e.detail);setTab('Projects');};
-    window.addEventListener('apex:projects',show);
-    return()=>window.removeEventListener('apex:projects',show);
+    const show=e=>{if(tab!=='Projects')sessionStorage.setItem('adret.projectSearch',e.detail);setTab('Projects');};
+    window.addEventListener('adret:projects',show);
+    return()=>window.removeEventListener('adret:projects',show);
   },[tab]);
-  useEffect(()=>{const show=()=>{setTab('Today');setTimeout(()=>setTab('Learning'));};window.addEventListener('apex:learning',show);return()=>window.removeEventListener('apex:learning',show);},[]);
-  useEffect(()=>{const home=()=>{setTab('Today');setSearch('');};window.addEventListener('apex:home',home);return()=>window.removeEventListener('apex:home',home);},[]);
+  useEffect(()=>{const show=()=>{setTab('Today');setTimeout(()=>setTab('Learning'));};window.addEventListener('adret:learning',show);return()=>window.removeEventListener('adret:learning',show);},[]);
+  useEffect(()=>{const home=()=>{setTab('Today');setSearch('');};window.addEventListener('adret:home',home);return()=>window.removeEventListener('adret:home',home);},[]);
   useEffect(() => {
     load();
     api?.timer?.active?.().then(setTimer).catch(() => {});
     const off = api?.timer?.onUpdate?.(t=>{setTimer(t);if(!t)load();});
     const refresh = () => { load(); api?.timer?.active?.().then(setTimer).catch(() => {}); };
     window.addEventListener('focus', refresh);
-    window.addEventListener('apex:tasks-changed', refresh);
+    window.addEventListener('adret:tasks-changed', refresh);
 
     return () => {
       off?.();
       window.removeEventListener('focus', refresh);
-      window.removeEventListener('apex:tasks-changed', refresh);
+      window.removeEventListener('adret:tasks-changed', refresh);
 
     };
   }, []);
@@ -166,7 +161,7 @@ export default function Workspace({
       const result = await fn();
       if (result?.ok === false) throw Error(result.error || 'Could not finish that action');
       if (result?.lanes) setData(result);else await load();
-      if(result?.completed!==undefined || result?.id&&result?.title)window.dispatchEvent(new Event('apex:tasks-changed'));
+      if(result?.completed!==undefined || result?.id&&result?.title)window.dispatchEvent(new Event('adret:tasks-changed'));
       if (message) setNotice(message);
       return true;
     } catch (e) {
@@ -180,9 +175,9 @@ export default function Workspace({
   useEffect(()=>{if(notice){const id=setTimeout(()=>setNotice(''),3000);return()=>clearTimeout(id);}},[notice]);
   useEffect(()=>{
     if(tab!=='Projects'||!data)return;
-    const raw=sessionStorage.getItem('apex.newProject');
+    const raw=sessionStorage.getItem('adret.newProject');
     if(!raw)return;
-    sessionStorage.removeItem('apex.newProject');
+    sessionStorage.removeItem('adret.newProject');
     try{
       const {title,outcome,next_step}=JSON.parse(raw);
       edit('lane',{...blankLane,kind:'project',title,outcome,next_step});
@@ -249,14 +244,14 @@ export default function Workspace({
   const dueText=date=>!date?'':date===today?'Due today':date===tomorrow.toLocaleDateString('en-CA')?'Due tomorrow':
     (date<today?'Overdue · ':'Due ')+new Date(date+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'});
   function openStudy(group){
-    sessionStorage.setItem('study.group',group||'Internship');setTab('Learning');
+    sessionStorage.setItem('study.group',group||'Dated plan');setTab('Learning');
   }
   const projects=<Projects key={tab} studyLanes={data.studyLanes||[]} openStudy={openStudy} cards={cards} linked={data.linkedTasks||[]}
       busy={busy} timer={timer} act={act} edit={lane=>edit('lane',lane||{...blankLane,kind:'project'})}
       focus={(area,linked)=>{const task=linked&&!linked.completed?data.tasks.find(t=>t.id===linked.id):null;
         setFocusRequest({area,task,minutes:Math.min(240,Math.max(5,area.target_minutes||25)),at:Date.now()});setTab('Today');}} go={go}/>;
   return <div className="ws-page home-workspace">
-    <DayHeader openSchedule={()=>go('plan-schedule')} tab={tab} goal={goal} setGoal={setGoal}>
+    <DayHeader openSchedule={()=>go('plan-schedule')} tab={tab} setGoal={setGoal}>
       <SegmentedTabs label="Workspace views" value={tab} onChange={next=>{setTab(next);setSearch('');}}
         items={TABS.map(key=>({key,label:key}))}/>
     </DayHeader>
@@ -268,7 +263,7 @@ export default function Workspace({
       {logError&&<p role="alert">{logError}</p>}
       <FirstSteps go={go} lanes={data.lanes} act={act}/>
       <TimeSummary compact log={log} timer={timer} goal={goal}/>
-      {daily?.paused&&<div className="ws-notice">Time off · {daily.breaks[0].title}<button className="ghost small" onClick={()=>{sessionStorage.setItem('apex.schedule.timeOff','1');go('plan-schedule');}}>Manage</button></div>}
+      {daily?.paused&&<div className="ws-notice">Time off · {daily.breaks[0].title}<button className="ghost small" onClick={()=>{sessionStorage.setItem('adret.schedule.timeOff','1');go('plan-schedule');}}>Manage</button></div>}
       <Suggestion refresh={data} busy={busy||!!timer} start={start}/>
       <div className="day-layout">
         <div className="day-queue">
@@ -287,7 +282,7 @@ export default function Workspace({
             const due=dueText(row?row.due:t.deadline?.slice(0,10));
             if(row)return <div data-row={key} key={key}><ProjectTask row={row} lane={data.lanes.find(l=>l.id===row.lane_id)} busy={busy} timer={timer} pinned={pinned} canPin={picks.length<3} act={act} start={start}
               detail={[due,row.track?row.minutes+' min':'',row.track?row.left:'',seconds?duration(seconds)+' spent':''].filter(Boolean).join(' · ')}
-              open={()=>{if(row.daily||row.track){openStudy(row.track?row.project:'');return;}sessionStorage.setItem('apex.projectSearch',row.project);setTab('Projects');}}/></div>;
+              open={()=>{if(row.daily||row.track){openStudy(row.track?row.project:'');return;}sessionStorage.setItem('adret.projectSearch',row.project);setTab('Projects');}}/></div>;
             const running=timer?.task_id===t.id;
             const steps=t.steps||[],next=steps.find(s=>!s.d);
             return <article className="queue-item" key={t.id} data-row={t.id}>
@@ -326,9 +321,22 @@ export default function Workspace({
     {editor && <div className="ws-scrim ws-top-layer" popover="manual" ref={showOnTop} onClick={e => {
       if (e.target === e.currentTarget && !busy) setEditor(null);
     }}><form ref={dialogRef} className="ws-dialog" onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="ws-edit-title"><div className="ws-section-head"><h2 id="ws-edit-title">{form.id ? 'Edit' : 'New'} {editor === 'lane' ? (isProject(form)?'project':'track') : editor}</h2><button type="button" className="ghost" aria-label="Close editor" disabled={busy} onClick={() => setEditor(null)}>×</button></div>
-      <Field title="Title"><input autoFocus required maxLength={180} value={form.title || ''} onChange={e => change('title',e.target.value)} /></Field>
-      {<Field title="Type"><select value={form.kind} onChange={e => change('kind', e.target.value)}>{TYPES.map(t => <option key={t} value={t}>{label(t)}</option>)}</select></Field>}
-      {editor === 'lane' && <><Field title="State"><select value={form.status} onChange={e => change('status', e.target.value)}>{['active', 'parked', 'completed'].map(t => <option key={t} value={t}>{label(t)}</option>)}</select></Field><Field title={form.outcome?.startsWith("https://github.com/")?"Repository URL":"Goal"}><textarea rows={2} value={form.outcome} onChange={e => change('outcome', e.target.value)} /></Field><Field title="Next step"><textarea rows={2} value={form.next_step} onChange={e => change('next_step', e.target.value)} /></Field><Field title="Deadline (optional)"><input type="date" value={form.due} onChange={e => change('due', e.target.value)} /></Field>{form.kind === 'learning' && <label className="ws-inline"><input type="checkbox" checked={!!form.primary_track} onChange={e => change('primary_track', e.target.checked ? 1 : 0)} />Main course</label>}<details className="lane-schedule"><summary>Schedule &amp; reminders</summary><Field title="Minutes per sitting"><input type="number" min="0" max="720" value={form.target_minutes} onChange={e=>change('target_minutes',Number(e.target.value))}/></Field><Field title="Preferred reminder time (optional)"><input type="time" value={form.reminder_time||''} onChange={e=>change('reminder_time',e.target.value)}/></Field><fieldset className="ws-weekdays"><legend>Planned days</legend>{WEEKDAYS.map((d,i)=><label key={d}><input type="checkbox" checked={(form.weekdays||[]).includes(i)} onChange={e=>change('weekdays',e.target.checked?[...(form.weekdays||[]),i]:(form.weekdays||[]).filter(n=>n!==i))}/>{d}</label>)}</fieldset></details></>}
-      {error && <p role="alert" className="ws-error">{error}</p>}<div className="ws-card-actions"><button type="button" className="ghost" disabled={busy} onClick={() => setEditor(null)}>Cancel</button><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></form></div>}
+      <section className="form-card">
+        <Field title="Title"><input autoFocus required maxLength={180} value={form.title || ''} onChange={e => change('title',e.target.value)} /></Field>
+        <div className="form-pair"><Field title="Type"><select value={form.kind} onChange={e => change('kind', e.target.value)}>{TYPES.map(t => <option key={t} value={t}>{label(t)}</option>)}</select></Field>
+          {editor === 'lane' && <Field title="State"><select value={form.status} onChange={e => change('status', e.target.value)}>{['active', 'parked', 'completed'].map(t => <option key={t} value={t}>{label(t)}</option>)}</select></Field>}</div>
+      </section>
+      {editor === 'lane' && <><section className="form-card">
+        <Field title={form.outcome?.startsWith("https://github.com/")?"Repository URL":"Goal"}><textarea rows={1} placeholder="What done looks like" value={form.outcome} onChange={e => change('outcome', e.target.value)} /></Field>
+        <Field title="Next step"><textarea rows={1} value={form.next_step} onChange={e => change('next_step', e.target.value)} /></Field>
+        <Field title="Deadline"><input type="date" value={form.due} onChange={e => change('due', e.target.value)} /></Field>
+        {form.kind === 'learning' && <label className="ws-inline"><input type="checkbox" checked={!!form.primary_track} onChange={e => change('primary_track', e.target.checked ? 1 : 0)} />Main course</label>}
+      </section>
+      <section className="form-card">
+        <div className="ws-field"><span>Days you work on it</span><div className="track-days form-days" role="group" aria-label="Days you work on it">{[1,2,3,4,5,6,0].map(i=>{const on=(form.weekdays||[]).includes(i);return <button type="button" key={i} aria-label={WEEKDAYS[i]} aria-pressed={on} onClick={()=>change('weekdays',on?form.weekdays.filter(n=>n!==i):[...(form.weekdays||[]),i])}>{WEEKDAYS[i][0]}</button>;})}</div></div>
+        <div className="form-pair"><Field title="Minutes each time"><input type="number" min="0" max="720" value={form.target_minutes} onChange={e=>change('target_minutes',Number(e.target.value))}/></Field>
+          <Field title="Remind me at"><input type="time" value={form.reminder_time||''} onChange={e=>change('reminder_time',e.target.value)}/></Field></div>
+      </section></>}
+      {error && <p role="alert" className="ws-error">{error}</p>}<div className="ws-card-actions"><button type="button" className="ghost" disabled={busy} onClick={() => setEditor(null)}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></form></div>}
   </div>;
 }

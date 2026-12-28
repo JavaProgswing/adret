@@ -27,7 +27,8 @@ async function fixture() {
     upsertDayNote: ({ date, body }) => { state.notes[date] = body; },
   });
   stub('routine.cjs', {
-    getConfig: () => ({ ...state.config, apiBase: '' }),
+    getConfig: () => ({ apiBase: '', ...state.config }),
+    createPairingCode: async ({ apiBase, adminToken }) => { state.asked = [apiBase, adminToken]; return { ok: true, code: '654321' }; },
     saveConfig: (p) => Object.assign(state.config, p),
     weekWorkForSync: () => null,
     dayForSync: () => ({ study: [], contests: [] }),
@@ -58,7 +59,7 @@ async function fixture() {
     return { status: res.status, json: await res.json() };
   };
   const link = async () => {
-    const { code } = hub.newCode().code;
+    const { code } = (await hub.newCode()).code;
     const r = await call('POST', '/pair', { code, device_name: 'Pixel' }, false);
     token = r.json.token;
     return r;
@@ -70,7 +71,7 @@ test('links with a one-time code and rejects unlinked or wrong-code callers', as
   const f = await fixture();
   assert.equal((await f.call('GET', '/health', null, false)).json.hub, true);
   assert.equal((await f.call('GET', '/tasks', null, false)).status, 401);
-  f.hub.newCode();
+  await f.hub.newCode();
   assert.equal((await f.call('POST', '/pair', { code: '000000x' }, false)).status, 401);
   const r = await f.link();
   assert.equal(r.status, 200);
@@ -121,5 +122,30 @@ test('tasks, routine, events, journal, usage and focus stop reach the desktop', 
   assert.equal((await f.call('GET', '/progress')).json.level.level, 3);
   await f.call('PUT', '/focus', { active: true, title: 'Phone focus', ends_at: new Date(Date.now() + 60_000).toISOString() });
   assert.equal((await f.call('GET', '/focus')).json.title, 'Phone focus');
+  f.close();
+});
+
+test('the code names the real network first and joins the same server', async () => {
+  const f = await fixture(), at = (address) => [{ family: 'IPv4', internal: false, address }];
+  const found = f.hub.addresses({ 'VMware Network Adapter VMnet1': at('192.168.65.1'), Tailscale: at('100.64.0.2'), 'Wi-Fi': at('192.168.1.20'), 'vEthernet (WSL)': at('172.27.64.1') });
+  assert.equal(found[0], '192.168.1.20');
+  const P = f.hub.PORT, joins = { code: '654321', api_base: 'https://sync.example.com' };
+  assert.equal(f.hub.link('123456', null, found), `adret:123456@192.168.1.20:${P},192.168.65.1:${P},172.27.64.1:${P}`);
+  const long = f.hub.link('123456', { ...joins, api_base: 'https://a-longer-name.sync.example.com' }, found);
+  assert.match(long, new RegExp(`^adret:123456@192\\.168\\.1\\.20:${P},.*#654321@https://a-longer-name\\.sync\\.example\\.com$`));
+  const { qr } = await import('../src/lib/qr.mjs');
+  assert.ok(qr(long).length);
+  assert.equal(f.hub.link('123456', joins, []), 'adret:123456@,#654321@https://sync.example.com');
+  assert.equal(f.hub.link('123456', null, []), null);
+
+  assert.equal((await f.hub.newCode()).code.server, false);
+  await f.link();
+  assert.equal((await f.call('POST', '/server', {})).status, 404);
+  Object.assign(f.state.config, { apiBase: 'https://sync.example.com/' }); f.state.settings['cloud.adminToken'] = 'secret';
+  assert.equal((await f.hub.newCode()).code.server, true);
+  const given = await f.call('POST', '/server', {});
+  assert.deepEqual(given.json, joins);
+  assert.doesNotMatch(JSON.stringify(given.json), /secret/);
+  assert.equal((await f.call('POST', '/server', {}, false)).status, 401);
   f.close();
 });

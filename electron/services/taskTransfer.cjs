@@ -257,7 +257,7 @@ function serialize(tasks, format) {
     ].join("\n") + "\n";
   }
   const lines = [
-    "# Apex tasks",
+    "# Tasks",
     "",
     "Readable checklist export. JSON preserves every field most precisely.",
     "",

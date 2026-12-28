@@ -27,7 +27,7 @@ export function ListEditor({onClose}){
   async function save(){
     const r=await api.tasks.saveLists(rows.map(({name,hue,was})=>({name,hue,was})));
     if(!r?.ok){setError(r?.error||'The lists could not be saved.');return;}
-    await loadLists();window.dispatchEvent(new Event('apex:tasks-changed'));onClose();
+    await loadLists();window.dispatchEvent(new Event('adret:tasks-changed'));onClose();
   }
   const gone=saved.filter(l=>rows&&!rows.some(r=>r.was===l.name)).map(l=>l.name);
   return <div className="modal-scrim te-scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal task-editor lists" role="dialog" aria-modal="true" aria-label="Lists" ref={root}>
@@ -116,14 +116,14 @@ export default function TaskEditor({request,onClose}){
     try{
       const row=task.id?await api.tasks.update(task.id,payload):await api.tasks.create({...payload,tags:[],links:[],source:'task-editor'});
       if(!row)throw Error('The task could not be saved.');
-      window.dispatchEvent(new Event('apex:tasks-changed'));onClose();
+      window.dispatchEvent(new Event('adret:tasks-changed'));onClose();
     }catch(e){setError(e.message);setBusy(false);}
   }
   async function remove(){
     setBusy(true);
     const label='Deleted “'+task.title+'”',done=await api.quick.edit({label,changes:[{id:task.id,title:task.title,patch:{delete:true}}]});
     if(!done.ok){setError(done.error);setBusy(false);return;}
-    window.dispatchEvent(new Event('apex:tasks-changed'));onClose();showUndo(label);
+    window.dispatchEvent(new Event('adret:tasks-changed'));onClose();showUndo(label);
   }
   return <div className="modal-scrim te-scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
     <div className="modal task-editor" role="dialog" aria-modal="true" aria-label={(task.id?'Edit ':'New ')+form.kind} ref={root} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();save();}}}>
