@@ -10,6 +10,11 @@ on:
 permissions:
   contents: write
 
+# A newer push replaces the run of the one before.
+concurrency:
+  group: builds-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:
@@ -24,7 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
+        # better-sqlite3 has ready-made files for Node 22. Node 24 would have to compile it.
+        with: { node-version: 22, cache: npm }
+      # The tool that makes the disk image is written for older Python versions than the one on GitHub's Macs.
+      - uses: actions/setup-python@v5
+        if: runner.os == 'macOS'
+        with: { python-version: "3.11" }
       - run: npm ci
       - run: npm run lint
       - run: npm run build

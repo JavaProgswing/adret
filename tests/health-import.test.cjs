@@ -30,7 +30,8 @@ test('one unpacked file is enough, and any other is refused',async()=>{
   await assert.rejects(read(path.join(folder,'readme.txt')),/Choose the zip/);
   assert.deepEqual(cells('a,"b ""c"", d",,e'),['a','b "c", d','','e']);assert.deepEqual(cells('"open'),['open']);
 });
-let packer='';try{packer=require('7zip-bin').path7za;if(!fs.existsSync(packer))packer='';}catch{/* not installed */}
+// The Mac version of the packer comes without the right to run.
+let packer='';try{packer=require('7zip-bin').path7za;if(!fs.existsSync(packer))packer='';else if(process.platform!=='win32')fs.chmodSync(packer,0o755);}catch{/* not installed */}
 for(const [name,args,secret] of [['open',[]],['old lock',['-pab12CD','-mem=ZipCrypto'],'ab12CD'],['AES',['-pab12CD','-mem=AES256'],'ab12CD'],['stored',['-mx=0']]])test('a whole export, '+name,{skip:!packer&&'no packer here'},async()=>{
   const file=path.join(box,name.replace(' ','-')+'.zip');execFileSync(packer,['a','-tzip',...args,file,folder],{stdio:'ignore'});
   assert.equal(entries(file).filter(e=>/csv$/.test(e.name)).length,3);let share=0;

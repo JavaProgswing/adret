@@ -1,0 +1,4 @@
+# The same line breaks on every system, so files and tests that compare text agree.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

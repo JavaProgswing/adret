@@ -63,7 +63,7 @@ Get the latest files from [Releases](https://github.com/JavaProgswing/adret/rele
 
 Windows is where Adret is used and tested most. macOS and Linux are new, and a few parts [work only on Windows](docs/USAGE.md#macos-and-linux).
 
-To build it yourself you need [Node.js](https://nodejs.org) 20 or newer and Git. The files for your system appear in `release/`.
+To build it yourself you need [Node.js](https://nodejs.org) 22 and Git. Newer versions also need a C++ compiler. The files for your system appear in `release/`.
 
 ```sh
 git clone https://github.com/JavaProgswing/adret.git
