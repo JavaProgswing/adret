@@ -23,7 +23,7 @@ export function NotificationSettings({onChanged}){
     wait(true);tell('');
     try{
       const r=await action();
-      if(!r?.ok)throw Error(r?.error||'Windows notifications unavailable.');
+      if(!r?.ok)throw Error(r?.error||'Notifications are unavailable.');
       set(await api.notifier.status());onChanged?.();
       window.dispatchEvent(new Event('adret:reminder-change'));
       return r;
@@ -43,12 +43,13 @@ export function NotificationSettings({onChanged}){
   const failed=status.lastDelivery&&!status.lastDelivery.ok;
   return <div className="notify-prefs">
     <Card>
-      <Row label="Desktop notifications" sub={msg||(failed?'The last alert did not show. Try the card instead.':undefined)} alert={!msg&&failed}>
+      <Row label="Desktop notifications" sub={msg||(failed?status.lastDelivery.error||'The last alert did not show.':undefined)} alert={!msg&&failed}>
         {status.pausedUntil>0&&<button className="ghost small" disabled={busy} onClick={()=>run(()=>api.notifier.pause(0))}>Paused until {new Date(status.pausedUntil).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. Resume</button>}
         <button className="ghost small" disabled={busy||!status.enabled} onClick={async()=>{const result=await run(()=>api.notifier.test());if(result)tell(result.channel==='popup'?'Sent as a card.':'Windows took it. If nothing showed, choose the card.');}}>Test</button>
         <Switch label="Desktop notifications" checked={status.enabled} disabled={busy} onChange={v=>run(()=>api.notifier.setEnabled(v))}/></Row>
-      <Row label="Shown as"><select aria-label="Shown as" disabled={busy} value={status.method||'auto'} onChange={e=>run(()=>api.notifier.setMethod(e.target.value))}>
-        <option value="auto">Automatic</option><option value="popup">Card on screen</option><option value="windows">Windows notification</option></select></Row>
+      <Row label="Shown as" sub={status.windows==='on'?undefined:'Notifications are off in Windows.'+(status.method==='windows'?'':' Cards are used.')}>
+        {status.windows!=='on'&&status.method==='windows'&&<button className="ghost small" onClick={()=>api.notifier.openWindows()}>Windows settings</button>}<select aria-label="Shown as" disabled={busy} value={status.method||'auto'} onChange={e=>run(()=>api.notifier.setMethod(e.target.value))}>
+        <option value="auto">Automatic</option><option value="popup">Card on screen</option><option value="windows">System notification</option></select></Row>
       <ToggleRow label="Hide what they say" sub={status.private?undefined:'For when others can see your screen.'} checked={!!status.private} disabled={busy} onChange={v=>run(()=>api.notifier.setPrivate(v))}/>
     </Card>
     <div className="card-pair">{prefGroups.map(([title,rows])=><Card title={title} key={title}>{rows.map(([key,name])=><Row label={name} key={key}>

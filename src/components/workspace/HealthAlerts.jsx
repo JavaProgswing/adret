@@ -10,6 +10,8 @@ const NUDGES=[
   ['bed','moon','Time for bed',f=>f.guard?'Your evening check-in asks at that time':`Tonight at ${f.from}, to be in bed by ${f.at}`],
   ['rest','heart','Resting pulse above usual',f=>f.usual?`${f.now?`${f.now} today, usually ${f.usual}`:`Usually ${f.usual}`}. Speaks up from ${f.from}`:`Needs ${f.needs-f.mornings} more ${f.needs-f.mornings===1?'morning':'mornings'} to know yours`],
 ];
+/** What needs no watch, and what is read from the body. */
+export const DAY=['move','bed'],BODY=['rest','pulse','stress','oxygen'];
 // `line` is the scale a limit is set on, `usual` the limit to start from, `below` when low is what counts.
 const READINGS=[
   {key:'pulse',icon:'heart',name:'High pulse while still',line:[50,150],usual:110,limit:n=>`From ${n} bpm`,worst:n=>`Highest ${n} bpm`},
@@ -26,8 +28,8 @@ function Level({r,limit,fact,disabled,onChange}){
 function Item({icon,name,sub,last,dim,extra,children,control}){
   return <div className="fit-alert" data-off={dim||undefined}><Tile kind={icon} quiet={dim}/><div><b>{name}</b><small>{sub}{last&&<> · {last}</>}{extra}</small></div>{children}{control}</div>;
 }
-/** What Adret says about the body, here and on the phone, next to what it would be about today. */
-export default function HealthAlerts({data,onChange}){
+/** What Adret says about the body, here and on the phone, next to what it would be about today. `only` are the ones that belong here. */
+export default function HealthAlerts({data,onChange,only}){
   const [set,setSet]=useState(null),[facts,setFacts]=useState(null),[status,setStatus]=useState(null),[error,setError]=useState(''),[telling,setTelling]=useState('');
   const failed=e=>setError(said(e));
   useEffect(()=>{api.fitness.alerts().then(setSet).catch(failed);api.notifier.status().then(setStatus).catch(()=>{});},[]);
@@ -46,9 +48,9 @@ export default function HealthAlerts({data,onChange}){
   return <>
     {error&&<p role="alert">{error}</p>}
     {silent&&<section className="set-card fit-off"><Tile kind="bell"/><div><b>Notifications for health are off</b></div><button type="button" className="primary small" onClick={allow}>Turn on</button></section>}
-    <Card title="Through the day" className="fit-alerts">{NUDGES.map(([key,icon,name,sub])=>
-      <Item key={key} icon={icon} name={name} sub={sub(facts[key])} last={set[key]&&last(key)} dim={silent||!set[key]} control={<Switch label={name} checked={set[key]} disabled={silent} onChange={v=>save({[key]:v})}/>}/>)}</Card>
-    <Card title="When a reading stands out" className="fit-alerts">{READINGS.map(r=>{
+    <Card title="Adret tells you about" className="fit-alerts">{NUDGES.filter(([key])=>only.includes(key)).map(([key,icon,name,sub])=>
+      <Item key={key} icon={icon} name={name} sub={sub(facts[key])} last={set[key]&&last(key)} dim={silent||!set[key]} control={<Switch label={name} checked={set[key]} disabled={silent} onChange={v=>save({[key]:v})}/>}/>)}
+    {READINGS.filter(r=>only.includes(r.key)).map(r=>{
       const f=facts[r.key],on=set[r.key]>0,off=watch&&watch[r.key]===false;
       return <Item key={r.key} icon={r.icon} name={r.name} dim={silent||!on} last={on&&last(r.key)}
         sub={telling===r.key?'Telling the watch…':off?'Off on your watch':f.days?<><i className="fit-key-dot"/>{r.worst(f.worst)} in 30 days</>:'Nothing measured yet'}

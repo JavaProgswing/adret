@@ -171,39 +171,39 @@
 .app .reminder-item+.reminder-item{margin-top:-16px}
 
 /* Every settings group: rows with the name left and the control right. */
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) :is(.set-row,.settings-toggle-row.set-row,.settings-toggle-row.set-row:hover){display:flex!important;flex-direction:row;align-items:center;justify-content:space-between;gap:20px;min-height:54px;margin:0!important;padding:8px 0!important;border:0!important;border-top:1px solid var(--border)!important;border-radius:0!important;background:none!important;color:var(--text)!important;font-size:14px!important}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) :is(.set-group>.set-row.set-row:first-child,.set-group>h3+.set-row.set-row){border-top-color:transparent!important}
-.app :is(.settings-page,.time-hub,.reminder-sheet) label.set-row{cursor:pointer}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-row[data-disabled]{opacity:.55;cursor:default}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) :is(.set-row,.settings-toggle-row.set-row,.settings-toggle-row.set-row:hover){display:flex!important;flex-direction:row;align-items:center;justify-content:space-between;gap:20px;min-height:54px;margin:0!important;padding:8px 0!important;border:0!important;border-top:1px solid var(--border)!important;border-radius:0!important;background:none!important;color:var(--text)!important;font-size:14px!important}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) :is(.set-group>.set-row.set-row:first-child,.set-group>h3+.set-row.set-row){border-top-color:transparent!important}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) label.set-row{cursor:pointer}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-row[data-disabled]{opacity:.55;cursor:default}
 .app .set-text{flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere}
 .app .set-name{font-weight:400;font-size:14px;line-height:1.45;color:var(--text)}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-row small,.app .set-fold>summary small{font-size:12.5px;line-height:1.45;color:var(--text-dim)}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-row small[role=alert]{color:var(--bad)}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-control{display:flex;align-items:center;justify-content:flex-end;flex:none;gap:8px;max-width:62%}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-control button:not(.row-dots){min-height:32px;margin:0;padding:5px 13px;font-size:13px}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-control select{width:auto;min-width:0;max-width:260px;min-height:32px;padding-block:4px;margin:0}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-control input.set-number{width:72px;min-height:32px;margin:0;padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-control input.set-textbox{width:250px;min-width:0;min-height:32px;margin:0;padding:4px 10px}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-row small,.app .set-fold>summary small{font-size:12.5px;line-height:1.45;color:var(--text-dim)}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-row small[role=alert]{color:var(--bad)}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-control{display:flex;align-items:center;justify-content:flex-end;flex:none;gap:8px;max-width:62%}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-control button:not(.row-dots){min-height:32px;margin:0;padding:5px 13px;font-size:13px}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-control select{width:auto;min-width:0;max-width:260px;min-height:32px;padding-block:4px;margin:0}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-control input.set-number{width:72px;min-height:32px;margin:0;padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-control input.set-textbox{width:250px;min-width:0;min-height:32px;margin:0;padding:4px 10px}
 .app .set-unit{min-width:36px;color:var(--text-dim);font-size:13px}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-group:not(.card,.settings-panel){margin:0}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) :is(.card,.settings-panel).set-group{padding:6px 0!important}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-group:not(.card,.settings-panel){margin:0}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) :is(.card,.settings-panel).set-group{padding:6px 0!important}
 .app .settings-page .settings-content .settings-panel.set-group>h3{margin:12px 0 0}
-.app :is(.settings-page,.time-hub,.reminder-sheet) button.set-danger{color:color-mix(in srgb,var(--distraction) 78%,var(--text))}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-confirm{display:flex;gap:8px;padding:0 0 12px}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-confirm input{flex:1;max-width:280px;min-height:32px;margin:0}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-confirm button{min-height:32px}
-.app :is(.settings-page,.time-hub,.reminder-sheet) .set-note{margin:4px 0 8px;font-size:13px;color:var(--text-dim)}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) details.set-fold{border-top:1px solid var(--border)}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) details.set-fold>summary{display:flex!important;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;min-height:54px;padding:0;font-weight:400}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) details.set-fold>summary::before{margin-left:auto;order:0}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) details.set-fold>summary>.set-name{order:2}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) details.set-fold>summary>small{order:1}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) button.set-danger{color:color-mix(in srgb,var(--distraction) 78%,var(--text))}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-confirm{display:flex;gap:8px;padding:0 0 12px}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-confirm input{flex:1;max-width:280px;min-height:32px;margin:0}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-confirm button{min-height:32px}
+.app :is(.settings-page,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .set-note{margin:4px 0 8px;font-size:13px;color:var(--text-dim)}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) details.set-fold{border-top:1px solid var(--border)}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) details.set-fold>summary{display:flex!important;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;min-height:54px;padding:0;font-weight:400}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) details.set-fold>summary::before{margin-left:auto;order:0}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) details.set-fold>summary>.set-name{order:2}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) details.set-fold>summary>small{order:1}
 
 /* Older rows with a plain checkbox look the same. */
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) .preference-row{min-height:54px;margin:0!important;padding:8px 0!important;gap:20px;border:0!important;border-top:1px solid var(--border)!important;color:var(--text)!important;font-size:14px!important}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) .preference-row :is(strong,label){font-weight:400;font-size:14px!important;margin:0;color:var(--text)!important}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) .preference-row small{margin-top:1px;font-size:12.5px;line-height:1.45}
-.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet) .preference-row select{width:auto;max-width:260px;min-height:32px;padding-block:4px}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .preference-row{min-height:54px;margin:0!important;padding:8px 0!important;gap:20px;border:0!important;border-top:1px solid var(--border)!important;color:var(--text)!important;font-size:14px!important}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .preference-row :is(strong,label){font-weight:400;font-size:14px!important;margin:0;color:var(--text)!important}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .preference-row small{margin-top:1px;font-size:12.5px;line-height:1.45}
+.app :is(.settings-page .settings-content,.time-hub,.reminder-sheet,.schedule-prefs,.fit-devices) .preference-row select{width:auto;max-width:260px;min-height:32px;padding-block:4px}
 .app .pick-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
 .app .pick-chips button{min-height:30px;padding:4px 11px;border:1px solid var(--border);border-radius:999px;background:none;box-shadow:none;color:var(--text-dim);font-size:13px;font-weight:400}
 .app .pick-chips button:is(:hover,[aria-pressed=true]){border-color:var(--accent);color:var(--text)}

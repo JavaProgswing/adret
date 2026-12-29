@@ -66,6 +66,8 @@ function reset(){previous=null;tidied='';db.setSetting('attention.tidied','0');c
 function modeFor(timer){return ['productive','rest','leisure'].includes(timer?.category)?timer.category:'untimed';}
 // An explicit correction applies to this app/topic in this block only.
 let confirmed={block:null,topics:new Set()};
+/** True when that break was answered with "Keep going". */
+const declined=id=>!!connection().prepare("SELECT 1 FROM accountability_events WHERE type='reminder_response' AND json_extract(data,'$.eventId')=? AND json_extract(data,'$.action')='dismiss'").get(id);
 function relevant(timer,app,topic){
   if(!timer?.started_at)return false;
   if(confirmed.block!==timer.started_at){
@@ -379,7 +381,7 @@ function reminder(now,timer){
       if(strayed(r,timer)){drift+=r.active;steady=0;away.add(r.app);}else steady+=r.active;
     }
   }
-  const last=connection().prepare("SELECT at FROM accountability_events WHERE type IN ('rest_prompt','drift_prompt') ORDER BY at DESC LIMIT 1").get();
+  const last=connection().prepare("SELECT id,at FROM accountability_events WHERE type IN ('rest_prompt','drift_prompt') ORDER BY at DESC LIMIT 1").get();
   const since=last?ms-Date.parse(last.at):Infinity;
   if(since<(close?CLOSE.again:5*60000))return;
   const item=(type,title,message)=>({type,title,message,id:type+':'+Math.floor(ms/60000),data:{started_at:timer?.started_at||null,title}});
@@ -396,7 +398,9 @@ function reminder(now,timer){
       return prompt;
     }
   }
-  if(prefs.rest&&since>=5*60000&&continuous>=restAfter&&since>=Math.min(restAfter,20*60000))
+  // A locked block cannot be left, so a break waits for its end. "Keep going" is an answer for a full stretch.
+  const session=db.activeZenSession?.(),held=session?.mode==='locked'&&Date.parse(session.ends_at)>ms;
+  if(prefs.rest&&!held&&continuous>=restAfter&&since>=(last&&declined(last.id)?restAfter:Math.min(restAfter,20*60000)))
     return item('rest_prompt','Time for a break?',Math.floor(continuous/60000)+' active minutes since your last pause.');
 }
 module.exports={titleHidden:sensitive,onTask,between,during,purpose,mix,confirmRelevant,options,configure,sample,breakdown,spans,summarize,reviews,markArea,markPractice,reminder,closely,checkWindow,reset,eligible,topic};

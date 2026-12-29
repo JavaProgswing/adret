@@ -1366,14 +1366,21 @@ function RepoHome({ onOpenRepo, onOpenSaved, search }) {
     load("explore", setFound);
     return () => { live = false; };
   }, []);
+  const change = (name, r) => api.repo.study(name, { fullName: r.full_name }).then((x) => x?.ok && setStudies(x.items.filter((y) => y.started)));
+  const row = (r) => <article className="work-row" key={r.full_name}><Face src={ownerPicture(r.full_name)} name={r.name} size={32} />
+    <button type="button" className="row-open" onClick={() => onOpenRepo({ ...r, id: undefined }, null, "study")}>
+      <strong>{r.name}</strong><small>{r.at && !r.finished ? "Next: " + r.at.split("/").pop() : r.full_name.split("/")[0]}</small></button>
+    <span className="work-side">{r.finished ? <small>{r.total} files</small> : <span className="work-progress"><progress max={r.total} value={r.files} aria-label={"Progress in " + r.name} /><small>{r.files}/{r.total} files</small></span>}
+      <Options dots label={"Options for " + r.name} width={230}>{(close) => <>
+        <button type="button" className="ghost small" onClick={() => { close(); change("hide", r); }}>Remove from this list</button>
+        <button type="button" className="ghost small danger" onClick={async () => { close(); if (await sure(`Delete your progress in ${r.name}?\nIts notes and explanations go too.`)) change("remove", r); }}>Delete progress and notes</button>
+      </>}</Options></span>
+  </article>;
   return <div className="explore-home">
     <div>
-      {studies.length > 0 && <section className="work-list"><header><h2>Continue studying</h2></header>
-        {studies.map((r) => <article className="work-row" key={r.full_name}><Face src={ownerPicture(r.full_name)} name={r.name} size={32} />
-          <button type="button" className="row-open" onClick={() => onOpenRepo({ ...r, id: undefined }, null, "study")}>
-            <strong>{r.name}</strong><small>{r.at ? "Next: " + r.at.split("/").pop() : r.full_name.split("/")[0]}</small></button>
-          <span className="work-side"><span className="work-progress"><progress max={r.total} value={r.files} aria-label={"Progress in " + r.name} /><small>{r.files}/{r.total} files</small></span></span>
-        </article>)}</section>}
+      {studies.some((r) => !r.finished) && <section className="work-list"><header><h2>Continue studying</h2></header>
+        {studies.filter((r) => !r.finished).map(row)}</section>}
+      {studies.some((r) => r.finished) && <Fold name="repo.finished" title="Finished" summary={String(studies.filter((r) => r.finished).length)} initial={studies.every((r) => r.finished)}>{studies.filter((r) => r.finished).map(row)}</Fold>}
       {found.recent.length > 0 && <section className="work-list"><header><h2>New from people you know</h2></header>
         {found.recent.map((r) => <article className="work-row" key={r.id}><Face src={ownerPicture(r.full_name)} name={r.person_name || r.name} size={32} />
           <button type="button" className="row-open" onClick={() => onOpenSaved(r)}>
@@ -2632,6 +2639,7 @@ function RepoDetailModal({ repo, person, onClose, onProject, onOpenRepo, startTa
     return ()=>{live=false;};
   },[ref,tab==='overview']);
   const study=path=>{setStartAt(path||null);setTab('study');};
+  const isRead=d=>!!d?.total&&d.done>=d.total,started=route?.route.filter(f=>isRead(route.done[f.path])).length||0;
 
   async function runSummary(){
     if(!model||aiLoading)return;
@@ -2657,7 +2665,7 @@ function RepoDetailModal({ repo, person, onClose, onProject, onOpenRepo, startTa
       className="modal-scrim"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className={"modal wide project-detail"+(tab==="study"?" studying":"")} role="dialog" aria-modal="true" aria-label={"Repository details for " + repo.name}>
+      <div className="modal wide project-detail" role="dialog" aria-modal="true" aria-label={"Repository details for " + repo.name}>
         <header className="repo-heading">
           <div>
             <small>{person?.name || repo.full_name?.split('/')[0]}</small>
@@ -2688,7 +2696,7 @@ function RepoDetailModal({ repo, person, onClose, onProject, onOpenRepo, startTa
             <section className="work-list"><header><h2>Compare with one of mine</h2></header><RepoCompare repo={{ ...repo, id: ref }} model={model} /></section>
           </div>
         ) : tab === "overview" ? (
-          <div className="repo-overview">
+          <div className="repo-view"><div>
             <p className="repo-about">{aiSummary?.oneliner||repo.description||detail?.about||(loading?'Loading…':'No description on GitHub.')}</p>
             <p className="repo-facts">{[
               tech.length?tech.slice(0,3).map(t=>t.name).join(', '):repo.language,
@@ -2696,26 +2704,25 @@ function RepoDetailModal({ repo, person, onClose, onProject, onOpenRepo, startTa
               repo.pushed_at&&'updated '+new Date(repo.pushed_at).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'}),
             ].filter(Boolean).join(' · ')}</p>
             {route?.route.length>0&&<section className="work-list">
-              <header><h2>Main files</h2><button type="button" className="primary small" onClick={()=>study()}>{Object.values(route.done).some(d=>d.done)?'Continue studying':'Study step by step'}</button></header>
-              {route.route.slice(0,6).map((file,i)=>{const d=route.done[file.path];return <article className="work-row" key={file.path}>
-                <span className="work-rank">{d?.total&&d.done>=d.total?'✓':i+1}</span>
-                <button type="button" className="row-open" onClick={()=>study(file.path)}><strong>{file.path}</strong><small>{file.why}</small></button>
-              </article>;})}
+              <header><h2>Main files</h2>{started>0&&<small>{started} of {route.route.length} read</small>}<button type="button" className="primary small" onClick={()=>study()}>{Object.values(route.done).some(d=>d.done)?'Continue studying':'Study step by step'}</button></header>
+              <ol className="repo-files">{route.route.map((file,i)=>{const d=route.done[file.path],cut=file.path.lastIndexOf('/')+1;return <li key={file.path} data-done={isRead(d)||undefined}>
+                <button type="button" onClick={()=>study(file.path)} title={file.path}><i>{isRead(d)?'✓':i+1}</i><span><strong>{file.path.slice(cut)}</strong><small>{file.why}</small></span></button>
+              </li>;})}</ol>
             </section>}
-            <Fold name="repo.how" title="How it works" summary={aiSummary?.tech_stack?.length?aiSummary.tech_stack.slice(0,4).join(', '):''}>
-              {aiSummary?<div className="repo-digest">
+          </div><aside>
+            <section><h3>How it works</h3>
+              {aiSummary?<>
                 {aiSummary.architecture&&<MarkdownBlock text={aiSummary.architecture}/>}
-                {aiSummary.things_to_learn?.length>0&&<><h3>Worth learning</h3><p>{aiSummary.things_to_learn.join(' · ')}</p></>}
-                {aiSummary.starter_project&&<><h3>Build something like it</h3><p>{aiSummary.starter_project}</p>
+                {aiSummary.things_to_learn?.length>0&&<><h4>Worth learning</h4><p>{aiSummary.things_to_learn.join(' · ')}</p></>}
+                {aiSummary.starter_project&&<><h4>Build something like it</h4><p>{aiSummary.starter_project}</p>
                   {repo.full_name&&<button className="ghost small" onClick={()=>onProject(repo,aiSummary.starter_project)}>Use as first step</button>}</>}
-              </div>:<button className="ghost small" onClick={runSummary} disabled={!detail||!ollamaOk||!model||aiLoading}>{aiLoading?'Summarising…':'Summarise with AI'}</button>}
+              </>:<button className="ghost small" onClick={runSummary} disabled={!detail||!ollamaOk||!model||aiLoading}>{aiLoading?'Summarising…':'Summarise with AI'}</button>}
               {aiErr&&<p role="alert">{aiErr}</p>}
-            </Fold>
-            {!!detail?.recentCommits?.length&&<Fold name="repo.commits" title="Recent commits" summary={detail.recentCommits[0].at?new Date(detail.recentCommits[0].at).toLocaleDateString([],{day:'numeric',month:'short'}):''}>
-              {detail.recentCommits.slice(0,8).map((c,i)=><article className="work-row" key={i}><span className="row-text">{c.message?.split("\n")[0]}</span>
-                <span className="work-side"><small>{c.at&&new Date(c.at).toLocaleDateString([],{day:'numeric',month:'short'})}</small></span></article>)}
-            </Fold>}
-          </div>
+            </section>
+            {!!detail?.recentCommits?.length&&<section><h3>Recent commits</h3>
+              <ul>{detail.recentCommits.slice(0,5).map((c,i)=><li key={i}><span title={c.message?.split("\n")[0]}>{c.message?.split("\n")[0]}</span>{c.at&&<small>{new Date(c.at).toLocaleDateString([],{day:'numeric',month:'short'})}</small>}</li>)}</ul>
+            </section>}
+          </aside></div>
         ) : (
             <RepoAsk repo={repo} files={route?.route||[]} history={chatHistory} input={chatInput} setInput={setChatInput} onSend={sendChatQuestion}
               onStop={stopChat} loading={chatLoading} err={chatErr} ready={ollamaOk&&!!model} onClear={()=>{setChatHistory([]);setChatErr(null);}}/>
@@ -2727,7 +2734,7 @@ function RepoDetailModal({ repo, person, onClose, onProject, onOpenRepo, startTa
 
 /** Questions about this repository, named after its own files. */
 function repoPrompts(files) {
-  const code = files.filter((f) => /\.(py|js|jsx|ts|tsx|java|kt|go|rs|rb|php|c|cc|cpp|cs|swift|dart|scala|ipynb)$/.test(f.path)), name = (f) => f.path.split("/").pop();
+  const code = files.filter((f) => /\.(py|js|cjs|mjs|jsx|ts|tsx|java|kt|go|rs|rb|php|c|cc|cpp|cs|swift|dart|scala|ipynb)$/.test(f.path)), name = (f) => f.path.split("/").pop();
   const first = code.find((f) => /start/i.test(f.why)) || code[0], other = code.find((f) => f !== first);
   return [
     ["Run it", "How do I run this on my computer, step by step?"],

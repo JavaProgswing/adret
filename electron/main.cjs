@@ -596,6 +596,7 @@ app.whenReady().then(async () => {
   try {
     const notifier = require("./services/notifier.cjs");
     notifier.attach(Notification,require('./services/desktop-alert.cjs').popup);
+    require('./services/windows-toasts.cjs').watch();
     require('electron').powerMonitor.on('resume',()=>setTimeout(notifier.tick,1000).unref());
     notifier.watchScreen(() => foregroundProbe.isFullscreen());
     notifier.watchTimer(() => !!overlayShown?.showing() || !!mainWindow?.isFocused?.());
@@ -2142,7 +2143,8 @@ const notifier = require("./services/notifier.cjs");
 ipcMain.handle('notifier:inbox',()=>notifier.inbox());
 ipcMain.handle('notifier:change',(_e,value)=>notifier.change(value));
 ipcMain.handle('notifier:setPrivate',(_e,value)=>notifier.setPrivate(value));
-ipcMain.handle("notifier:status", () => notifier.getStatus());
+ipcMain.handle("notifier:status", async () => ({ ...notifier.getStatus(), windows: await require("./services/windows-toasts.cjs").refresh() }));
+ipcMain.handle("notifier:openWindows", () => shell.openExternal("ms-settings:notifications"));
 ipcMain.handle("notifier:setEnabled", (_e, on) => {const result=notifier.setEnabled(on);emit("accountability:changed");return result;});
 ipcMain.handle("notifier:setLeads", (_e, opts) => notifier.setLeads(opts || {}));
 ipcMain.handle("notifier:setHour", (_e, key, h) => notifier.setHour(key, h));
@@ -2150,7 +2152,7 @@ ipcMain.handle("notifier:setKindEnabled", (_e, kind, on) =>
   {const result=notifier.setKindEnabled(kind,on);emit("accountability:changed");return result;},
 );
 ipcMain.handle("notifier:setJournalCount", (_e, count) => notifier.setJournalCount(count));
-ipcMain.handle("notifier:test",()=>notifier.test());
+ipcMain.handle("notifier:test",async()=>{await require("./services/windows-toasts.cjs").refresh();return notifier.test();});
 ipcMain.handle("notifier:pause",(_e,until)=>notifier.pause(until));
 ipcMain.handle("notifier:setMethod",(_e,value)=>notifier.setMethod(value));
 
@@ -2216,7 +2218,8 @@ ipcMain.handle("fitness:goal", (_e, steps) => fitness.setGoal(steps));
 ipcMain.handle("fitness:devices", (_e, near) => fitness.devices(near));
 ipcMain.handle("fitness:connect", (_e, watch) => fitness.connect(watch || {}));
 ipcMain.handle("fitness:forget", () => fitness.forget());
-ipcMain.handle("fitness:pause", (_e, on) => fitness.setPause(on));
+ipcMain.handle("fitness:share", (_e, how) => fitness.share(how || {}));
+ipcMain.handle("fitness:disconnect", () => fitness.disconnect());
 ipcMain.handle("fitness:sync", () => fitness.sync());
 ipcMain.handle("fitness:set-watch", (_e, patch) => fitness.setOnWatch(patch || {}));
 ipcMain.handle("fitness:live", (_e, on) => (on ? fitness.startLive() : fitness.stopLive()));
@@ -3039,7 +3042,6 @@ async function answerCheck(value){
   return result;
 }
 ipcMain.handle('accountability:answer',(_e,value)=>answerCheck(value));
-ipcMain.handle('accountability:respond',(_e,value)=>{const result=accountability.respond(value);require('./services/desktop-alert.cjs').dismiss(value?.id);emit('accountability:changed');emit('focus:changed');return result;});
 let accountabilityPoll;
 function startAccountability(){
   accountability.initialize();
@@ -3930,6 +3932,7 @@ async function studyJson(prompt, model) {
   return JSON.parse(r.content);
 }
 studyHandle("study-repo:list", () => ({ items: repoStudy.list(db._db()) }));
+studyHandle("study-repo:hide", ({ fullName }) => { repoStudy.hide(db._db(), fullName); return { items: repoStudy.list(db._db()) }; });
 studyHandle("study-repo:remove", ({ fullName }) => { repoStudy.remove(db._db(), fullName); return { items: repoStudy.list(db._db()) }; });
 studyHandle("study-repo:open", async ({ ref }) => {
   const repo = await github.findRepo(ref), tree = await github.fetchTree(repo.full_name);

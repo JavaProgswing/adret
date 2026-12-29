@@ -1,5 +1,5 @@
 // Code checks that need no extra packages: `npm run lint`. Finds names that do not exist, imports and
-// variables nothing uses, window calls nobody answers, database calls that lead nowhere, tests left out of `npm test`, and stale phone scenes.
+// variables nothing uses, window calls nobody answers or offers, database calls that lead nowhere, tests left out of `npm test`, and stale phone scenes.
 const fs=require('node:fs'),path=require('node:path');
 const {parse}=require('@babel/parser'),traverse=require('@babel/traverse').default;
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
@@ -49,20 +49,39 @@ function unknownCalls(code,offers=read('electron/services/db.cjs')){
   const known=new Set(offers.slice(offers.lastIndexOf('module.exports')).match(/[A-Za-z_]\w*/g)),own=['prepare','exec','transaction','pragma'];
   return [...new Set([...code.matchAll(/(?<![\w.])db\.([A-Za-z_]\w*)\(/g)].map(m=>m[1]))].filter(name=>!known.has(name)&&!own.includes(name));
 }
+/** What the app window offers its pages, without starting Electron. */
+function bridge(file='electron/preload.cjs'){
+  const Module=require('node:module'),real=Module._load,quiet=()=>{};
+  let offered={};
+  Module._load=(name,...rest)=>name==='electron'?{contextBridge:{exposeInMainWorld:(_name,api)=>{offered=api;}},ipcRenderer:{on:quiet,invoke:quiet,send:quiet,removeListener:quiet},webUtils:{}}:real(name,...rest);
+  try{require(path.join(root,file));}finally{Module._load=real;}
+  return offered;
+}
+/** Calls a page makes that the bridge does not have. With `?.` such a call is silent: the page never hears of anything. */
+function deadCalls(code,api){
+  const dead=new Set();
+  for(const [call] of code.matchAll(/(?<![\w./])api(?:\??\.[A-Za-z_$][\w$]*)+/g)){
+    let at=api;const steps=call.replaceAll('?','').split('.').slice(1);
+    for(const step of steps){if(typeof at==='function')break;at=at?.[step];}
+    if(at===undefined)dead.add('api.'+steps.join('.'));
+  }
+  return [...dead];
+}
 function untested(){
   const script=require('../package.json').scripts.test;
   return files('tests').filter(f=>/\.test\.[cm]js$/.test(f)&&!script.includes(f));
 }
 function check(){
-  const code=['electron','src','tools','plugins'].flatMap(files);
+  const code=['electron','src','tools','plugins'].flatMap(files),api=bridge();
   return [
     ...code.flatMap(f=>lint(f)),
     ...unanswered(files('electron').map(f=>read(f)).join('\n')).map(c=>`electron/preload.cjs: nothing answers "${c}"`),
     ...files('electron').filter(f=>!f.endsWith('/db.cjs')).flatMap(f=>unknownCalls(read(f)).map(name=>`${f}: db.cjs has no "${name}"`)),
+    ...files('src').flatMap(f=>deadCalls(read(f),api).map(name=>`${f}: electron/preload.cjs has no "${name}"`)),
     ...untested().map(f=>`${f}: add it to "test" in package.json`),
   ];
 }
-module.exports={lint,unanswered,unknownCalls};
+module.exports={lint,unanswered,unknownCalls,deadCalls,bridge};
 if(require.main===module){
   const wrong=check();
   wrong.forEach(w=>console.log('✖ '+w));

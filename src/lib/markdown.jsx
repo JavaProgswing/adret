@@ -4,8 +4,9 @@
 // (two trailing spaces) and backslash escapes. Raw HTML is never
 // injected, so this is safe to use on model output.
 
-import React, { useMemo } from "react";
+import React, { Suspense, lazy, useMemo } from "react";
 import api from "./api.js";
+const CodeBlock = lazy(() => import("../components/ui/CodeBlock.jsx"));
 
 export function MarkdownBlock({ text, className }) {
   const nodes = useMemo(() => renderMarkdown(text || ""), [text]);
@@ -26,7 +27,8 @@ export function renderMarkdown(src) {
       const closeIdx = lines.findIndex((l, j) => j > i && /^```/.test(l));
       const end = closeIdx === -1 ? lines.length : closeIdx;
       const code = lines.slice(i + 1, end).join("\n");
-      out.push(<pre key={key++}><code>{code}</code></pre>);
+      const plain = <pre><code>{code}</code></pre>, lang = line.slice(3).trim().split(/\s/)[0];
+      out.push(<React.Fragment key={key++}>{lang ? <Suspense fallback={plain}><CodeBlock code={code} lang={lang} /></Suspense> : plain}</React.Fragment>);
       i = end + 1;
       continue;
     }

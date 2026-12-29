@@ -8,7 +8,6 @@ import {Glyph,Spot,Tile} from '../ui/Art.jsx';
 import {DayLine,Measure,Night,Trail,Week} from '../workspace/FitnessCharts.jsx';
 import Trends from '../workspace/FitnessTrends.jsx';
 import {Plan} from '../workspace/FitnessToday.jsx';
-import HealthAlerts from '../workspace/HealthAlerts.jsx';
 import FitnessDevices from '../workspace/FitnessDevices.jsx';
 import ReadWatch from '../workspace/ReadWatch.jsx';
 import {OffOnWatch} from '../workspace/WatchSettings.jsx';
@@ -33,7 +32,7 @@ function About({m,day,days,onClose}){
     {m.text&&<p>{m.text} <button type="button" className="link-button" onClick={()=>api.ext.open(m.url)}>{m.source}</button></p>}
   </section>;
 }
-const TABS=[{key:'days',label:'Overview'},{key:'trends',label:'Trends'},{key:'alerts',label:'Alerts'},{key:'devices',label:'Devices'}];
+const TABS=[{key:'days',label:'Overview'},{key:'trends',label:'Trends'},{key:'devices',label:'Devices'}];
 // The rest is said where it belongs: distance and energy at the steps, variability and breathing at the night.
 const CARDS=['sleep','rest','pulse','stress','spo2'];
 const said=e=>String(e?.message||e).replace(/^.*?Error: /,'');
@@ -75,26 +74,26 @@ export default function Fitness({go}){
   }
   function toggleLive(){setError('');setLive(live===null?{}:null);api.fitness.live(live===null).catch(e=>{setLive(null);setError(said(e));});}
   return <div className="product-page fitness-page">
-    <PageHeader title="Fitness" actions={ready&&['days','alerts'].includes(tab)&&<ReadWatch watch={w} news={brought} onRead={sync}/>}><SegmentedTabs items={TABS} value={tab} onChange={setTab} label="Fitness view"/></PageHeader>
+    <PageHeader title="Fitness" actions={ready&&tab==='days'&&<ReadWatch watch={w} news={brought} onRead={sync}/>}><SegmentedTabs items={TABS} value={tab} onChange={setTab} label="Fitness view"/></PageHeader>
     {error&&tab!=='devices'?<p role="alert">{error}</p>:hint&&<p role="status">{hint}</p>}
     {tab==='trends'&&<Trends data={data} patterns={patterns} date={shown} focus={view} onFocus={key=>{setView(key);setTab('days');setTimeout(()=>about.current?.scrollIntoView({behavior:'smooth',block:'center'}),60);}} onOpen={d=>{pick(d);setTab('days');}} onAsk={message=>{sessionStorage.setItem('adret.assistantStart',JSON.stringify({message}));go?.('assistant');}}/>}
-    {tab==='alerts'&&<HealthAlerts data={data} onChange={setData}/>}{tab==='devices'&&devices}
+    {tab==='devices'&&devices}
     {tab==='days'&&<><span ref={top}/>
     <Week days={span(every,shift(today,-7*back),7)} goal={goal} date={shown} today={today} onPick={pick} onEarlier={shift(today,-7*back-6)>first?()=>setBack(back+1):null} onLater={back>0?()=>setBack(back-1):null}/>
-    <section className="fit-hero"><Trail key={shown+goal} steps={steps} goal={goal}/>
+    <div className="fit-top"><section className="fit-hero"><Trail key={shown+goal} steps={steps} goal={goal}/>
       <div><p>{dayName(shown,today)}</p><strong>{whole(steps)}</strong><p>of <Goal goal={goal} onSave={saveGoal}/> steps{left<=0?', reached':isToday?`, ${whole(left)} to go`:''}</p>{(day.meters||day.kcal)&&<p className="fit-more">{[day.meters&&far(day.meters),day.kcal&&whole(day.kcal)+' kcal'].filter(Boolean).join(' · ')}</p>}</div>
       {ready&&isToday&&<button type="button" className="ghost small fit-live" data-on={live?.bpm?true:undefined} aria-pressed={live!==null} title={live===null?undefined:'Stop'} onClick={toggleLive}><Glyph kind="heart" size={15}/>{live===null?'Live pulse':live.bpm?live.bpm+' bpm':'Connecting…'}</button>}</section>
-    {isToday&&<Plan plan={now?.plan} onStart={begin}/>}
+    {isToday&&<Plan plan={now?.plan} onStart={begin}/>}</div>
     {have.some(m=>CARDS.includes(m.key))&&<div className="fit-measures">{have.filter(m=>CARDS.includes(m.key)).map(m=>{
       const now=m.read(day),last=now?null:lastKnown(every,shown,m.read),mid=now&&usual(near,shown,m.read);
       return <Measure key={m.key} id={m.key} icon={m.icon} name={m.name} value={now?m.say(now):last?m.say(last.value):'–'} old={!now} note={last?dayName(last.date,today):mid?'usually '+m.say(mid):' '} days={fortnight} read={m.read} date={shown} on={chosen===m} onOpen={()=>setView(chosen===m?'':m.key)}/>;})}</div>}
     <span ref={about}/>{chosen&&<About key={chosen.key} m={chosen} day={day} days={near} onClose={()=>setView('')}/>}
-    {ready&&w.set&&<OffOnWatch set={w.set} onChange={setData}/>}
-    {facts.length>0&&<ul className="fit-finds">{facts.map(f=><li key={f.value}><Tile kind={f.icon}/><div><b>{f.value}</b><span>{f.text}</span></div></li>)}</ul>}
     {(day.hours||day.pulse||day.sleep||around.work?.length>0)&&<section className="set-card fit-card"><DayLine key={shown} day={day} next={every.find(d=>d.date===shift(shown,1))} work={around.work} classes={around.classes} now={isToday?new Date().getHours()*60+new Date().getMinutes():undefined}/></section>}
     {(day.sleep||day.workouts)&&<div className="card-pair fit-day">
       {day.sleep&&<section className="set-card fit-card"><Night day={day} before={every.find(d=>d.date===shift(shown,-1))}/></section>}
       {day.workouts&&<section className="set-card fit-card"><header><h2>Exercise</h2></header><ul className="fit-workouts">{day.workouts.map(x=><li key={x.at}><b>{x.name}</b><span>{[clock(x.at),long(x.minutes),x.meters&&far(x.meters),x.kcal&&whole(x.kcal)+' kcal'].filter(Boolean).join(' · ')}</span></li>)}</ul></section>}
-    </div>}</>}
+    </div>}
+    {facts.length>0&&<ul className="fit-finds">{facts.map(f=><li key={f.value}><Tile kind={f.icon}/><div><b>{f.value}</b><span>{f.text}</span></div></li>)}</ul>}
+    {ready&&w.set&&<OffOnWatch set={w.set} onChange={setData}/>}</>}
   </div>;
 }

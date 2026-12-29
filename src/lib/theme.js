@@ -87,7 +87,7 @@ export function followThemeChanges() {
   return () => off?.();
 }
 
-/** Pick one theme. It also becomes the dark or light one that "Match Windows" uses. */
+/** Pick one theme. It also becomes the dark or light one that "Match system" uses. */
 export async function chooseTheme(id) {
   const preset = presetFor(id), light = preset.mode === "auto" ? systemPrefersLight() : preset.mode === "light";
   const changes = { "ui.theme": light ? "light" : "dark", "ui.themePreset": preset.id };

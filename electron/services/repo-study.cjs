@@ -7,19 +7,25 @@ const CODE = /\.(jsx?|tsx?|cjs|mjs|vue|svelte|py|ipynb|java|kt|scala|go|rs|c|cc|
 const MANIFEST = /^(package\.json|pyproject\.toml|requirements\.txt|environment\.ya?ml|pom\.xml|build\.gradle(\.kts)?|cargo\.toml|go\.mod|cmakelists\.txt|gemfile|composer\.json|pubspec\.yaml)$/i;
 const ENTRY = /^(main|index|app|server|cli|__main__|manage|run|wsgi|asgi|start|\w*application|_app|layout|page)\.\w+$/i;
 
-// What a file is for, judged by its name. The order is the reading order.
+// What a file is for, judged by the whole words in its folder and name. The order is the reading order.
+const ML = /\.(py|ipynb|cu|cuh)$/i, PAGE = /\.(jsx|tsx|vue|svelte)$/i;
 const ROLES = [
-  ['config', /(^|[/_-])(config|settings|constants|options|hparams)([/_.-]|$)/i, 'Settings the rest of the code depends on'],
-  ['data', /(data(set|loader|module)?s?|preprocess\w*|transforms?|tokeniz\w+|loaders?|ingest\w*|etl|features?)([/_.-]|$)/i, 'How data is loaded and prepared'],
-  ['routes', /(routes?|routers?|controllers?|handlers?|endpoints?|api|views?|resources?)([/_.-]|$)|Controller\.|Resource\./i, 'Where requests come in'],
-  ['service', /(services?|usecases?|core|engine|logic|agents?|pipelines?|chains?)([/_.-]|$)|Service(Impl)?\./i, 'The main logic'],
-  ['model', /(models?|nets?|networks?|layers?|modules?|transformer|attention|encoder|decoder|unet|backbone|entit(y|ies)|domain|types)([/_.-]|$)/i, 'The model or the main data types'],
-  ['store', /(db|database|repositor(y|ies)|schemas?|dao|store|storage|cache|prisma|queries)([/_.-]|$)|Repository\./i, 'How data is stored and read'],
-  ['loss', /(loss(es)?|optim\w*|schedulers?|train(er|ing)?|fit)([/_.-]|$)/i, 'How it is trained'],
-  ['eval', /(eval\w*|metrics?|infer\w*|predict\w*|generate|sampl\w+|demo)([/_.-]|$)/i, 'How results are produced and measured'],
-  ['ui', /(components?|pages?|screens?|widgets?|hooks|ui)([/_.-]|$)/i, 'What the user sees'],
-  ['auth', /(auth\w*|security|middlewares?|jwt)([/_.-]|$)/i, 'Who may do what'],
+  ['config', /^(config|settings|constants|options|hparams)$/, 'Settings the rest of the code depends on', (path) => !PAGE.test(path)],
+  ['data', /^(data(sets?|loaders?|modules?)?|preprocess\w*|transforms?|tokeniz\w+|loaders?|ingest\w*|etl)$/, 'How data is loaded and prepared'],
+  ['routes', /^(routes?|routers?|controllers?|handlers?|endpoints?|api|views?|resources?)$/, 'Where requests come in'],
+  ['service', /^(services?|usecases?|core|engine|logic|agents?|pipelines?|chains?)$/, 'The main logic'],
+  ['schedule', /^(schedulers?|cron|jobs?|alarms?|workers?|queues?)$/, 'What runs on its own, at set times', (path) => !ML.test(path)],
+  ['net', /^(\w*nets?|networks?|layers?|transformers?|attention|encoder|decoder|backbone)$/, 'The model itself', (path) => ML.test(path)],
+  ['model', /^(models?|modules?|entit(y|ies)|domain|types)$/, 'The model or the main data types'],
+  ['store', /^(db|database|repositor(y|ies)|schemas?|dao|store|storage|cache|prisma|queries)$/, 'How data is stored and read'],
+  ['loss', /^(loss(es)?|optim\w*|schedulers?|train(er|ing)?|fit)$/, 'How it is trained', (path) => ML.test(path)],
+  ['eval', /^(eval\w*|metrics?|infer\w*|predict\w*|generate|sampl\w+|demo)$/, 'How results are produced and measured'],
+  ['ui', /^(components?|pages?|screens?|widgets?|hooks|ui)$/, 'What the user sees'],
+  ['auth', /^(auth\w*|security|middlewares?|jwt)$/, 'Who may do what'],
 ];
+/** "obsidian/OrderReview.kt" gives obsidian, order, review. */
+const wordsOf = (path) => path.split('/').slice(-2).join('/').replace(/\.\w+$/, '').replace(/([a-z\d])([A-Z])|([A-Z])(?=[A-Z][a-z])/g, '$1$3 $2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
+const plays = ([, word, , only], path) => (!only || only(path)) && wordsOf(path).some((w) => word.test(w));
 
 /** files: [{path,size}]. Returns [{path, why}], at most `max` stops. */
 function route(files, max = 10) {
@@ -37,7 +43,7 @@ function route(files, max = 10) {
   const best = (list) => list.sort((a, b) => score(b) - score(a) || a.path.localeCompare(b.path))[0];
   // Prefer files with real content, but not the giants.
   const score = (f) => Math.min(f.size, 14000) / 1000 - Math.max(0, f.size - 30000) / 8000 - f.depth;
-  for (const [, re, why] of ROLES) add(best(code.filter((f) => !taken.has(f.path) && re.test(f.path.split('/').slice(-2).join('/')))), why);
+  for (const role of ROLES) add(best(code.filter((f) => !taken.has(f.path) && plays(role, f.path))), role[2]);
   if (out.length < 5) add(entries[1], 'Another starting point');
   for (const f of code.filter((x) => !taken.has(x.path)).sort((a, b) => score(b) - score(a))) { if (out.length >= Math.min(max, 6)) break; add(f, 'One of the larger files'); }
   return out;
@@ -147,16 +153,19 @@ function sections(path, raw) {
 // ---- progress --------------------------------------------------------------
 function ensure(d) {
   d.exec(`CREATE TABLE IF NOT EXISTS repo_study(full_name TEXT PRIMARY KEY COLLATE NOCASE, repo TEXT NOT NULL, route TEXT NOT NULL,
-      path TEXT, part INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
+      path TEXT, part INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS repo_study_parts(full_name TEXT NOT NULL COLLATE NOCASE, path TEXT NOT NULL, part INTEGER NOT NULL, total INTEGER NOT NULL DEFAULT 0,
       title TEXT NOT NULL DEFAULT '', explanation TEXT, note TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(full_name,path,part));`);
+  if (!d.prepare("SELECT 1 FROM pragma_table_info('repo_study') WHERE name='hidden'").get()) d.exec('ALTER TABLE repo_study ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0');
   return d;
 }
 const now = () => new Date().toISOString();
 function open(d, repo, files) {
   ensure(d);
   const row = d.prepare('SELECT * FROM repo_study WHERE full_name=?').get(repo.full_name), known = new Set(files.map((f) => f.path));
-  let stops = row ? JSON.parse(row.route).filter((s) => known.has(s.path)) : [];
+  // What a file is for is worked out anew, so an older, wrong guess does not stay.
+  const said = new Set(ROLES.map((r) => r[2])), why = (s) => (!said.has(s.why) || ROLES.some((r) => r[2] === s.why && plays(r, s.path)) ? s.why : 'One of the larger files');
+  let stops = row ? JSON.parse(row.route).filter((s) => known.has(s.path)).map((s) => ({ ...s, why: why(s) })) : [];
   if (!stops.length) stops = route(files);
   return { route: stops, path: row && known.has(row.path) ? row.path : stops[0]?.path || null, part: row?.part || 0, done: doneMap(d, repo.full_name) };
 }
@@ -168,7 +177,7 @@ function doneMap(d, name) {
 /** Remembers the place. A repository joins "Continue studying" only once a section is finished or noted. */
 function place(d, { repo, route: stops, path, part }) {
   ensure(d).prepare(`INSERT INTO repo_study(full_name,repo,route,path,part,updated_at) VALUES (?,?,?,?,?,?)
-    ON CONFLICT(full_name) DO UPDATE SET repo=excluded.repo,route=excluded.route,path=excluded.path,part=excluded.part,updated_at=excluded.updated_at`)
+    ON CONFLICT(full_name) DO UPDATE SET repo=excluded.repo,route=excluded.route,path=excluded.path,part=excluded.part,updated_at=excluded.updated_at,hidden=0`)
     .run(repo.full_name, JSON.stringify(repo), JSON.stringify(stops), path, part || 0, now());
 }
 function mark(d, { fullName, path, part, total, title, done, note, explanation }) {
@@ -178,13 +187,15 @@ function mark(d, { fullName, path, part, total, title, done, note, explanation }
   return doneMap(d, fullName);
 }
 const saved = (d, fullName, path) => ensure(d).prepare('SELECT part,title,explanation,note,done FROM repo_study_parts WHERE full_name=? AND path=?').all(fullName, path);
+/** What is being read and what was finished. A hidden one comes back as soon as it is read again. */
 function list(d) {
-  return ensure(d).prepare('SELECT * FROM repo_study ORDER BY updated_at DESC LIMIT 12').all().map((r) => {
+  return ensure(d).prepare('SELECT * FROM repo_study WHERE hidden=0 ORDER BY updated_at DESC LIMIT 40').all().map((r) => {
     const stops = JSON.parse(r.route), done = doneMap(d, r.full_name);
     const files = stops.filter((s) => done[s.path]?.total && done[s.path].done >= done[s.path].total).length;
-    return { ...JSON.parse(r.repo), at: r.path, files, total: stops.length, updated_at: r.updated_at, started: Object.values(done).some((x) => x.done) };
+    return { ...JSON.parse(r.repo), at: r.path, files, total: stops.length, finished: files > 0 && files >= stops.length, updated_at: r.updated_at, started: Object.values(done).some((x) => x.done) };
   });
 }
+const hide = (d, fullName) => ensure(d).prepare('UPDATE repo_study SET hidden=1 WHERE full_name=?').run(fullName);
 function remove(d, fullName) {
   ensure(d).prepare('DELETE FROM repo_study WHERE full_name=?').run(fullName);
   d.prepare('DELETE FROM repo_study_parts WHERE full_name=?').run(fullName);
@@ -327,4 +338,4 @@ function named(question, paths, limit = 2) {
   return [...new Set(said.map((w) => all.find((p) => p.toLowerCase() === w) || all.find((p) => p.toLowerCase().split('/').pop() === w.split('/').pop())).filter(Boolean))].slice(0, limit);
 }
 
-module.exports = { named, explore, route, sections, open, place, mark, saved, list, remove, doneMap, explainPrompt, askPrompt, checkPrompt, gradePrompt, recapPrompt, terms, opening, about, outline, language, queries, rank };
+module.exports = { named, explore, route, sections, open, place, mark, saved, list, remove, hide, doneMap, explainPrompt, askPrompt, checkPrompt, gradePrompt, recapPrompt, terms, opening, about, outline, language, queries, rank };

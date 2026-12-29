@@ -1,6 +1,6 @@
 {
   "name": "adret",
-  "version": "1.47.0",
+  "version": "1.48.0",
   "description": "Local-first day planner for students: tasks, timetable, focus timer, screen time, notes and a local AI assistant.",
   "private": true,
   "main": "electron/main.cjs",
@@ -29,7 +29,7 @@
     "plugin:check": "node tools/check-plugin.cjs",
     "lint": "node tools/check.cjs",
     "check": "npm run lint && npm run plugin:check -- plugins/example && npm run build && npm test",
-    "test": "node --test tests/swap.test.mjs tests/relay.test.cjs tests/moved.test.cjs tests/power-saver.test.cjs tests/courses.test.cjs tests/practice-picks.test.cjs tests/scenes.test.mjs tests/scene-day.test.cjs tests/github.test.cjs tests/check.test.cjs tests/assistant-orders.test.cjs tests/local-models.test.cjs tests/ai-setup.test.cjs tests/ollama-watch.test.mjs tests/model-store.test.cjs tests/plugins.test.cjs tests/recall-history.test.cjs tests/recall-focus.test.cjs tests/journal-blocks.test.mjs tests/activity-history.test.cjs tests/drills.test.mjs tests/qr.test.mjs tests/phone-desk.test.cjs tests/block-screen.test.cjs tests/shield.test.cjs tests/phone-focus.test.cjs tests/puzzle.test.cjs tests/note-lists.test.cjs tests/practice-topics.test.cjs tests/task-edit.test.cjs tests/phone-tasks.test.cjs tests/check-in.test.cjs tests/kinds.test.mjs tests/quick-bar.test.mjs tests/quick-search.test.cjs tests/activity-totals.test.cjs tests/overlay-hover.test.cjs tests/app-icons.test.cjs tests/tray-alerts.test.cjs tests/recall-local.test.cjs tests/recall-ollama.test.cjs tests/on-device-ai.test.cjs tests/obsidian.test.cjs tests/obsidian-daily.test.cjs tests/network.test.mjs tests/quickPlan.test.cjs tests/themes.test.mjs tests/points.test.cjs tests/topics.test.cjs tests/journal-drafts.test.cjs tests/journal-reminders.test.cjs tests/journal-media.test.cjs tests/journal-stamps.test.cjs tests/journal-inbox.test.cjs tests/lan-hub.test.cjs tests/journal-audio.test.cjs tests/harbor.test.cjs tests/workspace.test.cjs tests/repo-study.test.cjs tests/phone-notes.test.cjs tests/study-notes.test.cjs tests/insights.test.cjs tests/limits.test.cjs tests/modules.test.mjs tests/flash.test.mjs tests/lens.test.cjs tests/lens-exact.test.cjs tests/overlay-visibility.test.cjs tests/pages.test.cjs tests/close-watch.test.cjs tests/emergency-stop.test.cjs tests/weather.test.cjs tests/fitness.test.cjs tests/health-patterns.test.cjs tests/health-alerts.test.cjs tests/health-import.test.cjs tests/links.test.cjs tests/fitness-page.test.mjs tests/fitness-insights.test.mjs"
+    "test": "node --test tests/swap.test.mjs tests/relay.test.cjs tests/moved.test.cjs tests/power-saver.test.cjs tests/courses.test.cjs tests/practice-picks.test.cjs tests/scenes.test.mjs tests/scene-day.test.cjs tests/github.test.cjs tests/check.test.cjs tests/assistant-orders.test.cjs tests/local-models.test.cjs tests/ai-setup.test.cjs tests/ollama-watch.test.mjs tests/model-store.test.cjs tests/plugins.test.cjs tests/recall-history.test.cjs tests/recall-focus.test.cjs tests/journal-blocks.test.mjs tests/activity-history.test.cjs tests/drills.test.mjs tests/qr.test.mjs tests/phone-desk.test.cjs tests/block-screen.test.cjs tests/shield.test.cjs tests/phone-focus.test.cjs tests/puzzle.test.cjs tests/note-lists.test.cjs tests/practice-topics.test.cjs tests/task-edit.test.cjs tests/phone-tasks.test.cjs tests/check-in.test.cjs tests/kinds.test.mjs tests/quick-bar.test.mjs tests/quick-search.test.cjs tests/activity-totals.test.cjs tests/overlay-hover.test.cjs tests/app-icons.test.cjs tests/tray-alerts.test.cjs tests/recall-local.test.cjs tests/recall-ollama.test.cjs tests/on-device-ai.test.cjs tests/obsidian.test.cjs tests/obsidian-daily.test.cjs tests/network.test.mjs tests/quickPlan.test.cjs tests/themes.test.mjs tests/tokens.test.mjs tests/points.test.cjs tests/topics.test.cjs tests/journal-drafts.test.cjs tests/journal-reminders.test.cjs tests/journal-media.test.cjs tests/journal-stamps.test.cjs tests/journal-inbox.test.cjs tests/lan-hub.test.cjs tests/journal-audio.test.cjs tests/harbor.test.cjs tests/workspace.test.cjs tests/repo-study.test.cjs tests/phone-notes.test.cjs tests/study-notes.test.cjs tests/insights.test.cjs tests/limits.test.cjs tests/modules.test.mjs tests/flash.test.mjs tests/lens.test.cjs tests/lens-exact.test.cjs tests/overlay-visibility.test.cjs tests/pages.test.cjs tests/close-watch.test.cjs tests/emergency-stop.test.cjs tests/weather.test.cjs tests/fitness.test.cjs tests/health-patterns.test.cjs tests/health-alerts.test.cjs tests/health-import.test.cjs tests/links.test.cjs tests/other-systems.test.cjs tests/fitness-page.test.mjs tests/fitness-insights.test.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",
@@ -45,6 +45,8 @@
     "cross-env": "^7.0.3",
     "electron": "^32.2.0",
     "electron-builder": "^25.1.8",
+    "highlight.js": "^11.13.0",
+    "rcedit": "^4.0.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^5.4.10",
@@ -73,6 +75,28 @@
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
       "signtoolOptions": null
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon-512.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "Adret-macOS-${version}-${arch}.${ext}",
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Voice notes and what was said during a recorded focus block.",
+        "NSAppleEventsUsageDescription": "Reads the title of the window in front, to tell work from distraction."
+      }
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "icon": "build/icon-512.png",
+      "category": "Office",
+      "artifactName": "Adret-Linux-${version}.${ext}"
     },
     "nsis": {
       "guid": "39368818-de7a-52ed-8b32-ae6b066f3581",

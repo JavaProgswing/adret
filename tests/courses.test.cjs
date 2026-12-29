@@ -123,7 +123,7 @@ test('a folder lists course files first, skips the rest, and knows what is new',
   assert.equal(files.at(-1).rel,'ticket.pdf');
   const seen=Object.fromEntries(files.map(f=>[f.rel,f.mark]));
   assert.equal(folder.fresh(files,seen).length,0);
-  fs.writeFileSync(path.join(root,'syllabus.docx'),'a longer body');
+  fs.writeFileSync(path.join(root,'syllabus.docx'),'a body that is longer');
   assert.deepEqual(folder.fresh(folder.scan(root),seen).map(f=>f.rel),['syllabus.docx']);
 });
 test('a loose file finds its course by code, folder, initials or topics',()=>{

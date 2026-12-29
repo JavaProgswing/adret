@@ -12,7 +12,7 @@ import AiSetup from '../AiSetup.jsx';
 import LeetCodeLink from '../workspace/LeetCodeLink.jsx';
 import {PageHeader} from '../ui/ProductUI.jsx';
 import React, { useEffect, useMemo, useState } from "react";
-import api from "../../lib/api.js";
+import api, { onWindows } from "../../lib/api.js";
 import ScheduleEditor from "../ScheduleEditor.jsx";
 import Plugins,{SchedulePlugins} from '../Plugins.jsx';
 import WeeklyGoalsEditor from "../WeeklyGoalsEditor.jsx";
@@ -175,7 +175,7 @@ export default function Settings({ go }) {
           <OverlaySettings Switch={Switch}/>
           <More title="Weekly goals"><WeeklyGoalsEditor /></More>
           <More title="Planning reminders"><PlannerAgentCard /></More>
-          <More title="Folder lock"><FocusLockTab /></More>
+          {onWindows&&<More title="Folder lock"><FocusLockTab /></More>}
           <More title="Screen recaps"><RecallTab setMsg={setMsg} /></More>
         </>
       )}
@@ -252,7 +252,7 @@ function Connections({ all, setAll, save, setMsg }) {
     <label className="set-card you-card"><Face name={all["home.name"] || "?"} size={36}/><span>Your name</span>
       <input className="set-textbox" placeholder="Shown on Today" maxLength={36} value={all["home.name"] ?? ""} onChange={(e) => setAll({ ...all, "home.name": e.target.value })} onBlur={(e) => rename(e.target.value.trim())} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
     <Plugins/>
-    <LensModule/>
+    {onWindows&&<LensModule/>}
     <LinkCard title="Obsidian" kind="book" on={!!vault?.vault} status={vault?.vault ? vault.vaultName : "Not linked"}><ObsidianCard setMsg={setMsg}/></LinkCard>
     <LinkCard title="Competitive programming" kind="medal" on={names.length > 0} status={names.length ? names.map((id) => ({ leetcode: "LeetCode", codeforces: "Codeforces", codechef: "CodeChef" })[id]).join(", ") : "No usernames yet"}><CpTab all={all} setAll={setAll} save={save}/></LinkCard>
     <LinkCard title="Spotify" kind="play" on={!!music?.connected} status={music?.connected ? music.user?.displayName || "Connected" : "Not connected"}><SpotifyTab setMsg={setMsg}/></LinkCard>
@@ -1267,7 +1267,7 @@ function AppearanceTab({ all, setAll, save }) {
   const current = presetFor(all["ui.themePreset"], all["ui.theme"]);
   const mode = current.mode;
   const chosen = { dark: presetFor(all["ui.themeDark"], "dark").id, light: presetFor(all["ui.themeLight"], "light").id };
-  // In "Match Windows" both sets show, and picking one keeps following Windows.
+  // In "Match system" both sets show, and picking one keeps following Windows.
   async function pick(p) {
     if (mode !== "auto") { const changes = await chooseTheme(p.id); return setAll((old) => ({ ...old, ...changes })); }
     const key = p.mode === "dark" ? "ui.themeDark" : "ui.themeLight";
@@ -1283,8 +1283,8 @@ function AppearanceTab({ all, setAll, save }) {
   return (
     <>
       <div className="card appearance">
-        <div className="set-row"><span>Theme</span><SegPick label="Theme mode" value={mode} items={[["dark", "Dark"], ["light", "Light"], ["auto", "Match Windows"]]} onChange={setMode} /></div>
-        {mode === "auto" ? <><h4>When Windows is dark</h4>{grid("dark")}<h4>When Windows is light</h4>{grid("light")}</> : grid(mode)}
+        <div className="set-row"><span>Theme</span><SegPick label="Theme mode" value={mode} items={[["dark", "Dark"], ["light", "Light"], ["auto", "Match system"]]} onChange={setMode} /></div>
+        {mode === "auto" ? <><h4>When the system is dark</h4>{grid("dark")}<h4>When the system is light</h4>{grid("light")}</> : grid(mode)}
       </div>
       <SceneryCard />
       <ContrastCard all={all} setAll={setAll} save={save} />
@@ -1347,7 +1347,7 @@ function SystemStartupCard({ all, setAll, save }) {
         onChange={(v) => flip("ui.minimizeToTray", v)}
       />
       <ToggleRow
-        label="Start with Windows"
+        label="Start when I sign in"
         sub={trayOn ? "Starts hidden in the tray" : undefined}
         checked={autoOn}
         onChange={(v) => flip("ui.autostart", v)}
@@ -1363,7 +1363,7 @@ function SystemStartupCard({ all, setAll, save }) {
                 disabled={repairing}
                 onClick={() => applyStartupSettings("repaired")}
               >
-                {repairing ? "Fixing…" : "Fix starting with Windows"}
+                {repairing ? "Fixing…" : "Fix starting by itself"}
               </button>
               {lastAction && (
                 <small className="muted">

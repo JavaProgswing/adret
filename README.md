@@ -5,7 +5,7 @@
 <h1 align="center">Adret</h1>
 
 <p align="center">
-  A day planner for students. Tasks, classes, focus timer, screen time, notes and a local AI assistant in one Windows app, with an Android companion.
+  A day planner for students. Tasks, classes, focus timer, screen time, notes and a local AI assistant in one app for Windows, macOS and Linux, with an Android companion.
 </p>
 
 <p align="center">
@@ -57,11 +57,15 @@ Screenshots use sample data.
 Get the latest files from [Releases](https://github.com/JavaProgswing/adret/releases/latest):
 
 - **Windows 10 or 11**: `Adret-Setup` installs it. `Adret-portable` runs without installing. They are not code signed, so if SmartScreen appears choose **More info**, then **Run anyway**.
+- **macOS 11 or newer**: `Adret-macOS`, with `arm64` for Apple chips and `x64` for Intel. It is not signed by Apple: after the first try to open it, choose **System Settings > Privacy & Security > Open Anyway**.
+- **Linux**: `Adret-Linux` as an AppImage or `tar.gz`. Make the AppImage executable and run it.
 - **Android 8 or newer**: `Adret-Android`. Use it alone, or [connect it to your PC](mobile_android/README.md#connect-it-to-your-pc).
 
-To build it yourself you need [Node.js](https://nodejs.org) 20 or newer and Git. The installer appears in `release/`.
+Windows is where Adret is used and tested most. macOS and Linux are new, and a few parts [work only on Windows](docs/USAGE.md#macos-and-linux).
 
-```powershell
+To build it yourself you need [Node.js](https://nodejs.org) 20 or newer and Git. The files for your system appear in `release/`.
+
+```sh
 git clone https://github.com/JavaProgswing/adret.git
 cd adret
 npm install
@@ -89,7 +93,7 @@ Everything else is in the [guide](docs/USAGE.md).
 
 | Folder | What it is |
 |---|---|
-| `electron/`, `src/`, `db/` | Windows app: Electron, React, SQLite |
+| `electron/`, `src/`, `db/` | Desktop app: Electron, React, SQLite |
 | [`mobile_android/`](mobile_android/README.md) | Android app: Kotlin, Android 8 and newer |
 | [`sync_api/`](sync_api/README.md) | Optional server: FastAPI, links phone and PC on any network |
 | `deploy/oracle/` | Setup script for a small Ubuntu server |

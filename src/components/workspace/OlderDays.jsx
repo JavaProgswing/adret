@@ -1,8 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import api from '../../lib/api.js';
-import {since} from '../../lib/fitness.mjs';
+import {whole} from '../../lib/fitness.mjs';
 import {SegmentedTabs} from '../ui/ProductUI.jsx';
-import Way from './Way.jsx';
 
 const ACCOUNT='https://account.xiaomi.com';
 const COLUMNS=['date','steps','km','calories','asleep','awake at','resting pulse'];
@@ -16,8 +15,8 @@ const HOW={
     <div className="fit-table"><table><thead><tr>{COLUMNS.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{ROWS.map(r=><tr key={r[0]}>{r.map((c,i)=><td key={i}>{c}</td>)}</tr>)}</tbody></table></div></>,
 };
 /** The days from before Adret: the copy Xiaomi gives everyone of their own data, or a table for any other app. */
-export default function OlderDays({from,today,onDone}){
-  const [open,setOpen]=useState(false),[kind,setKind]=useState('xiaomi'),[state,setState]=useState({}),[password,setPassword]=useState('');
+export default function OlderDays({onDone}){
+  const [kind,setKind]=useState('xiaomi'),[state,setState]=useState({}),[password,setPassword]=useState('');
   useEffect(()=>api.fitness.onChanged(m=>{if(m&&'share' in m)setState(s=>s.busy?{...s,share:m.share}:s);}),[]);
   async function bring(secret){
     setState(s=>({...s,busy:true,share:0,error:''}));
@@ -29,11 +28,10 @@ export default function OlderDays({from,today,onDone}){
     }catch(e){setState({error:String(e?.message||e).replace(/^.*?Error: /,'')});}
   }
   const {busy,share,locked,error,done}=state;
-  return <Way icon="calendar" name="Older days" alert={error} status={error||(done?since({days:done.saved,first:done.from},today):busy?`Reading ${Math.round(share*100)}%`:locked?'This file has a password':from?since(from,today):'What a watch or app counted before')}
-    action={<button type="button" className="ghost small" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Close':from?'Bring in more':'Bring in'}</button>}>
-    {open&&<><SegmentedTabs label="Where the days are" value={kind} onChange={setKind} items={[{key:'xiaomi',label:'Mi Fitness'},{key:'table',label:'Another app'}]}/>
-    {HOW[kind]}
-    {locked?<form className="fit-unlock" onSubmit={e=>{e.preventDefault();bring(password);}}><input type="password" autoFocus autoComplete="off" aria-label="Password from the email" placeholder="Password from the email" value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary" disabled={busy||!password}>Open</button></form>
-      :<div className="block-actions"><button type="button" className="primary" disabled={busy} onClick={()=>bring()}>{busy?'Reading…':kind==='table'?'Choose the table':'Choose the zip'}</button></div>}</>}
-  </Way>;
+  return <section className="set-card fit-panel"><header><h2>Import days from before</h2></header>
+    <SegmentedTabs label="Where the days are" value={kind} onChange={setKind} items={[{key:'xiaomi',label:'Mi Fitness'},{key:'table',label:'Another app'}]}/>
+    {HOW[kind]}{error&&<p role="alert">{error}</p>}
+    {locked?<form className="fit-unlock" onSubmit={e=>{e.preventDefault();bring(password);}}><input type="password" autoFocus autoComplete="off" aria-label="Password from the email" placeholder="Password from the email" value={password} onChange={e=>setPassword(e.target.value)}/><button className="primary" disabled={busy||!password}>{busy?'Reading…':'Open'}</button></form>
+      :<div className="block-actions"><button type="button" className="primary" disabled={busy} onClick={()=>bring()}>{busy?`Reading ${Math.round(share*100)}%`:kind==='table'?'Choose the table':'Choose the zip'}</button>{done&&<span role="status">{whole(done.saved)} days added</span>}</div>}
+  </section>;
 }

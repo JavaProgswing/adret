@@ -225,7 +225,6 @@
 .app .reminder-item small{display:block;color:var(--text-dim);margin-top:4px}
 .app .reminder-empty{padding:26px 0;color:var(--text-dim);text-align:center}
 .app .notify-prefs select{width:auto;max-width:40%;padding:6px 8px;font-size:13px}
-.app .import-sheet{width:min(1100px,94vw)}
 .app .import-preview{width:100%;max-height:38vh;object-fit:contain;border-radius:10px;background:var(--bg)}
 .app .import-row{display:grid;align-items:center;gap:8px;grid-template-columns:1.15fr 2fr 1.2fr 1.2fr 1fr 1fr auto}
 .app .adret-sheet [role=alert]{color:var(--bad);overflow-wrap:anywhere}

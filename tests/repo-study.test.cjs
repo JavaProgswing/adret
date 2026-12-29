@@ -12,6 +12,11 @@ test('the route reads a Spring project from the outside in',()=>{
   assert.ok(order.every(i=>i>2)&&order[0]<order[1]&&order[1]<order[2]);
   assert.ok(!r.some(x=>/test|mvnw/i.test(x.path)));
 });
+test('whole words decide what a file is for, not letters inside them',()=>{
+  const why=Object.fromEntries(s.route(f('app/RoutineAlarmScheduler.kt','electron/obsidian/review.cjs','src/widget-store.js','src/order/OrderController.java')).map(x=>[x.path.split('/').pop(),x.why]));
+  assert.match(why['RoutineAlarmScheduler.kt'],/set times/);assert.match(why['OrderController.java'],/requests/);assert.match(why['widget-store.js'],/stored/);
+  assert.equal(why['review.cjs'],'One of the larger files');
+});
 test('machine learning projects and notebooks get a route too',()=>{
   const r=s.route(f('README.md','requirements.txt','train.py','src/dataset.py','src/unet.py','src/losses.py','src/evaluate.py','node_modules/a/index.js','package-lock.json')).map(x=>x.path);
   for(const p of ['src/dataset.py','src/unet.py','src/evaluate.py'])assert.ok(r.includes(p),p);
@@ -58,4 +63,12 @@ test('similar projects need a shared subject, not only a language',()=>{
   const hera={full_name:'me/hera',name:'hera',readme:s.opening('# HERA-Net\n![x](y)\nBrain tumour segmentation on BraTS 2021 scans with a hybrid encoder.')};
   assert.match(s.queries(hera)[0],/hera|brain/);assert.deepEqual(s.rank({full_name:'me/hera',name:'hera'},[{full_name:'p/hera',name:'hera',description:'rest api'}]),[]);
   assert.ok(s.rank(hera,[{full_name:'a/seg',name:'brats-segmentation',description:'brain tumour segmentation'}])[0].shared.includes('segmentation'));
+});
+test('a studied project can be hidden, and comes back when it is read again',()=>{
+  const d=new DatabaseSync(':memory:'),repo={full_name:'a/b',name:'b'},stops=[{path:'main.go',why:'x'}];
+  s.place(d,{repo,route:stops,path:'main.go',part:0});
+  assert.equal(s.list(d)[0].finished,false);
+  s.mark(d,{fullName:'a/b',path:'main.go',part:0,total:1,title:'x',done:true,note:'keep'});assert.equal(s.list(d)[0].finished,true);
+  s.hide(d,'a/b');assert.deepEqual(s.list(d),[]);assert.equal(s.saved(d,'a/b','main.go')[0].note,'keep');
+  s.place(d,{repo,route:stops,path:'main.go',part:0});assert.equal(s.list(d).length,1);
 });

@@ -111,7 +111,7 @@ function overview({now=new Date()}={}){
   const w=watch(),plan=require('./routine.cjs').getConfig();
   const from=Object.fromEntries(table().prepare('SELECT source,COUNT(*) days,MIN(date) first,MAX(updated_at) at FROM fitness_days GROUP BY source').all().map(({source,...r})=>[source,r]));
   return {today,goal:goal(),days:rows.filter(d=>d.date>=recent),past:rows.filter(d=>d.date<recent).map(lean),work,away,plan:{wake:plan.wakeTime,sleep:plan.sleepTime},from,
-    watch:w&&{name:w.name,address:w.address,ready:!!w.key,at:w.at||0,took:w.took||null,set:w.set||null,battery:w.battery??null,pause:w.pause!==false,error:w.error||'',busy:!!busy},windows:process.platform==='win32'};
+    watch:w&&{name:w.name,address:w.address,ready:!!w.key,at:w.at||0,took:w.took||null,set:w.set||null,battery:w.battery??null,pause:w.pause!==false,auto:w.auto||'gaps',away:!!w.away,error:w.error||'',busy:!!busy},windows:process.platform==='win32'};
 }
 /** The last weeks from the newest day on. Today is marked. */
 const weeks=(n,now=new Date())=>{const today=iso(now);return list(back(today,n*7),today).map(d=>d.date===today?{...d,today:true}:d);};
@@ -133,10 +133,10 @@ async function importFile(file,{password}={}){
 
 // ── A watch on this PC ─────────────────────────
 const vault={
-  lock(text){const box=require('electron').safeStorage;if(!box?.isEncryptionAvailable())throw Error('Windows storage is unavailable');return box.encryptString(text).toString('base64');},
+  lock(text){const box=require('electron').safeStorage;if(!box?.isEncryptionAvailable())throw Error('This system has no safe place for keys right now');return box.encryptString(text).toString('base64');},
   unlock(text){return require('electron').safeStorage.decryptString(Buffer.from(text,'base64'));},
 };
-let link=require('./bluetooth-serial.cjs'),finder=require('./watch-key.cjs'),usb=require('./phone-usb.cjs'),busy=null,open=null,tell=()=>{},patience=45e3;
+let link=require('./bluetooth-serial.cjs'),finder=require('./watch-key.cjs'),usb=require('./phone-usb.cjs'),busy=null,open=null,at=null,halt=null,freeing=null,tell=()=>{},patience=45e3;
 const watch=()=>{const w=read(WATCH);return w?.address?w:null;};
 const devices=look=>link.list({look:!!look});
 /** Its name without the end of its address, which Xiaomi puts behind it. */
@@ -146,12 +146,40 @@ function setWatch({address,name,key}={}){
   const {secretOf}=require('./watch-xiaomi.cjs');
   if(key&&!secretOf(key))throw Error('The watch key should be 32 letters and numbers.');
   const same=old?.address===mac;
-  write(WATCH,{address:mac,name:plain(name,mac)||(same&&old.name)||'Watch',key:key?vault.lock(secretOf(key).toString('hex')):same?old.key:undefined,at:same?old.at:0,battery:same?old.battery:undefined,pause:same?old.pause:undefined});
+  write(WATCH,{address:mac,name:plain(name,mac)||(same&&old.name)||'Watch',key:key?vault.lock(secretOf(key).toString('hex')):same?old.key:undefined,at:same?old.at:0,battery:same?old.battery:undefined,pause:same?old.pause:undefined,auto:same?old.auto:undefined});
   if(!same)db.deleteSetting(SEEN);
   return overview();
 }
-/** Whether Bluetooth on the phone rests while the watch is read here. */
-function setPause(on){const w=watch();if(w)write(WATCH,{...w,pause:!!on});return overview();}
+/**
+ * How the watch is shared with the phone. `pause`: Bluetooth on the phone may rest while the watch is read here.
+ * `auto`: when it is read unasked, in the `gaps` the phone leaves, `hourly`, or `off`.
+ */
+function share({pause,auto}={}){
+  const w=watch();
+  if(w)write(WATCH,{...w,...typeof pause==='boolean'?{pause}:{},...['gaps','hourly','off'].includes(auto)?{auto}:{}});
+  return overview();
+}
+/** Whether the phone already passes on what only a watch can know, so there is no need to take the watch from it. */
+function phoneHasIt(now=Date.now()){
+  return table().prepare("SELECT data,updated_at FROM fitness_days WHERE source='phone' AND date>=? AND updated_at>?").all(back(iso(new Date(now)),1),now-3*HOUR)
+    .some(r=>{const d=JSON.parse(r.data);return !!(d.pulse||d.hr||d.sleep||d.strain);});
+}
+/** Ends a session and whatever link Windows keeps after it, so the phone finds the watch free. */
+function letGo(s){
+  s?.close();if(at===s)at=null;
+  const mac=watch()?.address;
+  if(mac&&link.drop)freeing=Promise.resolve(link.drop(mac)).catch(()=>{}).then(()=>{freeing=null;});
+  return freeing;
+}
+/** The watch goes back to the phone at once, also in the middle of a reading, and is only read again when asked. */
+async function disconnect(){
+  const w=watch();if(!w)return overview();
+  write(WATCH,{...w,away:true,error:undefined});
+  stopLive();halt?.();at?.close();
+  if(busy)await busy.catch(()=>{});
+  await letGo(at);
+  return overview();
+}
 // Which part of connecting a step belongs to. Waiting for a tap on the phone is nobody's fault, so it is not timed.
 const PART={phone:'key',key:'key',hand:'watch',watch:'watch',read:'read'};
 let clock=null;
@@ -170,7 +198,7 @@ function say(step){
  */
 async function alone(pause,work){
   let resting=true;
-  const wake=pause?await usb.restBluetooth({onAsk:()=>say('ask')}).catch(e=>{if(e.phoneOn)throw e;resting=false;return null;}):null;
+  const wake=pause?await usb.restBluetooth({onAsk:()=>say('ask'),stop:()=>!!watch()?.away}).catch(e=>{if(e.phoneOn)throw e;resting=false;return null;}):null;
   // No phone on the cable: its owner can still do it by hand, and the watch is tried for as long as that takes.
   if(pause)say(resting?'watch':'hand');
   try{return await work();}finally{const on=wake&&await wake();if(on&&on!=='on')tell({asleep:on});}
@@ -202,7 +230,7 @@ async function connect({address,name,key,pause=false}={}){
           try{s=await session({},pause);}catch(e){last=e;if(e.wrongKey)continue;throw e;}
           // The phone may take the watch back at any moment, so the days are read over this same link.
           spare=[];write(WATCH,{...watch(),pause:!!pause});say('read');
-          busy=take(s).catch(()=>{}).finally(()=>{s.close();busy=null;});await busy;
+          busy=take(s).catch(()=>{}).finally(()=>{letGo(s);busy=null;});await busy;
           return true;
         }
       });
@@ -215,16 +243,24 @@ async function connect({address,name,key,pause=false}={}){
     throw e;
   }finally{clock=null;}
 }
-function forget(){spare=[];stopLive();db.deleteSetting(WATCH);db.deleteSetting(SEEN);return overview();}
+function forget(){spare=[];stopLive();if(watch()?.key)letGo(at);db.deleteSetting(WATCH);db.deleteSetting(SEEN);return overview();}
 async function session(extra={},patient=false){
   const w=watch();if(!w)throw Error('Choose a watch first.');if(!w.key)throw Error('Add the watch key first.');
+  if(freeing)await freeing;
   const {Watch}=require('./watch-xiaomi.cjs');let s,key;
   // It was locked with this Windows account. A copy of the database on another PC cannot open it.
   try{key=vault.unlock(w.key);}catch{throw Object.assign(Error('Paste the watch key again.'),{wrongKey:true});}
   // It takes the watch some seconds to notice that the phone let go.
-  const port=await link.connect(w.address,{data:b=>s?.heard(b),close:()=>s?.closed()},patient?patience:0);
-  s=new Watch(port,{key,...extra});
-  try{return await s.start();}catch(e){s.close();throw e;}
+  let port;
+  try{port=await link.connect(w.address,{data:b=>s?.heard(b),close:()=>s?.closed(),stop:give=>{halt=give;}},patient?patience:0);}finally{halt=null;}
+  at=s=new Watch(port,{key,...extra});
+  try{return await s.start();}catch(e){letGo(s);throw e;}
+}
+/** Does `work` with the watch. It may be free already, so the phone is only asked to let go when it is not. */
+async function reach(pause,work,extra={}){
+  const run=async patient=>{const s=await session(extra,patient);try{return await work(s);}finally{letGo(s);}};
+  if(pause)try{return await run(false);}catch(e){if(!e.silent)throw e;}
+  return alone(pause,()=>run(pause));
 }
 /** Saves the days the watch still has, and how it is set. Nothing is taken off it, so its own app keeps working. */
 async function take(s,now=Date.now()){
@@ -238,16 +274,16 @@ async function take(s,now=Date.now()){
   write(SEEN,[...seen].slice(-400));write(WATCH,{...watch(),at:now,battery,set,error:undefined});
   return {saved,files:got.length};
 }
-/** Reads the watch. `auto` is the hourly try: it leaves the phone alone, and a watch that is with the phone is no error. */
+/** Reads the watch. `auto` is the unasked try: it leaves the phone alone, and a watch that is with the phone is no error. */
 function sync({now=Date.now(),wait,auto=false}={}){
   busy||=(async()=>{
     tell({busy:true});
     // While the pulse is shown live, the link is already there.
     if(open)try{return await take(open,now);}finally{busy=null;tell({busy:false});}
-    const pause=!auto&&!!watch()?.pause;
+    const pause=!auto&&!!watch()?.pause;if(!auto&&watch()?.away)write(WATCH,{...watch(),away:undefined});
     const mine=auto?null:clock={by:'sync',took:{}};if(mine)say('watch');
-    try{return await alone(pause,async()=>{const s=await session(wait?{wait}:{},pause);try{say('read');return await take(s,now);}finally{s.close();}});}
-    catch(e){const w=watch();if(w)write(WATCH,{...w,error:auto&&e.silent?undefined:e.message,tried:now});throw e;}
+    try{return await reach(pause,s=>{say('read');return take(s,now);},wait?{wait}:{});}
+    catch(e){const w=watch(),calm=w?.away||auto&&e.silent;if(w)write(WATCH,{...w,error:calm?undefined:e.message,tried:now});if(w?.away)return {saved:0,files:0};throw e;}
     finally{busy=null;if(mine&&clock===mine)clock=null;tell({busy:false});}
   })();
   return busy;
@@ -263,9 +299,9 @@ function setOnWatch(patch={}){
       if(busy)await busy.catch(()=>{});
       if(open)keep(await send(open));
       else{
-        const pause=!!watch()?.pause,at=clock={by:'set',took:{}};say('watch');
-        busy=alone(pause,async()=>{const s=await session({},pause);try{keep(await send(s));}finally{s.close();}});
-        try{await busy;}finally{busy=null;if(clock===at)clock=null;}
+        const mine=clock={by:'set',took:{}};say('watch');
+        busy=reach(!!watch()?.pause,async s=>keep(await send(s)));
+        try{await busy;}finally{busy=null;if(clock===mine)clock=null;}
       }
     }catch(e){if(e.now)keep(e.now);throw e;}finally{if(wish===mine)wish=null;}
     return overview();
@@ -278,13 +314,13 @@ async function startLive({wait}={}){
   if(open)return;if(busy)await busy.catch(()=>{});
   const s=await session({onLive:m=>{if(m.bpm)note(m.bpm,new Date(),m.steps);tell({live:m});},...wait?{wait}:{}});
   // The page was left, or asked again, while the watch was still answering.
-  if(turn!==wanted||open){s.close();return;}
+  if(turn!==wanted||open){letGo(s);return;}
   open=s;
   const over=s.closed.bind(s);s.closed=why=>{over(why);clearTimeout(limit);if(open===s)open=null;tell({live:null});};
   s.live(true);
   limit=setTimeout(stopLive,30*60e3);limit.unref?.();
 }
-function stopLive(){wanted++;clearTimeout(limit);if(!open)return;const s=open;try{s.live(false);}catch{/* already gone */}setTimeout(()=>s.close(),300);}
+function stopLive(){wanted++;clearTimeout(limit);if(!open)return;const s=open;try{s.live(false);}catch{/* already gone */}setTimeout(()=>letGo(s),300);}
 
 // Pulse from any Bluetooth heart rate sensor, or live from the watch, kept as half-hour averages.
 let half=null,beats=[];
@@ -299,15 +335,24 @@ function note(bpm,now=new Date(),steps){
   half.kept=+now;save('sensor',{[date]:{pulse:[[slot,half.sum/half.count]],hr:{last:n}}},+now);
 }
 
-/** Reads the watch once an hour while Adret is open. A failure is shown on the page and tried again next time. */
+/** Whether it is time to read the watch without being asked. */
+function wants(w,now=Date.now()){
+  if(w.away||w.auto==='off'||now-Math.max(w.at||0,w.tried||0)<=HOUR)return false;
+  return w.auto==='hourly'||!phoneHasIt(now);
+}
+/** Reads the watch once an hour while Adret is open, unless the phone has it. A failure is tried again next time. */
 function start({emit,quiet=()=>false}={}){
   tell=change=>emit?.('fitness:changed',change);
-  const due=()=>{const w=watch();if(w?.key&&!clock&&!quiet()&&Date.now()-Math.max(w.at||0,w.tried||0)>HOUR)sync({auto:true}).catch(()=>{});};
+  const due=()=>{const w=watch();if(w?.key&&!clock&&!quiet()&&wants(w))sync({auto:true}).catch(()=>{});};
   // Looking is enough to notice that the timetable changed, before the old one is lost.
   const classes=()=>{try{require('./class-hours.cjs').kept(iso());}catch{/* no timetable yet */}};
   classes();setInterval(classes,6*HOUR).unref?.();
   setTimeout(due,90e3).unref?.();setInterval(due,10*60e3).unref?.();
 }
+/** What the phone needs to know to have the watch to itself, or null without one here. */
+const shared=()=>{const w=watch();return w?.key?{name:w.name,away:!!w.away}:null;};
+/** The phone lets this PC read the watch again, or takes it back. Reading takes longer than the phone waits. */
+async function handOver({on}={}){if(on)sync().catch(()=>{});else await disconnect();return {watch:on?{...shared(),away:false}:shared()};}
 /** What the phone read, and what it changed. It gets back the days of the last weeks and what its own alerts need. */
 function fromPhone({days,goal:wanted,said,alerts:set}={},{classes}={}){
   if(days&&typeof days==='object')save('phone',days);
@@ -316,7 +361,7 @@ function fromPhone({days,goal:wanted,said,alerts:set}={},{classes}={}){
   const today=iso(),alerts=require('./health-alerts.cjs');
   // The days matter more than the plan: without one the phone still gets them.
   const rest=()=>{try{const body=require('./health-day.cjs');return {...body.today(),squares:body.squares()};}catch(e){console.error('No plan for the phone:',e.message);return null;}};
-  return {goal:goal(),alerts:alerts.trade(set),said:alerts.said(said),classes:alerts.lessons(classes),days:list(back(today,29),today,{except:'phone'}),today:rest()};
+  return {goal:goal(),watch:shared(),alerts:alerts.trade(set),said:alerts.said(said),classes:alerts.lessons(classes),days:list(back(today,29),today,{except:'phone'}),today:rest()};
 }
-module.exports={save,list,merge,tidy,overview,weeks,one,importFile,recent:()=>beats,workOn,setGoal,goal,devices,setWatch,setPause,connect,forget,sync,setOnWatch,startLive,stopLive,note,start,fromPhone,
-  _test:{vault,use(l){link=l;},link:()=>link,phone(f){finder=f;},usb(u,wait){usb=u;patience=wait;}}};
+module.exports={save,list,merge,tidy,overview,weeks,one,importFile,recent:()=>beats,workOn,setGoal,goal,devices,setWatch,share,connect,disconnect,forget,sync,setOnWatch,startLive,stopLive,note,start,fromPhone,handOver,
+  _test:{vault,wants,use(l){link=l;},link:()=>link,phone(f){finder=f;},usb(u,wait){usb=u;patience=wait;}}};

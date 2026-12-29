@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../lib/api.js';
 import { MarkdownBlock } from '../lib/markdown.jsx';
 import { tokenLines } from '../lib/tokens.mjs';
+import { Pieces } from './ui/CodeBlock.jsx';
 import '../styles/study.css';
 
 const call = async (name, args) => {
@@ -11,17 +12,29 @@ const call = async (name, args) => {
 };
 // Small models often drop the dash in front of "Line 12:".
 const tidy = (text) => text.replace(/^[ \t]*(?:[-*•]\s+)?(\**Lines? \d)/gm, '- $1');
+// "Line 12" and "Lines 4-9" become links to those lines. Code and links the model wrote itself stay as they are.
+const linked = (text) => tidy(text).replace(/`[^`]*`|\[[^\]]*\]\([^)]*\)|\*\*(Lines? (\d+)(?:\s*(?:-|–|to)\s*(\d+))?)(:?)\*\*|\b(Lines? (\d+)(?:\s*(?:-|–|to)\s*(\d+))?)/g,
+  (all, a, af, at, colon, b, bf, bt) => (a || b ? `[${a || b}](#line-${af || bf}-${at || bt || af || bf})${colon || ''}` : all));
 const short = (path) => path.split('/').pop();
 
-const Code = React.memo(function Code({ file, part, onPart }) {
-  const box = useRef(null), lines = useMemo(() => tokenLines(file.text, file.lang), [file]);
+const Code = React.memo(function Code({ file, name, part, goal, onPart }) {
+  const box = useRef(null), lines = useMemo(() => tokenLines(file.text, name), [file, name]);
   useEffect(() => {
     const el = box.current?.querySelector('[data-now]');
     if (el) box.current.scrollTop = el.offsetTop - 12;
   }, [file, part]);
+  // A line named in the explanation: bring it into view and light it up for a moment.
+  useEffect(() => {
+    const rows = goal && [...box.current.querySelectorAll('.rs-line')].slice(goal.from - 1, goal.to);
+    if (!rows?.length) return;
+    rows[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    rows.forEach((r) => r.classList.add('lit'));
+    const t = setTimeout(() => rows.forEach((r) => r.classList.remove('lit')), 2200);
+    return () => { clearTimeout(t); rows.forEach((r) => r.classList.remove('lit')); };
+  }, [goal]);
   return <div className={'rs-code' + (file.lang === 'text' ? ' prose' : '')} ref={box} tabIndex={0} aria-label="File">
     {file.parts.map((p, i) => <section key={p.from} data-now={i === part || undefined} onClick={() => i !== part && onPart(i)} title={i === part ? undefined : 'Go to ' + p.title}>
-      {lines.slice(p.from, p.to + 1).map((line, k) => <div key={k} className="rs-line"><i>{p.from + k + 1}</i><code>{line.map(([kind, text], j) => kind ? <span key={j} className={'t-' + kind}>{text}</span> : text)}</code></div>)}
+      {lines.slice(p.from, p.to + 1).map((line, k) => <div key={k} className="rs-line"><i>{p.from + k + 1}</i><code><Pieces line={line} /></code></div>)}
     </section>)}
   </div>;
 });
@@ -79,7 +92,7 @@ function Finish({ repo, route, model, onProject, onBack }) {
 export default function RepoStudy({ repo, model, modelMessage, onProject, start }) {
   const [study, setStudy] = useState(null), [at, setAt] = useState(null), [file, setFile] = useState(null), [saved, setSaved] = useState({});
   const [text, setText] = useState(''), [thinking, setThinking] = useState(false), [chat, setChat] = useState([]), [question, setQuestion] = useState('');
-  const [noting, setNoting] = useState(false);
+  const [noting, setNoting] = useState(false), [goal, setGoal] = useState(null);
   const [error, setError] = useState(''), [aiError, setAiError] = useState(''), [find, setFind] = useState(''), [finished, finish] = useState(false), [attempt, retry] = useState(0);
   const stream = useRef(0), noteTimer = useRef(null), side = useRef(null);
   const name = study?.repo.full_name, stop = study?.route.find((s) => s.path === at?.path), part = file?.parts[at?.part];
@@ -124,7 +137,7 @@ export default function RepoStudy({ repo, model, modelMessage, onProject, start 
     stream.current++; api.repo.study('stop');
     setChat([]); setQuestion(''); setAiError(''); setThinking(false); setNoting(false);
     const old = saved[at.part]?.explanation;
-    setText(old || '');
+    setText(old || ''); setGoal(null);
     if (side.current) side.current.scrollTop = 0;
     if (old) return;
     const t = setTimeout(() => explain(false), 120);
@@ -162,6 +175,11 @@ export default function RepoStudy({ repo, model, modelMessage, onProject, start 
     clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => { place(here.path, here.part); call('mark', { ...here, note: value }).catch((e) => setError(e.message)); }, 500);
   }
+  function toLine(e) {
+    const m = e.target.closest?.('a')?.getAttribute('href')?.match(/^#line-(\d+)-(\d+)$/);
+    if (!m) return;
+    e.preventDefault(); e.stopPropagation(); setGoal({ from: +m[1], to: Math.max(+m[1], +m[2]) });
+  }
   async function ask(e) {
     e.preventDefault();
     const q = question.trim(); if (!q || !model) return;
@@ -188,18 +206,18 @@ export default function RepoStudy({ repo, model, modelMessage, onProject, start 
     {finished ? <Finish repo={{ ...repo, ...study.repo }} route={study.route} model={model} onProject={onProject} onBack={() => finish(false)} /> : <>
       <main className="rs-file">
         <header><code title={at?.path}>{at?.path}</code>{file && <small>Section {at.part + 1} of {file.parts.length}</small>}</header>
-        {error ? <p role="alert">{error}</p> : file ? <Code file={file} part={at.part} onPart={(p) => setAt({ path: at.path, part: p })} /> : <p role="status">Opening {short(at?.path || '')}…</p>}
+        {error ? <p role="alert">{error}</p> : file ? <Code file={file} name={at.path} part={at.part} goal={goal} onPart={(p) => setAt({ path: at.path, part: p })} /> : <p role="status">Opening {short(at?.path || '')}…</p>}
       </main>
       <aside className="rs-side">
         {part && <>
-          <div className="rs-stream" ref={side}>
+          <div className="rs-stream" ref={side} onClickCapture={toLine}>
             <h3>{part.title}</h3>
             {!model && <p className="subtle">{modelMessage || 'Start Ollama for explanations.'} You can still read and take notes.</p>}
             {!text && <Outline part={part} />}
             {thinking && !text && <div className="rs-wait" role="status" aria-label="Writing the explanation"><i /><i /><i /></div>}
-            {text && <MarkdownBlock text={tidy(text)} />}
+            {text && <MarkdownBlock text={linked(text)} />}
             {aiError && <p role="alert">{aiError} <button className="ghost small" onClick={() => explain(false)}>Try again</button></p>}
-            {chat.map((c, i) => <div key={i} className="rs-ask"><strong>{c.q}</strong>{c.a ? <MarkdownBlock text={c.a} /> : <p role="status">Thinking…</p>}</div>)}
+            {chat.map((c, i) => <div key={i} className="rs-ask"><strong>{c.q}</strong>{c.a ? <MarkdownBlock text={linked(c.a)} /> : <p role="status">Thinking…</p>}</div>)}
             {text && !thinking && <Check key={at.path + at.part} at={spot} model={model} onRight={() => setDone(true)}>
               <button type="button" className="ghost small" onClick={() => explain(true)}>Simpler</button>
               {!hasNote && <button type="button" className="ghost small" onClick={() => setNoting(true)}>Add a note</button>}

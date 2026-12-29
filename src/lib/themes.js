@@ -22,7 +22,7 @@ export const THEME_PRESETS = [
     accent: "#2f5fae", good: "#226b4b", rest: "#2c6596", play: "#85560f", bad: "#a9373a", violet: "#5f4bb0" }),
   theme("paper-warm", "Paper", "light", { bg: "#f2efe4", card: "#fffcf0", control: "#e9e5d7", line: "#dedacb", strong: "#bfbaa8", text: "#282726", dim: "#575653", faint: "#6a6862",
     accent: "#205ea6", good: "#3f6212", rest: "#1c6c66", play: "#8a4b12", bad: "#a32c27", violet: "#5e409d" }),
-  { id: "system", label: "Match Windows", mode: "auto", preview: { bg: "#16171a", card: "#1e1f23", text: "#e5e6e9", accent: "#93b4ec" } },
+  { id: "system", label: "Match system", mode: "auto", preview: { bg: "#16171a", card: "#1e1f23", text: "#e5e6e9", accent: "#93b4ec" } },
 ];
 // Names from before there were four.
 const OLD = { oled: "black", ink: "dark", pine: "dark", plum: "dark", graphite: "dark", midnight: "dark", nord: "dark", mocha: "dark", forest: "dark", rose: "dark",

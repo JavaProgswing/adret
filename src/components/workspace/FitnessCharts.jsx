@@ -10,11 +10,11 @@ const HILL='M 0 180 l 0 -34 c 64 -18 116 -26 176 -14 s 96 22 150 4 74 -52 140 -5
 const wide=(d,k)=>d.replace(/(-?\d+) (-?\d+)/g,(_,x,y)=>(x*k).toFixed(1)+' '+y);
 export function Trail({steps=0,goal}){
   const share=Math.min(1,steps/goal),done=steps>=goal;
-  const [w,setW]=useState(780),[spot,setSpot]=useState(null),k=w/780;
+  const [[w,h],setSize]=useState([780,188]),[spot,setSpot]=useState(null),k=w/780;
   const box=useRef(null),line=useRef(null);
-  useEffect(()=>{const see=new ResizeObserver(([e])=>setW(Math.round(e.contentRect.width)||780));see.observe(box.current);return()=>see.disconnect();},[]);
+  useEffect(()=>{const see=new ResizeObserver(([e])=>setSize([Math.round(e.contentRect.width)||780,Math.round(e.contentRect.height)||188]));see.observe(box.current);return()=>see.disconnect();},[]);
   useLayoutEffect(()=>{const p=line.current.getPointAtLength(line.current.getTotalLength()*share);setSpot({x:p.x,y:p.y});},[share,w]);
-  return <svg ref={box} className="trail" viewBox={`0 -8 ${w} 188`} preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  return <svg ref={box} className="trail" viewBox={`0 ${180-h} ${w} ${h}`} preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <path className="trail-far" d={wide(FAR,k)}/><path className="trail-mid" d={wide(HILL,k)}/>
     {[[64,140],[236,130],[262,136],[398,104],[560,92],[586,96]].map(([x,y])=><path key={x} className="trail-tree" d={`M${x*k} ${y-26}l9 17h-5l7 13h-22l7-13h-5z`}/>)}
     <path className="trail-way" d={wide(WAY,k)}/><path ref={line} className="trail-done" d={wide(WAY,k)} pathLength="1" strokeDasharray={`${share} 1`}/>

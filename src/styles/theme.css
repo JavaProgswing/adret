@@ -3,7 +3,7 @@
 
 /* ── Type ─────────────────────────────────────────────────────────────── */
 .app,.app :is(button,input,select,textarea){font-family:var(--font-ui)}
-.app :is(pre,code,kbd,samp),.app :is(pre,code,kbd,samp) *{font-family:var(--font-code)}
+.app :is(pre,code,kbd,samp),.app :is(pre,code,kbd,samp) *{font-family:var(--font-code);font-variant-ligatures:none}
 .app :is(time,.num,b,strong,dd){font-variant-numeric:tabular-nums}
 .app .main :is(h1,.page-title),.app .ws-page .page-heading-copy h1,.app .day-heading h1,.app .journal-book h1,.app .notes-studio h1{
   font:600 22px/1.3 var(--font-ui)!important;letter-spacing:-.015em!important;margin:0}
@@ -111,13 +111,40 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .main .time-hub>.page-heading{margin-bottom:16px}
 
 /* ── Repository window ────────────────────────────────────────────────── */
-.app .modal.project-detail{width:min(860px,94vw);padding:22px 26px}
+/* The project window. Its top stays where it is, so the tabs do not move when Study makes it taller. */
+.app .modal.project-detail{align-self:start;margin-top:5vh;height:min(700px,90vh);padding:22px 26px;transition:height .24s cubic-bezier(.2,.8,.3,1)}
+.app .modal.project-detail:has(>.rs){height:90vh}
+@media(prefers-reduced-motion:reduce){.app .modal.project-detail{transition:none}}
+.app .project-detail>:last-child{flex:1;min-height:0;overflow:auto}
+.app .project-detail>.rs{overflow:hidden}
+.app .project-detail>:is(.repo-ask,.repo-similar){width:100%;max-width:920px;margin-inline:auto}
 .app .repo-heading h2{font-size:20px;font-weight:600;margin:0}
-.app .project-detail .repo-overview{display:block;padding-top:18px}
+.app .repo-view{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,360px);align-content:start;gap:28px 48px;padding-top:18px;scrollbar-gutter:stable}
+.app .repo-view .repo-about{font-size:16px;line-height:1.6;max-width:68ch}
+.app .repo-view .work-list{margin:26px 0 0}
+.app .repo-view .work-list header{gap:14px}
+.app .repo-view .work-list header small{margin-left:auto;color:var(--text-dim);font-size:13px}
+.app .repo-files{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 14px}
+.app .repo-files button{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;height:auto;padding:10px;border:0;border-radius:10px;background:none;color:var(--text);text-align:left}
+.app .repo-files button:hover{background:var(--hover)}
+.app .repo-files i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--hover);color:var(--text-dim);font-style:normal;font-size:12.5px;font-variant-numeric:tabular-nums}
+.app .repo-files [data-done] i{background:var(--accent-soft);color:var(--accent)}
+.app .repo-files span{min-width:0;display:grid;gap:1px}
+.app .repo-files :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .repo-files strong{font-weight:550}
+.app .repo-files small{color:var(--text-dim);font-size:13px;font-weight:400}
+.app .repo-view aside{display:grid;align-content:start;gap:30px;font-size:14px;line-height:1.6}
+.app .repo-view aside h3{margin:0 0 8px;font-size:15px;font-weight:600}
+.app .repo-view aside h4{margin:14px 0 2px;font-size:13px;font-weight:500;color:var(--text-dim)}
+.app .repo-view aside p{margin:0 0 8px}
+.app .repo-view aside ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.app .repo-view aside li{display:flex;gap:12px}
+.app .repo-view aside li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .repo-view aside li small{color:var(--text-dim);font-size:13px}
+@media(max-width:980px){.app .repo-view{grid-template-columns:minmax(0,1fr)}}
 .app .repo-about{font-size:15px;line-height:1.6;margin:0 0 6px}
 .app .project-detail .repo-facts{padding:0;border:0}
 .app .repo-facts{font-size:13px;color:var(--text-dim);margin:0 0 4px}
-.app .repo-overview .readme-md :is(h1,h2,h3,h4){font-size:15px;font-weight:600;margin:16px 0 6px}
 .app .repo-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:8px}
 .app .repo-cards .repo-topic-card{display:grid;gap:3px;width:100%;height:auto;padding:12px 0;text-align:left;white-space:normal;background:none!important;border:0!important;border-top:1px solid var(--divider)!important;border-radius:0;box-shadow:none!important;color:var(--text);font-weight:400}
 .app .repo-cards .repo-topic-card:first-child{border-top:0!important}
@@ -155,18 +182,15 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .ms-top dd{margin:2px 0 8px;font-size:24px;font-weight:600;letter-spacing:-.015em}
 .app .ms-top dd small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--text-dim)}
 .app .main .ms-top progress{display:block;width:100%;max-width:220px}
-.app .milestones .fold-content .work-row:first-child,.app .repo-overview .fold-content .work-row:first-child{border-top:0}
+.app .milestones .fold-content .work-row:first-child{border-top:0}
 
 /* ── Explore and the repository window ────────────────────────────────── */
 .app .explore-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:0 44px;margin-top:22px}
+.app .explore-home .app-fold+.work-list{margin-top:30px}
 .app .explore-home aside select{width:100%;margin-top:6px}
 .app .topic-links{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px}
 .app .row-open .clamp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 @container (max-width:760px){.app .explore-home{grid-template-columns:minmax(0,1fr)}}
-.app .repo-overview .repo-about{font-size:16px;line-height:1.6;max-width:68ch}
-.app .repo-overview .work-list{margin:22px 0 10px}
-.app .repo-overview .repo-digest h3{font-size:14px;margin:14px 0 4px}
-.app .repo-overview .repo-digest p{margin:0 0 8px;font-size:14px;line-height:1.6}
 .app .opt-field{display:grid;gap:4px;padding:6px 10px;font-size:12.5px;color:var(--text-dim)}
 .app .rs-outline{margin:0;font-size:13px;color:var(--text-dim);line-height:1.6}
 .app .rs-outline dt{font-size:12.5px;margin-top:4px}
@@ -178,13 +202,8 @@ button.primary{color:var(--primary-label,#080b10)!important}
 .app .rs-wait i:nth-child(2){width:92%;animation-delay:.15s}.app .rs-wait i:nth-child(3){width:64%;animation-delay:.3s}
 @keyframes rs-wait{to{opacity:.4}}
 @media(prefers-reduced-motion:reduce){.app .rs-wait i{animation:none}}
-/* One window size for every tab, so the tabs stay under the pointer. */
-.app .modal.project-detail:not(.studying){height:min(720px,88vh);display:flex;flex-direction:column}
-.app .modal.project-detail:not(.studying)>:last-child{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
 .app .project-detail .compare-workspace{padding-top:6px;display:grid;gap:12px;justify-items:start}
 .app .project-detail .compare-stream{max-height:none;width:100%;border:0}
-.app .rs-code section[data-now]{background:none;box-shadow:inset 2px 0 var(--accent)}
-.app .rs-code section:not([data-now]){opacity:.6}
 .app .rs-stream{font-size:14px}
 .app .rs-stream h3{font-size:16px}
 .app .project-detail .repo-similar{align-content:start}

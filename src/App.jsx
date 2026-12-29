@@ -258,14 +258,9 @@ function PlannerProposalToast({ proposal, onClose }) {
   async function accept() {
     setBusy(true);
     try {
-      if (action.type === "zen") {
-        await api.zen?.start?.({
-          mode: "relaxed", planned_minutes: action.minutes || 25,
-          title: action.title || "Focus",
-        });
-      } else if (action.type === "timer") {
-        await api.timer?.start?.({
-          kind: "study", category: "productive",
+      if (action.type !== "none") {
+        await api.timer.start({
+          kind: "study", category: "productive", shield: action.type === "zen" ? "relaxed" : undefined,
           title: action.title || "Focus", planned_minutes: action.minutes || 25,
         });
       }
@@ -305,8 +300,7 @@ function PlannerProposalToast({ proposal, onClose }) {
           <>
             {action.type !== "none" && (
               <button className="primary small" onClick={accept} disabled={busy}>
-                {busy ? "..." : action.type === "zen"
-                  ? `Zen ${action.minutes || 25}m` : `Focus ${action.minutes || 25}m`}
+                {busy ? "..." : `Focus ${action.minutes || 25}m`}
               </button>
             )}
             <button className="ghost small" onClick={decline} disabled={busy}>

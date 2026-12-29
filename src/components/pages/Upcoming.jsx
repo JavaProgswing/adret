@@ -69,14 +69,14 @@ export default function Upcoming({go}) {
       {weekDate!==todayIso()&&<button type="button" className="ghost" onClick={()=>setWeekDate(todayIso())}>Today</button>}
       <button type="button" className="primary" onClick={()=>setAdding(adding?false:'block')} aria-expanded={!!adding}>Add</button>
       <Options dots label="Schedule options" width={210}>{close=><div className="menu-list">
-        <button type="button" className="ghost small" onClick={()=>{close();setTimeOff(!timeOff);}}>{timeOff?'Hide time off and hours':'Time off and hours'}</button>
+        <button type="button" className="ghost small" onClick={()=>{close();setTimeOff(!timeOff);}}>{timeOff?'Hide hours and time off':'Hours and time off'}</button>
         <button type="button" className="ghost small" onClick={()=>{close();setAccount(!account);}}>{account?'Hide college account':'College account'}</button>
         <button type="button" className="ghost small" onClick={()=>{close();setImporting(true);}}>Import from a picture</button>
       </div>}</Options>
     </div>
     {error&&<div className="product-notice error" role="alert">{error}<button type="button" className="ghost small" onClick={reload}>Retry</button></div>}{message&&<div className="product-notice" role="status">{message}</div>}
     <SchedulePlugins quiet={!account} onChanged={reload} go={()=>{sessionStorage.setItem('adret.settings.tab','integrations');go('settings');}}/>
-    {timeOff&&<div className="ws-page schedule-time-off"><ScheduleSettings schedule={workspace?.schedule} act={act} busy={busy}/></div>}
+    {timeOff&&<ScheduleSettings schedule={workspace?.schedule} act={act} busy={busy}/>}
     {adding&&<section className="schedule-add">
       <SegmentedTabs label="What to add" items={[{key:'block',label:'Time block'},{key:'deadline',label:'Deadline'}]} value={adding} onChange={setAdding}/>
       {adding==='block'?<form onSubmit={async e=>{e.preventDefault();if(await act(()=>api.schedule.saveEvent(event),'Time block saved.')){setAdding(false);setEvent({...event,title:'',note:''});}}}>

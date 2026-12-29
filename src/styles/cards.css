@@ -497,3 +497,21 @@
 .app .ai-add{display:flex;gap:8px;padding:12px 0 4px}
 .app .ai-add input{flex:1;min-width:0}
 .app .ai-models .set-text small{overflow-wrap:anywhere}
+
+/* Planner: hours, time off and a timetable from a picture. */
+.app .schedule-prefs{gap:14px 44px;margin:0 0 22px}
+.app .schedule-prefs .set-control .set-time{width:auto;min-height:34px;margin:0;padding:4px 10px;font-variant-numeric:tabular-nums}
+.app .set-to,.app .schedule-none{color:var(--text-dim);font-size:13.5px}
+.app .schedule-none{margin:0;padding:15px 0 17px;border-top:1px solid var(--border)}
+.app .sheet-form{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.app .sheet-form>:is(h2,footer,[role=tablist]){grid-column:1/-1}
+.app .sheet-form :is(input,select){width:100%;min-width:0;margin:0}
+.app .sheet-form [role=tablist]{justify-self:start}
+.app .adret-sheet footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:4px}
+.app .adret-sheet footer>:is([role=tablist],small){margin-right:auto}
+.app .import-sheet{width:min(640px,94vw)}
+.app .import-sheet[data-stage=check]{width:min(1060px,94vw)}
+.app .import-sheet>header{display:flex;align-items:center;gap:10px}
+.app .import-sheet>header h2{flex:1}
+.app .import-sheet .course-drop{width:100%;margin:0;border-color:var(--border-strong);padding:20px 24px 30px}
+.app .import-rows{display:grid;gap:8px}

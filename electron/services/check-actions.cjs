@@ -1,5 +1,7 @@
 // The answers a check-in offers. The card over other apps and the one inside Adret share this list.
 const START=25;
+// While a locked block runs it cannot be stopped, so a break is not offered.
+const locked=()=>{const z=require('./db.cjs').activeZenSession?.();return z?.mode==='locked'&&Date.parse(z.ends_at)>Date.now();};
 function actionsFor(item){
   const running=!!item?.data?.started_at;
   switch(item?.type){
@@ -14,14 +16,14 @@ function actionsFor(item){
 }
 const canStart=item=>!!(item.data.task_id||item.data.lane_id||item.data.title);
 const minutes=item=>{const n=Number(item?.data?.minutes);return item?.type==='work_prompt'&&n>=5&&n<=240?n:START;};
-const list=item=>actionsFor(item).map(([id,label,main])=>({id,label,main:!!main}));
+const list=item=>actionsFor(item).filter(([id])=>id!=='break'||!locked()).map(([id,label,main])=>({id,label,main:!!main}));
 
 // Runs one answer. `use` holds the parts main.cjs owns: the timer, the windows and the event bus.
 async function run(id,action,use){
   const accountability=require('./accountability.cjs');
   const row=accountability.find(id);
   if(!row||row.handled_at)return {ok:true};
-  if(action!=='dismiss'&&!actionsFor(row).some(([a])=>a===action))throw Error('Choose one of the answers.');
+  if(!['dismiss','snooze'].includes(action)&&!actionsFor(row).some(([a])=>a===action))throw Error('Choose one of the answers.');
   const rest=async(mode,planned_minutes)=>{
     if(row.data.started_at){
       const stopped=await use.stop(row.data.started_at);

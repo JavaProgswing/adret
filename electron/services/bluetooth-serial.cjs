@@ -56,6 +56,24 @@ public class BtList{
 }
 "@
 `;
+// Windows holds on to a paired watch by itself, for calls and its remote. This ends that link and keeps the pairing.
+const DROP=`$ErrorActionPreference='Stop'
+Add-Type -Language CSharp -TypeDefinition @"
+using System;using System.Runtime.InteropServices;
+public class BtDrop{
+  [StructLayout(LayoutKind.Sequential)]struct Radio{public int size;}
+  [DllImport("bthprops.cpl")]static extern IntPtr BluetoothFindFirstRadio(ref Radio r,out IntPtr radio);
+  [DllImport("bthprops.cpl")]static extern bool BluetoothFindRadioClose(IntPtr h);
+  [DllImport("kernel32.dll",SetLastError=true)]static extern bool DeviceIoControl(IntPtr h,uint code,ref ulong mac,int size,IntPtr o,int os,out int got,IntPtr wait);
+  [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr h);
+  public static void Run(ulong mac){
+    var r=new Radio();r.size=4;IntPtr radio;var find=BluetoothFindFirstRadio(ref r,out radio);if(find==IntPtr.Zero){Console.WriteLine("none");return;}
+    int got;var ok=DeviceIoControl(radio,0x41000C,ref mac,8,IntPtr.Zero,0,out got,IntPtr.Zero);
+    Console.WriteLine(ok?"dropped":"none");CloseHandle(radio);BluetoothFindRadioClose(find);
+  }
+}
+"@
+`;
 const ARGS=['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand'];
 const code=text=>Buffer.from(text,'utf16le').toString('base64');
 /** Twelve hex digits, however they were written, or an empty text. */
@@ -66,6 +84,12 @@ const shown=mac=>address(mac).match(/../g)?.join(':')||'';
 function list({look=false}={}){
   if(process.platform!=='win32')return Promise.resolve([]);
   return new Promise(done=>execFile('powershell.exe',[...ARGS,code(`${LIST}[BtList]::Run($${!!look},6)`)],{windowsHide:true,timeout:40000,encoding:'utf8'},(_e,out)=>done(readList(out))));
+}
+/** Ends whatever link Windows still has to a device. Says whether there was one. */
+function drop(mac){
+  const to=address(mac);
+  if(process.platform!=='win32'||!to)return Promise.resolve(false);
+  return new Promise(done=>execFile('powershell.exe',[...ARGS,code(`${DROP}[BtDrop]::Run([Convert]::ToUInt64('${to}',16))`)],{windowsHide:true,timeout:20000,encoding:'utf8'},(_e,out)=>done(/dropped/.test(out||''))));
 }
 function readList(out){
   return String(out||'').split(/\r?\n/).map(l=>/^([0-9A-F]{12}) ([01])([01]) (.*)$/.exec(l)).filter(Boolean)
@@ -80,7 +104,10 @@ function why(number){
 }
 /** `silent`: nobody answered. A second try may find the watch free. */
 const trouble=number=>Object.assign(Error(why(number)),{silent:![10050,10047,10013,10022].includes(number)});
-/** Opens the link: {write(bytes), close()}. `on` is {data(bytes), close()}. It keeps trying for `patience` milliseconds. */
+/**
+ * Opens the link: {write(bytes), close()}. `on` is {data(bytes), close(), stop(fn)}, where `fn` gives up while it is still
+ * trying. It keeps trying for `patience` milliseconds.
+ */
 function connect(mac,on,patience=0){
   const to=address(mac);
   if(process.platform!=='win32')return Promise.reject(Error('This works on Windows only.'));
@@ -90,6 +117,7 @@ function connect(mac,on,patience=0){
     let open=false,over=false;
     const end=error=>{if(over)return;over=true;clearTimeout(late);p.kill();if(open)on.close?.();else fail(error||trouble());};
     const late=setTimeout(()=>end(),40000+patience);
+    on.stop?.(()=>end(Object.assign(Error('Stopped.'),{stopped:true})));
     p.on('error',()=>end(Error('Windows PowerShell could not start.')));p.on('exit',()=>end());p.stdin.on('error',()=>{});
     readline.createInterface({input:p.stdout}).on('line',line=>{
       if(line==='open'){open=true;clearTimeout(late);done({write:b=>{if(!over)p.stdin.write(b.toString('base64')+'\n');},close:()=>{if(!over)p.stdin.end('\n');}});}
@@ -99,4 +127,4 @@ function connect(mac,on,patience=0){
     });
   });
 }
-module.exports={list,connect,address,shown,readList,why};
+module.exports={list,connect,drop,address,shown,readList,why};

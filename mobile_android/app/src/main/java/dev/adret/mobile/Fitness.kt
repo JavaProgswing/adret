@@ -134,11 +134,18 @@ object Fitness {
             val r = LanLink(c).desk("health", body); val pc = JSONObject()
             r.optJSONArray("days")?.let { days -> for (i in 0 until days.length()) days.getJSONObject(i).let { pc.put(it.getString("date"), it) } }
             p.edit().putString("pc", pc.toString()).putString("rest", (r.optJSONObject("today") ?: JSONObject()).toString()).putLong("restAt", now).putInt("goal", r.optInt("goal", goal(c))).putBoolean("goalNew", false).apply()
+            keepWatch(c, r)
             HealthAlerts.hear(c, r)
             if (Build.VERSION.SDK_INT >= 34 && has(c, HISTORY)) bringOlder(c)
         }
         true
     }
+
+    /** The watch the PC reads, as `name` and `away`, or null when it reads none. */
+    fun watch(c: Context): JSONObject? = if (hasPc(c)) kept(c, "watch").takeIf { it.has("name") } else null
+    private fun keepWatch(c: Context, r: JSONObject) = prefs(c).edit().putString("watch", (r.optJSONObject("watch") ?: JSONObject()).toString()).apply()
+    /** Takes the watch back from the PC, or lets the PC read it again. */
+    suspend fun share(c: Context, on: Boolean) = withContext(Dispatchers.IO) { keepWatch(c, LanLink(c).desk("health/watch", JSONObject().put("on", on))) }
 
     /** Once, month by month back from what the phone keeps, until four months in a row are empty. */
     @RequiresApi(34)

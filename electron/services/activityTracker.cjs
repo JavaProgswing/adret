@@ -87,7 +87,7 @@ if ([string]::IsNullOrWhiteSpace($title)) { $title = $proc.MainWindowTitle }
 const PS_FOREGROUND_ENCODED = Buffer.from(PS_FOREGROUND_SCRIPT, 'utf16le').toString('base64');
 
 function getForegroundWindowDirect() {
-  if (process.platform !== 'win32') return Promise.resolve(null);
+  if (process.platform !== 'win32') return require('./foreground-other.cjs').front();
   return new Promise((resolve, reject) => {
     execFile(
       'powershell.exe',

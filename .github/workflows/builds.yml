@@ -1,0 +1,54 @@
+# Checks every change on Windows, macOS and Linux. When a release is published, the files for macOS and Linux are built
+# here and added to it. The Windows installer and the Android app are part of the release already.
+name: Builds
+on:
+  push: { branches: [main] }
+  pull_request:
+  release: { types: [published] }
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, args: --win dir, app: release/win-unpacked/Adret.exe }
+          - { os: macos-latest, args: --mac --arm64, app: release/mac-arm64/Adret.app/Contents/MacOS/Adret }
+          - { os: macos-15-intel, args: --mac --x64, app: release/mac/Adret.app/Contents/MacOS/Adret }
+          - { os: ubuntu-latest, args: --linux, app: release/linux-unpacked/adret }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+      - name: Start it
+        if: runner.os != 'Linux'
+        run: node tools/try-start.cjs ${{ matrix.app }}
+      - name: Start it
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node tools/try-start.cjs ${{ matrix.app }}
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'Windows'
+        with:
+          name: Adret-${{ matrix.os }}
+          path: |
+            release/*.dmg
+            release/*.AppImage
+            release/*.tar.gz
+      - name: Add to the release
+        if: github.event_name == 'release' && runner.os != 'Windows'
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          shopt -s nullglob
+          gh release upload "${{ github.event.release.tag_name }}" release/*.dmg release/*.AppImage release/*.tar.gz --clobber

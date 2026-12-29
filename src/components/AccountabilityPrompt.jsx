@@ -33,20 +33,20 @@ export default function AccountabilityPrompt({go}){
     catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
-  const act=(action,before)=>run(async()=>{await before?.();await api.accountability.respond({id,action});});
+  const answer=action=>run(()=>api.accountability.answer({id,action}));
   const button=(label,fn,main=false)=><button className={(main?'primary':'ghost')+' small'} disabled={busy} onClick={fn}>{label}</button>;
   const resting=type==='rest_prompt';
   return <section className="accountability-prompt" data-type={type} aria-label="Work check-in" role="status">
     {resting?<span className="breath-orb" aria-hidden="true"><i/><i/><i/></span>:<Tile kind={LOOK[type]||'timer'}/>}
     <div className="prompt-words"><h2>{type==='work_prompt'&&data.minutes?'Ready for '+data.minutes+' minutes?':titles[type]}</h2><p>{prompt.message}</p>{error&&<small role="alert">{error}</small>}</div>
     <div className="accountability-prompt-actions">
-      {actions.filter(x=>x.id!=='snooze'&&!(resting&&x.id==='dismiss')).map(x=><React.Fragment key={x.id}>{button(x.label,()=>run(()=>api.accountability.answer({id,action:x.id})),x.main)}</React.Fragment>)}
+      {actions.filter(x=>x.id!=='snooze'&&!(resting&&x.id==='dismiss')).map(x=><React.Fragment key={x.id}>{button(x.label,()=>answer(x.id),x.main)}</React.Fragment>)}
       <Options label="Later" width={215} disabled={busy}>{close=><>
-        {button('Snooze 15 min',()=>{close();act('snooze');})}
-        {button('Pause for 30 min',()=>{close();act('open',()=>api.accountability.snooze(30));})}
-        {button('Pause for 2 hours',()=>{close();act('open',()=>api.accountability.grant({kind:'other',reason:'Paused',minutes:120}));})}
+        {button('Snooze 15 min',()=>{close();answer('snooze');})}
+        {button('Pause for 30 min',()=>{close();run(()=>api.accountability.snooze(30));})}
+        {button('Pause for 2 hours',()=>{close();run(()=>api.accountability.grant({kind:'other',reason:'Paused',minutes:120}));})}
       </>}</Options>
-      <button className="ghost small prompt-close" disabled={busy} onClick={()=>act('dismiss')} aria-label="Dismiss reminder">×</button>
+      <button className="ghost small prompt-close" disabled={busy} onClick={()=>answer('dismiss')} aria-label="Dismiss reminder">×</button>
     </div>
   </section>;
 }

@@ -109,7 +109,7 @@ function popup({title,body,icon,actions=[],tag,colors,ring,time},onClick){
 const active=new Set();
 function windows(Notification,display,clicked){
   return new Promise((resolve,reject)=>{
-    if(!Notification?.isSupported?.())return reject(Error('Windows notifications unavailable.'));
+    if(!Notification?.isSupported?.())return reject(Error('Notifications are unavailable.'));
     const toast=new Notification({...display,silent:false});
     active.add(toast);
     let done=false;

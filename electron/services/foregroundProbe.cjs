@@ -150,12 +150,28 @@ function stop() {
   child = null;
 }
 
+// macOS and Linux are asked every two seconds while someone needs the answer. Full-screen apps are not told apart there.
+let asking = null;
+function elsewhere(maxAgeMs) {
+  if (!asking && !stopped) {
+    const { front } = require("./foreground-other.cjs");
+    const look = () => front().then((now) => { if (now) { latest = { ...now, cls: "", fullscreen: false }; latestAt = Date.now(); } }).catch(() => {});
+    asking = setInterval(() => {
+      if (stopped || Date.now() - lastTouch > IDLE_STOP_MS) { clearInterval(asking); asking = null; } else look();
+    }, 2000);
+    asking.unref?.();
+    look();
+  }
+  return latest && Date.now() - latestAt <= Math.max(maxAgeMs, 5000) ? { ...latest } : null;
+}
+
 /**
  * Latest foreground sample if it is fresh, else null (caller falls back to a
  * one-shot probe). Calling this keeps the probe running for another minute.
  */
 function get(maxAgeMs = 2500) {
   lastTouch = Date.now();
+  if (process.platform !== "win32") return elsewhere(maxAgeMs);
   if (!child) start();
   return latest && Date.now() - latestAt <= maxAgeMs ? { ...latest } : null;
 }

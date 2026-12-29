@@ -47,9 +47,9 @@ export default function Trends({data,patterns:p,date,focus,onFocus,onOpen,onAsk}
   const have=useMemo(()=>v?list.filter(d=>v.read(d)>0).map(d=>d.date).sort():[],[list,v]);
   if(!v)return <Spot name="camp" title="Trends need a few days"/>;
   const pick=k=>{setKey(k);setAt(null);setHour(null);};
-  const head=<div className="fit-trends-head"><SegmentedTabs label="Measure" items={[...views.map(x=>({key:x.key,label:x.name})),...(views.length>1?[{key:'all',label:'Compare'}]:[])]} value={both?'all':v.key} onChange={pick}/>
+  const head=<div className="fit-trends-head"><SegmentedTabs inPlace label="Measure" items={[...views.map(x=>({key:x.key,label:x.name})),...(views.length>1?[{key:'all',label:'Compare'}]:[])]} value={both?'all':v.key} onChange={pick}/>
     {!both&&<button type="button" className="ghost small" onClick={()=>onAsk(v.ask)}>Ask about it</button>}</div>;
-  if(both)return <div className="fit-trends">{head}<History data={data} date={date} focus={focus} onPick={onOpen} onFocus={k=>{const to=k==='rest'?'pulse':k;if(views.some(x=>x.key===to))pick(to);else onFocus(k);}}/><Finds all={pairs(p)}/></div>;
+  if(both)return <div className="fit-trends">{head}<div className="fit-chosen"><History data={data} date={date} focus={focus} onPick={onOpen} onFocus={k=>{const to=k==='rest'?'pulse':k;if(views.some(x=>x.key===to))pick(to);else onFocus(k);}}/><Finds all={pairs(p)}/></div></div>;
   const mark=v.key==='steps'?goal:v.key==='sleep'?420:0,near=inReach(have.map(read),mark),from=v.key==='sleep'?300:0;
   const first=have[0],few=have.length<40&&have.length<(gap(first,today)+1)*.3,shown=few?have.slice(-40):[],m=few?null:month(list,v.read,today,mark),{low,high}=scale(have.map(read),near,from);
   const odd=at&&['pulse','stress'].includes(v.key)&&p?.odd.find(o=>o.date===at)?.say,unit=v.key==='sleep'?'a night':v.key==='pulse'||v.key==='stress'?'on average':'a day';
@@ -64,13 +64,13 @@ export default function Trends({data,patterns:p,date,focus,onFocus,onOpen,onAsk}
   const title=at?words(at):few?`${v.say(shown.reduce((n,d)=>n+read(d),0)/shown.length)} ${unit}`:m?`${v.say(m.avg)} ${unit}`:v.name,over=few?`${shown.length} ${v.key==='sleep'?'nights':'days'} since ${dayName(shown[0],today)}`:m&&'last 30 days';
   const spot=hour&&`${full?DAYS[hour.day]+' ':''}${slot(hour.hour*60)} · ${hour.value?v.per(hour.value):'nothing'}`,by={cells,hours:day,base:v.base,label:`${v.name} by ${full?'weekday and ':''}hour`,onAt:setHour};
   return <div className="fit-trends" data-measure={v.key}>{head}
-    <section className="set-card fit-card"><header><h2 aria-live="off">{title}{!at&&over&&<small>{over}</small>}{odd&&<small>{odd}</small>}</h2>{!few&&<Legend low={v.say(low)} high={v.say(high)+(near?'+':'')}/>}</header>
-      {few?<FewDays days={shown} value={read} goal={mark} from={from} base={v.base} label={words} onAt={setAt} onPick={onOpen}/>
+    <section className="set-card fit-card"><header><h2 aria-live="off" key={v.key}>{title}{!at&&over&&<small>{over}</small>}{odd&&<small>{odd}</small>}</h2>{!few&&<Legend low={v.say(low)} high={v.say(high)+(near?'+':'')}/>}</header>
+      <div className="fit-months">{few?<FewDays days={shown} value={read} goal={mark} from={from} base={v.base} label={words} onAt={setAt} onPick={onOpen}/>
         :<DaysHeat first={first} today={today} value={read} goal={near} from={from} label={words} onAt={setAt} onPick={onOpen}/>}
-      <dl className="fit-facts">{facts.filter(Boolean).map(([name,text])=><div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl></section>
+      <dl className="fit-facts" key={v.key}>{facts.filter(Boolean).map(([name,text])=><div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl></div></section>
     {(full||some)&&<div className={bars.length>1?'fit-week-pair':''}>
       <section className="set-card fit-card"><header><h2>{spot||(full?'Your usual week':'Your usual day')}</h2>{said&&!hour&&<span>{said}</span>}</header>
         {full?<HoursHeat {...by}/>:<DayHours {...by}/>}</section>
       {bars.length>1&&<Bars title={v.key==='steps'?'By time of day':'By what you do'} rows={bars} say={v.say}/>}</div>}
-    <Finds all={findings(v.key,p,slow)}/></div>;
+    <Finds key={v.key} all={findings(v.key,p,slow)}/></div>;
 }

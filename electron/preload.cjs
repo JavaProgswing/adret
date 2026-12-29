@@ -16,6 +16,7 @@ const on = (channel, handler) => {
 };
 
 contextBridge.exposeInMainWorld("adret", {
+  system: process.platform,
   assistant: {
     warm:()=>invoke('assistant:warm'),perform:value=>invoke('assistant:perform',value),
     guidance:value=>invoke('assistant:guidance',value),
@@ -31,6 +32,7 @@ contextBridge.exposeInMainWorld("adret", {
   accountability:{
     state:()=>invoke('accountability:state'),answer:value=>invoke('accountability:answer',value),savePreferences:value=>invoke('accountability:savePreferences',value),
     snooze:minutes=>invoke('accountability:snooze',minutes),resume:()=>invoke('accountability:resume'),grant:value=>invoke('accountability:grant',value),endException:id=>invoke('accountability:endException',id),
+    onPrompt:h=>on('accountability:prompt',h),onChanged:h=>on('accountability:changed',h),
   },
   focus: {
     wrapped:p=>invoke("focus:wrapped",p),
@@ -145,7 +147,8 @@ contextBridge.exposeInMainWorld("adret", {
     devices: (near) => invoke("fitness:devices", near),
     connect: (watch) => invoke("fitness:connect", watch),
     forget: () => invoke("fitness:forget"),
-    pause: (on) => invoke("fitness:pause", on),
+    share: (how) => invoke("fitness:share", how),
+    disconnect: () => invoke("fitness:disconnect"),
     sync: () => invoke("fitness:sync"),
     setOnWatch: (patch) => invoke("fitness:set-watch", patch),
     live: (on) => invoke("fitness:live", on),
@@ -355,7 +358,7 @@ contextBridge.exposeInMainWorld("adret", {
     setHour: (key, h) => invoke("notifier:setHour", key, h),
     setKindEnabled: (kind, on) => invoke("notifier:setKindEnabled", kind, on),
     setJournalCount: (count) => invoke("notifier:setJournalCount", count),
-    setMethod:mode=>invoke('notifier:setMethod',mode),
+    setMethod:mode=>invoke('notifier:setMethod',mode),openWindows:()=>invoke('notifier:openWindows'),
     test: () => invoke("notifier:test"),
     pause: (until) => invoke("notifier:pause", until),
     onNavGoto: (h) => on("nav:goto", h),

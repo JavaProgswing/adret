@@ -1,4 +1,5 @@
 import {Spot} from './ui/Art.jsx';
+import {SegmentedTabs} from './ui/ProductUI.jsx';
 import {sure} from '../lib/ask.js';
 import React, { useEffect, useState } from "react";
 import api from "../lib/api.js";
@@ -60,13 +61,13 @@ export default function ScheduleEditor() {
 
 // ────────────────────────────────────────────────────────────────────────────
 export function ImageImportModal({onClose,onImported}){
-  const dialog=React.useRef(null);
+  const dialog=React.useRef(null),file=React.useRef(null);
   const [image,setImage]=useState(''),[mode,setMode]=useState('rotation'),[rows,setRows]=useState([]);
-  const [busy,setBusy]=useState(''),[error,fail]=useState('');
+  const [busy,setBusy]=useState(''),[error,fail]=useState(''),[over,setOver]=useState(false);
   useEffect(()=>{const box=dialog.current;box.showModal();return()=>box.close();},[]);
-  async function pick(e){
-    const file=e.target.files[0];e.target.value='';
-    if(!file)return;
+  async function take(file){
+    if(!file||busy)return;
+    if(!file.type.startsWith('image/'))return fail('Choose a picture.');
     setBusy('Preparing image…');fail('');setImage('');setRows([]);
     try{
       if(file.size>20*1024*1024)throw Error('Select an image smaller than 20 MB.');
@@ -80,7 +81,7 @@ export function ImageImportModal({onClose,onImported}){
     }catch(e){fail(e.message);}finally{setBusy('');}
   }
   async function read(){
-    setBusy('Reading locally with Ollama…');fail('');
+    setBusy('Reading…');fail('');
     try{
       const r=await api.schedule.parseImages({mode,image:image.split(',')[1]});
       if(!r?.rows?.length)throw Error(r?.error||'No classes detected.');
@@ -97,26 +98,31 @@ export function ImageImportModal({onClose,onImported}){
   }
   const update=(i,k,v)=>setRows(old=>old.map((r,j)=>i===j?{...r,[k]:v}:r));
   const valid=rows.every(r=>r.day_order&&r.subject.trim()&&r.start_time&&r.start_time<r.end_time);
-  return <dialog className="adret-sheet import-sheet" ref={dialog} onCancel={onClose} aria-label="Import class schedule">
-    <div className="desk-row"><h2 className="fill">Import class schedule</h2><button className="ghost small" onClick={onClose} disabled={busy==='Saving…'}>Close</button></div>
-    {!rows.length&&<div className="desk-row">
-      <label className="fill">Schedule type<select aria-label="Schedule type" value={mode} onChange={e=>setMode(e.target.value)} disabled={!!busy}>
-        <option value="rotation">Day orders 1–5</option><option value="week">Monday–Sunday</option></select></label>
-      <label className="fill">Timetable image<input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" disabled={!!busy} onChange={pick}/></label>
-    </div>}
-    {image&&<img src={image} alt="Timetable to compare against the extracted rows" className="import-preview"/>}
-    {!rows.length?<div className="desk-row"><span className="fill subtle">Uses a local vision model. Your image stays on this computer.</span><button className="primary" disabled={!image||!!busy} onClick={read}>Read schedule</button></div>:<>
-      <div className="desk-row"><strong className="fill">Review classes · {rows.length}</strong>
-        <button className="ghost small" onClick={()=>setRows([])}>Start over</button>
-        <button className="ghost small" onClick={()=>setRows(r=>[...r,{...EMPTY,day_order:mode==='week'?6:1}])}>Add row</button></div>
+  const stage=rows.length?'check':image?'read':'pick';
+  return <dialog className="adret-sheet import-sheet" data-stage={stage} ref={dialog} onCancel={e=>busy==='Saving…'?e.preventDefault():onClose()} aria-label="Import classes"
+    onPaste={e=>{const pasted=e.clipboardData.files[0];if(stage!=='check'&&pasted){e.preventDefault();take(pasted);}}}>
+    <header><h2>{stage==='check'?rows.length+(rows.length===1?' class':' classes')+' found':'Import classes'}</h2>
+      {stage==='check'&&<button className="ghost small" onClick={()=>setRows(r=>[...r,{...EMPTY,day_order:mode==='week'?6:1}])}>Add row</button>}
+      <button className="ghost small icon-only" onClick={onClose} disabled={busy==='Saving…'} aria-label="Close">×</button></header>
+    {stage==='pick'&&<div className="course-drop" data-over={over||undefined} onDragOver={e=>{e.preventDefault();setOver(true);}} onDragLeave={()=>setOver(false)}
+      onDrop={e=>{e.preventDefault();setOver(false);take(e.dataTransfer.files[0]);}}>
+      <Spot name="calendar" title="Drop a picture of your timetable">or paste it here</Spot>
+      <button type="button" className="primary" onClick={()=>file.current.click()}>Choose a picture</button>
+      <input type="file" hidden ref={file} accept="image/png,image/jpeg,image/webp,image/bmp" disabled={!!busy} onChange={e=>{const picked=e.target.files[0];e.target.value='';take(picked);}}/></div>}
+    {image&&<img src={image} alt="Your timetable" className="import-preview"/>}
+    {stage==='read'&&<footer>
+      <SegmentedTabs label="Days in the timetable" value={mode} onChange={setMode} items={[{key:'rotation',label:'Day orders 1–5'},{key:'week',label:'Monday to Sunday'}]}/>
+      <button className="ghost" disabled={!!busy} onClick={()=>setImage('')}>Another picture</button>
+      <button className="primary" disabled={!!busy} onClick={read}>{busy||'Read it'}</button></footer>}
+    {stage==='check'&&<><div className="import-rows">
       {rows.map((r,i)=><div key={i} className="import-row">
         <select aria-label={'Day '+(i+1)} value={r.day_order} onChange={e=>update(i,'day_order',+e.target.value)}><option value={0}>Day…</option>{orders.filter(k=>mode==='week'?k>5:k<=5).map(k=><option value={k} key={k}>{days[k]}</option>)}</select>
-        {['subject','start_time','end_time','room','code'].map(k=><input key={k} aria-label={k+' '+(i+1)} placeholder={k[0].toUpperCase()+k.slice(1)} value={r[k]||''} type={k.includes('time')?'time':'text'} onChange={e=>update(i,k,e.target.value)}/>)}
-        <button aria-label={'Remove row '+(i+1)} className="ghost small" onClick={()=>setRows(old=>old.filter((_,j)=>j!==i))}>×</button>
-      </div>)}
-      <div className="desk-row"><small className="fill subtle">{valid?'Keeps existing classes and skips duplicates.':'Check the day, subject and times on each row.'}</small><button className="primary" disabled={!!busy||!valid} onClick={save}>Add to schedule</button></div>
+        {[['subject','Subject'],['start_time','Start'],['end_time','End'],['room','Room'],['code','Code']].map(([k,name])=><input key={k} aria-label={name+' '+(i+1)} placeholder={name} value={r[k]||''} type={k.includes('time')?'time':'text'} onChange={e=>update(i,k,e.target.value)}/>)}
+        <button aria-label={'Remove row '+(i+1)} className="ghost small icon-only" onClick={()=>setRows(old=>old.filter((_,j)=>j!==i))}>×</button>
+      </div>)}</div>
+      <footer><button className="ghost" disabled={!!busy} onClick={()=>setRows([])}>Read again</button>{!valid&&<small role="alert">Every row needs a day, a subject and times.</small>}<button className="primary" disabled={!!busy||!valid} onClick={save}>{busy||'Add to schedule'}</button></footer>
     </>}
-    {busy&&<p role="status">{busy}</p>}{error&&<p role="alert">{error}</p>}
+    {error&&<p role="alert">{error}</p>}
   </dialog>;
 }
 

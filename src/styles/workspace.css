@@ -3,7 +3,6 @@
 .ws-page h1 { font: 700 clamp(26px,3vw,38px)/1.2 var(--font-display); letter-spacing: -1.4px; margin: 10px 0 12px; }
 .ws-page h2 { font-size: 20px; line-height: 1.4; letter-spacing: -.5px; }
 .ws-page h3 { font-size: 17px; line-height: 1.5; }
-.ws-context-toggle { display: flex; gap: 10px; align-items: center; margin: 15px 0; color: var(--text-dim); font-size: 11px; }
 .ws-page p { line-height: 1.7; color: var(--text-dim); font-size: 13px; }
 .ws-card-actions,.ws-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ws-page button { cursor: pointer; font: 600 12px/1.5 var(--font-ui); border-radius: 9px; padding: 10px 15px; border: 1px solid transparent; background: var(--accent); color: #fff; box-shadow: none; transition: background .15s, border-color .15s; }
@@ -14,7 +13,6 @@
 .ws-page button:focus-visible,.ws-page input:focus-visible,.ws-page select:focus-visible,.ws-page textarea:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
 .ws-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ws-section-head h2 { margin-top: 0; }
-.ws-help { color: var(--text-dim); font-size: 12px!important; line-height: 1.7; }
 .ws-empty { padding: 26px 14px; margin: 16px 0; color: var(--text-dim); font-size: 13px; line-height: 1.8; border: 1px dashed var(--border); border-radius: 10px; text-align: center; }
 .ws-clock { font: 500 clamp(48px,5vw,68px)/1.4 var(--font-mono); letter-spacing: -3px; margin: 14px 0 0; color: var(--text); }
 .ws-page input,.ws-page textarea,.ws-page select { border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 12px/1.6 var(--font-ui); border-radius: 8px; padding: 10px 12px; max-width: 100%; min-width: 0; }
@@ -29,7 +27,6 @@
 .ws-scrim.ws-top-layer { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; box-sizing: border-box; }
 .ws-dialog { width: 520px; max-width: 100%; max-height: 88vh; overflow-y: auto; background: var(--bg-elev); color: var(--text); padding: 26px; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 80px #0006; }
 .ws-field { display: flex; flex-direction: column; gap: 7px; margin-top: 15px; color: var(--text-dim); font-size: 11px; }
-.ws-two-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media(max-width:760px) { .ws-page h1 { letter-spacing: -.8px; } .ws-clock { font-size: 56px; } .ws-scrim { padding: 12px; } .ws-dialog { padding: 20px; } }
 @media(prefers-reduced-motion:reduce) { .ws-page * { transition: none!important; scroll-behavior: auto!important; } }
 
@@ -41,15 +38,3 @@
 .ws-check-control:hover svg { opacity:.45; }
 .ws-page button.ws-check-control.is-checked { border-color:var(--ws-mint); background:var(--productive-soft); color:var(--ws-mint); }
 .ws-check-control.is-checked svg { opacity:1; }
-.ws-context-toggle { cursor:pointer; align-items:center; }
-.ws-schedule-settings { margin-bottom:24px; }
-.ws-schedule-settings > .ws-help { margin:12px 0; }
-.ws-window-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin:18px 0; }
-.ws-window-grid fieldset { display:flex; gap:12px; min-width:0; border:1px solid var(--border); border-radius:10px; padding:14px; }
-.ws-window-grid legend { font-size:11px; color:var(--text-dim); padding:0 6px; }
-.ws-window-grid label { display:flex; flex-direction:column; gap:7px; flex:1; font-size:11px; color:var(--text-dim); min-width:0; }
-.ws-window-grid input { width:100%; }
-.ws-break-list > div { display:flex; align-items:center; justify-content:space-between; gap:14px; border-top:1px solid var(--border); padding:14px 0; margin-top:14px; }
-.ws-break-list strong { display:block; font-size:12px; font-weight:500; }
-.ws-break-list small { display:block; font:10px var(--font-mono); color:var(--text-dim); margin-top:5px; }
-@media(max-width:760px) { .ws-window-grid { grid-template-columns:1fr; gap:12px; } }

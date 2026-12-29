@@ -11,7 +11,7 @@ function encode(value){
   // Unit tests use an in-memory SQLite database outside Electron.
   if(!process.versions.electron)return Buffer.from(text);
   const {safeStorage}=require('electron');
-  if(!safeStorage.isEncryptionAvailable())throw Error('Windows storage is unavailable');
+  if(!safeStorage.isEncryptionAvailable())throw Error('This system has no safe place for keys right now');
   return safeStorage.encryptString(text);
 }
 function decrypt(row){

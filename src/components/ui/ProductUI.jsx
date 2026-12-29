@@ -21,15 +21,17 @@ export function PageHeader({
   );
 }
 
-// Intrinsic-width tabs wrap safely. Arrow, Home and End keys move focus.
-export function SegmentedTabs({ items, value, onChange, label, className = "" }) {
+// Intrinsic-width tabs wrap safely. Arrow, Home and End keys move focus. With `inPlace` the page does not fade as a whole,
+// for a view that stays and moves its own parts.
+export function SegmentedTabs({ items, value, onChange, label, className = "", inPlace }) {
+  const change = inPlace ? (f) => f() : swap;
   const index = Math.max(0, items.findIndex((item) => item.key === value)), glide = useGlide(value);
   function onKey(event) {
     if (!["ArrowRight","ArrowLeft","Home","End"].includes(event.key)) return;
     event.preventDefault();
     const step = event.key === "ArrowRight" ? 1 : -1;
     const next = items[event.key==="Home"?0:event.key==="End"?items.length-1:(index + step + items.length) % items.length];
-    swap(()=>onChange(next.key));
+    change(()=>onChange(next.key));
     const control=event.currentTarget;
     requestAnimationFrame(() => control.querySelector('[aria-selected="true"]')?.focus());
   }
@@ -50,7 +52,7 @@ export function SegmentedTabs({ items, value, onChange, label, className = "" })
           tabIndex={value === item.key ? 0 : -1}
           className={(value === item.key ? "active " : "") + (item.tone ? "tone-" + item.tone : "")}
           title={item.detail || undefined}
-          onClick={() => { if (item.key !== value) swap(() => onChange(item.key)); }}
+          onClick={() => { if (item.key !== value) change(() => onChange(item.key)); }}
         >
           {item.icon && <span className="seg-icon" aria-hidden>{item.icon}</span>}
           <span>{item.label}</span>

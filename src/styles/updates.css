@@ -14,7 +14,7 @@
 .app .journal-helper,.app .contact-work{display:grid;gap:14px;padding:18px;border:1px solid var(--border);background:var(--bg-elev);border-radius:14px;min-width:0}
 .app .journal-helper{margin:10px 0 18px;background:color-mix(in srgb,var(--accent) 4%,var(--bg-elev))}
 .app .journal-helper .desk-row,.app .projects-board .desk-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
-.app .journal-helper small,.app .repo-digest small,.app .directory-entry small,.app .project-progress,.app .project-row small{font-size:12px;line-height:1.55;color:var(--text-dim)}
+.app .journal-helper small,.app .directory-entry small,.app .project-progress,.app .project-row small{font-size:12px;line-height:1.55;color:var(--text-dim)}
 .app .journal-helper label{display:inline-flex;align-items:center;gap:8px;font-size:13px}
 .app .journal-conversation{max-height:32vh;overflow:auto;overflow-wrap:anywhere}
 .app .journal-conversation:empty{display:none}
@@ -30,8 +30,6 @@
 .app .directory-entry .person-open{background:none;box-shadow:none;border:0;border-radius:4px;padding:0;margin:0;height:auto;min-height:0;min-width:0;white-space:normal;color:var(--text);text-align:left;font-size:14px;font-weight:550;line-height:1.5;overflow-wrap:anywhere}
 .app .directory-entry .person-open{display:flex;align-items:center;gap:12px;justify-content:flex-start}
 .app .directory-entry .person-open:hover strong{text-decoration:underline;text-underline-offset:3px}
-.app .repo-digest p{font-size:14px;line-height:1.55;overflow-wrap:anywhere;margin:5px 0 0}
-.app .repo-digest{padding:12px 14px;border-radius:10px;background:color-mix(in srgb,var(--accent) 7%,transparent);margin:12px 0}
 .app .contact-work .contact-form{margin:0;padding:0;border:none}
 .app .contact-work h2,.app .contact-work .contact-search{margin:0}
 .app .contact-work .follow-row{padding:4px 0 15px}

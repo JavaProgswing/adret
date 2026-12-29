@@ -23,7 +23,7 @@ How each part works, and how to set up the optional ones. For an overview see th
 
 - **Tasks**: type in the box to add one. Click a task to change its date, time, list, repeat, length, reminder, steps, notes, icon and colour. **Suggest steps** drafts steps with the local model. **Lists** renames, recolours, reorders and adds lists.
 - **Habits** repeat daily or on chosen days and keep a streak. **Interests** collects ideas for later.
-- **Schedule** shows seven days as a **Week** grid or an **Agenda**. **Add** makes a time block or a deadline. The menu beside it has time off, study hours and **Import from a picture**, which reads a timetable photo with a local vision model.
+- **Schedule** shows seven days as a **Week** grid or an **Agenda**. **Add** makes a time block or a deadline. The menu beside it has **Hours and time off**, for when you want to work and which days are free, and **Import from a picture**, which reads a photo of your timetable with a local vision model and lets you correct every row before it is added.
 
 LeetCode and Codeforces contests are added for you with a **Register** link. Rounds only for Division 1 are left out.
 
@@ -80,19 +80,20 @@ The rings are your last seven days, and a full ring is a day that reached the st
 - **Compare** lines everything up for 30 days, 3 months, a year or longer, and says what goes with what.
 - **Ask about it** takes the question to the [Assistant](#assistant).
 
-**Alerts** chooses what Adret may tell you: a walk that still fits before your next class, time for bed, a resting pulse above your usual, or a high pulse, high stress or low oxygen reading. Each limit shows how often it would have spoken up in the last 30 days. Alerts wait while you focus, except for pulse and oxygen, and stop at night. The PC and the phone share these switches and never say the same thing twice. A watch is not a medical device: feel unwell, see a doctor.
+**Alerts** belong to the device that measures them, so you find them under your watch and your phone in **Devices**: a walk that still fits before your next class, time for bed, a resting pulse above your usual, or a high pulse, high stress or low oxygen reading. Each limit shows how often it would have spoken up in the last 30 days. Alerts wait while you focus, except for pulse and oxygen, and stop at night. The PC and the phone share these switches and never say the same thing twice. A watch is not a medical device: feel unwell, see a doctor.
 
-Open **Devices** and choose your watch. One that is near is recognised by its name.
+**Devices** has a tile for each thing that brings numbers: your watch, your phone, a heart rate sensor and imported days. Click one to see what belongs to it. To add a watch, choose its name. One that is near is recognised.
 
-- **Through the phone** works with any watch whose app saves to Health Connect, on Android 14 or newer: Mi Fitness, Samsung Health, Garmin Connect, Google Health (Fitbit, Pixel Watch), Zepp (Amazfit), CMF, Oura, Whoop, Withings and more. Turn on Health Connect in that app, then open **Settings > Fitness** in Adret on the phone. The phone sends the days to the PC and shows what the PC read. **Older days > Bring in** also fetches what Health Connect has from before.
-- **Straight to this PC** is for Xiaomi and Redmi watches, once an hour over Bluetooth while they are near. Pairing in Windows is not needed. The watch answers only to someone who knows its key, which Mi Fitness has. Plug the phone in with [USB debugging](https://developer.android.com/studio/debug/dev-options) on and press **Connect**: Adret reads the key from the Mi Fitness log and tries it on the watch.
+- **Through the phone** works with any watch whose app saves to Health Connect, on Android 14 or newer: Mi Fitness, Samsung Health, Garmin Connect, Google Health (Fitbit, Pixel Watch), Zepp (Amazfit), CMF, Oura, Whoop, Withings and more. Turn on Health Connect in that app, then open **Settings > Fitness** in Adret on the phone. The phone sends the days to the PC and shows what the PC read. **Older days > Bring in** on the phone also fetches what Health Connect has from before.
+- **Straight to this PC** is for Xiaomi and Redmi watches, over Bluetooth while they are near. Pairing in Windows is not needed. The watch answers only to someone who knows its key, which Mi Fitness has. Plug the phone in with [USB debugging](https://developer.android.com/studio/debug/dev-options) on and press **Connect**: Adret reads the key from the Mi Fitness log and tries it on the watch.
   - No key found? Open Mi Fitness, let it sync the watch and try again, or paste the key yourself. [Gadgetbridge explains the other ways to get it](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/).
   - Removing the watch from Mi Fitness or resetting it makes a new key.
-  - A watch talks to one device at a time, and that is usually the phone. With **Pause Bluetooth on the phone meanwhile** ticked, Adret turns Bluetooth off on the plugged-in phone, reads the watch and turns it on again. Earphones drop out for that time. Some phones, such as OnePlus, do not allow that over the cable and show a question to tap instead. Without the cable, turn it off by hand, and on again afterwards.
-  - The hourly reading never touches the phone, so it only works while the watch is free. The time beside the tabs says how old its days are. Click it to read the watch now.
-  - **The watch measures** and **The watch buzzes for** are the watch's own settings. Something that is off there, such as stress or blood oxygen through the day, never reaches Adret, so the page says so once and can turn it on. Measuring more uses more of the watch's battery.
+  - A watch talks to one device at a time, so Adret takes turns with the phone. It connects, reads for a few seconds and lets go again, also of the link Windows keeps open by itself. When the phone has already sent the last hours, the PC leaves the watch alone. **Connection > Read the watch** changes that to every hour, or only when you ask.
+  - **Disconnect** hands the watch to the phone at once and keeps the PC away from it until you press **Connect**. The phone has the same switch under **Settings > Fitness**.
+  - **Pause Bluetooth on the phone** helps when the phone does not let go. When you press **Update** and the phone has the watch, Adret turns Bluetooth off on the plugged-in phone, reads the watch and turns it on again. Earphones drop out for that time. Some phones, such as OnePlus, do not allow that over the cable and show a question to tap instead.
+  - **Measuring** and **The watch buzzes for** are the watch's own settings. Something that is off there, such as stress or blood oxygen through the day, never reaches Adret, so the page says so once and can turn it on. Measuring more uses more of the watch's battery.
   - Days are only read, and the watch's own app still gets everything. Bands use another kind of connection, so take the phone for them. It is tested with a Redmi Watch 5 Lite. Other Xiaomi and Redmi watches speak the same language but are untried, so take the phone if one does not answer.
-- **Older days** reads the export of your Xiaomi account, which goes back to the first day of the watch. On the [Xiaomi account page](https://account.xiaomi.com/) choose **Privacy > Manage your data > Mi Fitness > Download**. The mail that follows has a link and a password. Choose the zip in Adret and type the password there. It is read on this PC.
+- **Imported days** reads the export of your Xiaomi account, which goes back to the first day of the watch. On the [Xiaomi account page](https://account.xiaomi.com/) choose **Privacy > Manage your data > Mi Fitness > Download**. The mail that follows has a link and a password. Choose the zip in Adret and type the password there. It is read on this PC.
   - For any other watch or app choose **Another app** and a CSV with one row for each day. The first row names the columns. Only `date` (2026-03-05) is needed, the rest can be any of `steps`, `km`, `miles`, `calories`, `asleep`, `awake at`, `sleep`, `deep`, `light`, `rem`, `awake`, `resting pulse`, `lowest pulse`, `highest pulse`, `average pulse`, `oxygen`, `stress` and `hrv`. Sleep needs `asleep` and `awake at`. A table fills gaps and never replaces what Xiaomi's export says.
 - **Heart rate sensor** shows the live pulse of a chest strap, or of a watch that shares it.
 
@@ -140,7 +141,7 @@ Pick a set or a topic, start the timer and log how it went. A solved problem ret
 **Study a repository**
 
 1. **Network > Explore**: search a topic, or choose one of your projects to find similar public ones.
-2. Open a result. **Overview** lists its main files in reading order.
+2. Open a result. **Overview** lists its main files in reading order. The menu on a project under **Continue studying** marks it as finished or removes it.
 3. **Study** shows one section at a time with an explanation. Use **Simpler**, **Ask** or **Test me**, and add a note if you want. **Got it, next** saves your place.
 4. **Ask** answers questions about the repository. Name a file and its code is read first.
 5. **Similar** finds public repositories like it and compares it with one of yours.
@@ -148,7 +149,7 @@ Pick a set or a topic, start the timer and log how it went. A solved problem ret
 
 Explanations need Ollama. Reading, notes and progress work without it. AI text can be wrong, so check it against the code.
 
-**Settings > Appearance** can hide Network from the sidebar. It also holds the four themes: Black for OLED screens, Dark, Light, and Paper, a warm page for reading. **Match Windows** switches between one dark and one light theme of your choice. The phone has the same four under **Settings > Theme**.
+**Settings > Appearance** can hide Network from the sidebar. It also holds the four themes: Black for OLED screens, Dark, Light, and Paper, a warm page for reading. **Match system** switches between one dark and one light theme of your choice. The phone has the same four under **Settings > Theme**.
 
 ## Search or add
 
@@ -175,7 +176,7 @@ Other shortcuts: **Ctrl+S** save, and in the built-in notes editor **Ctrl+N** ne
 
 Right-click the tray icon to see the current timer or next class, start focus on a task, add ten minutes, or pause notifications for one hour, three hours or until tomorrow. **Settings > Appearance > Keep running when I close the window** keeps it there.
 
-**Settings > Reminders** has a switch for each kind of notification and the hours they are allowed in.
+**Settings > Reminders** has a switch for each kind of notification and the hours they are allowed in. When notifications are off in Windows itself, Adret says so there and shows its own cards instead.
 
 ## Local AI
 
@@ -247,14 +248,14 @@ For another college, see [Make a plugin](PLUGINS.md).
 
 Everything is stored in `Documents\Adret\adret.sqlite`. If you used the app under its earlier name, version 1.43 renames the old folder and file the first time it starts. Nothing is copied or deleted.
 
-- **That file is not encrypted.** Journal entries, voice notes, notes, tasks, app activity and screen recaps can be read by any program or person with access to your Windows account. The journal passcode locks the page in Adret, not the file. Backups are plain copies too.
-- Assistant chats, **About you** and your Gemini key are encrypted with your Windows account.
-- Fitness data stays in that file and on your phone. The key of a watch is encrypted with your Windows account.
+- **That file is not encrypted.** Journal entries, voice notes, notes, tasks, app activity and screen recaps can be read by any program or person with access to your account on this PC. The journal passcode locks the page in Adret, not the file. Backups are plain copies too.
+- Assistant chats, **About you** and your Gemini key are encrypted with your account on this PC.
+- Fitness data stays in that file and on your phone. The key of a watch is encrypted with your account on this PC.
 - App activity is kept until you clear it in Settings. It holds the app, the times and the window title, which can name the page or file you had open. Titles of private windows, mail, chats, banking and sign-in pages are left out from version 1.40 on. Rows from earlier versions may still have them.
 - Your sync server receives data over HTTPS and stores it unencrypted. When the phone reaches the PC through it, those requests and answers are encrypted between the two. The server passes them on, cannot read them and does not store them. A phone that was linked through the server only, without a code from the PC, relies on the server being honest the first time.
 - The nearby link is not encrypted, so use it on networks you trust. Journal pages you open on the phone are the exception: they are encrypted on the way, which stops someone listening but not someone who can change the traffic.
 
-To protect the file if the PC is lost, turn on device encryption in Windows.
+To protect the file if the PC is lost, turn on disk encryption: device encryption in Windows, FileVault on a Mac, LUKS on Linux.
 
 Adret contacts these services, and only for the reason shown:
 
@@ -277,6 +278,22 @@ The journal is not sent to any AI unless you allow it in **Settings > AI & priva
 The microphone is used only when you start it: for voice notes, for screen recaps with sound, and for the optional clip recorder. That recorder saves nearby speech as files on your PC, so tell people before you use it.
 
 Make a copy in **Settings > Backups & about** before you move to another PC.
+
+## macOS and Linux
+
+Planner, tasks, focus timer, notes, journal, practice, Network, the local assistant, the phone link and fitness data from the phone are the same everywhere. These parts lean on the system:
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| App time, limits and protection | Yes | Yes. It asks once to read window titles, and without that it only knows the app | On X11, with `xprop` installed. On Wayland only apps that still use X11 are seen |
+| Other apps that are visible but not in front | Yes | No | No |
+| Reading a Xiaomi watch over Bluetooth | Yes | Through the phone | Through the phone |
+| Answer Lens, scanned PDFs, folder lock | Yes | No | No |
+| Getting Ollama from inside Adret | Yes | Download it yourself | Download it yourself |
+| Weather | Your place or a city | A city | A city |
+| Sound of the PC in a recap | Yes | No | No |
+
+The versions for macOS and Linux are new. GitHub starts them after every change, but nobody uses them every day like the Windows one. [Tell us](https://github.com/JavaProgswing/adret/issues) what does not work.
 
 ## For developers
 
@@ -306,4 +323,5 @@ npm run desktop:install  # test, build and update an installed Adret, with a bac
 
 - If `better-sqlite3` fails to load, run `npm run rebuild`.
 - Set `ADRET_DB_DIR` to an empty folder to try Adret without touching your own data.
-- App tracking, the overlay and the installer are for Windows. The interface may start on macOS or Linux, but that is not tested.
+- `npm run dist` builds for the system it runs on. A Mac can only be built for on a Mac. GitHub checks every push on Windows, macOS and Linux, and adds the macOS and Linux files when a release is published ([builds.yml](../.github/workflows/builds.yml)).
+- `node tools/try-start.cjs <program>` starts a build with an empty folder and says whether its first page appears.

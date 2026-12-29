@@ -1,0 +1,3 @@
+/* Code colours, wherever code is shown. */
+.t-c {color:var(--text-dim);font-style:italic}
+.t-k {color:light-dark(#8b2fa8,#d7a4ef)}.t-s {color:light-dark(#2b6a34,#a3d9a5)}.t-n {color:light-dark(#9a4a00,#f2b880)}.t-f {color:light-dark(#1f56a8,#9cc4f7)}.t-t {color:light-dark(#0b6b76,#86d6dd)}.t-a {color:light-dark(#8a3b1d,#f0c3a4)}

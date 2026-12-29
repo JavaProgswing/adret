@@ -13,6 +13,7 @@ let _Notification = null;       // injected from main.cjs (electron.Notification
 let _enabled = false;
 let _intervalRef = null;
 const alerts=require('./desktop-alert.cjs');
+const toasts=require('./windows-toasts.cjs');
 const POLL_MS=10000;
 let _popup=null;
 const method=()=>db.getSetting('notifications.method')||'auto';
@@ -60,19 +61,22 @@ function dispatch({title,body,kind,payload,actions,tag,ring,time},result){
       if(mine)try{require('electron').shell.beep();}catch{}
       return _popup({...display(),actions,tag,colors,...(db.getSetting('notifications.private')==='1'?{}:{ring,time})},click);
     }
-    if(mode!=='popup'){
+    // Windows says "shown" even while its own notifications are off, so that is asked first.
+    const off=mode!=='popup'&&toasts.state()!=='on';
+    if(off&&(mode==='windows'||!_popup))throw Error('Notifications are off in Windows.');
+    if(mode!=='popup'&&!off){
       try{return await alerts.windows(_Notification,display(),()=>click());}
       catch(error){if(mode==='windows'||!_popup||!allowed())throw error;}
     }
     return _popup({...display(),colors},()=>click());
   };
-  function finish(channel){
+  function finish(channel,error){
     last={ok:!!channel,channel,at:Date.now(),kind};
-    if(!channel)last.error='Alert failed. Try cards on screen under Notifications.';
+    if(!channel)last.error=error?.message||'The alert could not be shown.';
     try{db.setSetting('notifications.lastDelivery',JSON.stringify(last));}catch{}
     try{result?.(last);}catch(e){console.warn('[notifier.receipt]',e.message);}
   }
-  show().then(finish,()=>finish(null));
+  show().then(finish,e=>finish(null,e));
   return true;
 }
 function test(){

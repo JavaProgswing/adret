@@ -35,11 +35,12 @@ test("resolveInVault refuses escaping paths", () => {
   const vault = path.join(require("node:os").tmpdir(), "vault-x");
   assert.ok(md.resolveInVault(vault, "NOTES/Inbox").endsWith(path.join("vault-x", "NOTES", "Inbox.md")));
   assert.throws(() => md.resolveInVault(vault, "../outside.md"));
-  assert.throws(() => md.resolveInVault(vault, "..\\..\\Windows\\x"));
+  // Elsewhere a backslash is a letter like any other, so this stays inside the vault there.
+  if (path.sep === "\\") assert.throws(() => md.resolveInVault(vault, "..\\..\\Windows\\x"));
 });
 
 test("openUri encodes vault and file", () => {
-  assert.equal(md.openUri("C:\\Users\\me\\Documents\\Obsidian Vault", "NOTES/Inbox.md"),
+  assert.equal(md.openUri(path.join("some", "folder", "Obsidian Vault"), "NOTES/Inbox.md"),
     "obsidian://open?vault=Obsidian%20Vault&file=NOTES%2FInbox");
 });
 

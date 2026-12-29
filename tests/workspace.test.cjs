@@ -420,7 +420,7 @@ test('focus check-ins persist, stale updates are rejected and block reviews do n
 test('preload exposes focus guidance together with the existing emergency stop',async()=>{
   const vm=require('node:vm');let exposed;const calls=[];
   const electron={contextBridge:{exposeInMainWorld:(_name,value)=>{exposed=value;}},ipcRenderer:{invoke:(channel,...args)=>{calls.push(channel);return Promise.resolve({});},on(){},removeListener(){},send(){}}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../electron/preload.cjs'),'utf8'),{require:name=>{assert.equal(name,'electron');return electron;}});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../electron/preload.cjs'),'utf8'),{process,require:name=>{assert.equal(name,'electron');return electron;}});
   await exposed.focus.state();await exposed.focus.start({});await exposed.focus.checkIn({});await exposed.focus.review({});await exposed.focus.emergencyStop();
   assert.deepEqual(calls,['focus:state','focus:start','focus:checkIn','focus:review','focus:emergencyStop']);assert.equal(typeof exposed.focus.onStopped,'function');
 });
@@ -528,7 +528,7 @@ test('selected notes are explicit and work replies save to Notes only on request
 test('assistant preload exposes the privacy and conversation methods',async()=>{
   const vm=require('node:vm');let exposed;const calls=[];
   const electron={contextBridge:{exposeInMainWorld:(_name,value)=>{exposed=value;}},ipcRenderer:{invoke:(channel)=>{calls.push(channel);return Promise.resolve({});},on(){},removeListener(){},send(){}}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../electron/preload.cjs'),'utf8'),{require:()=>electron});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../electron/preload.cjs'),'utf8'),{process,require:()=>electron});
   await exposed.assistant.preferences();await exposed.assistant.savePreferences({});await exposed.assistant.chat({});await exposed.assistant.saveReply({});await exposed.assistant.cancel('id');await exposed.assistant.clear();
   assert.deepEqual(calls,['assistant:preferences','assistant:savePreferences','assistant:chat','assistant:saveReply','assistant:cancel','assistant:clear']);
 });
@@ -2243,4 +2243,35 @@ test('a track loses only the chosen item, and library items are safe',()=>{
   plan.importTracks(d,[{title:'Backend',kind:'learning',outcome:'',minutes:50,weekdays:[1],order:1,items:[item('b1','HTTP'),item('b2','Django')]}]);
   tidy.removeItem('b1');assert.equal(workspace.list().lanes[0].next_step,'Django');assert.throws(()=>tidy.removeItem('b1'),/library/);
   tidy.removeItem('b2');assert.equal(workspace.list().lanes[0].next_step,'');
+});
+test('a reminder becomes a card when Windows shows no notifications',async()=>{
+  fixture();const n=require('../electron/services/notifier.cjs'),toasts=require('../electron/services/windows-toasts.cjs');
+  const {EventEmitter}=require('node:events');let native=0,cards=0;
+  n.attach(class extends EventEmitter{static isSupported(){return true;}show(){native++;this.emit('show');}},async()=>{cards++;return 'popup';});
+  const switches=(all,own)=>toasts.refresh(async key=>key==='PushNotifications'?all:own,'win32');
+  try{
+    assert.equal(await switches(null,null),'on');assert.equal((await n.test()).channel,'windows');
+    assert.equal(await switches(0,null),'off');assert.equal((await n.test()).channel,'popup');
+    assert.equal(await switches(1,0),'app');assert.equal((await n.test()).channel,'popup');
+    assert.deepEqual([native,cards],[1,2]);
+    n.setMethod('windows');const refused=await n.test();
+    assert.equal(refused.ok,false);assert.match(refused.error,/off in Windows/);assert.equal(native,1);
+    assert.equal(await toasts.refresh(async()=>0,'linux'),'on');
+  }finally{await switches(null,null);}
+});
+test('a break waits for a locked block to end, and "Keep going" lasts a full stretch',t=>{
+  const {settings,db}=fixture();
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-10T15:00:00')});
+  Object.assign(settings,{'activity.tracking':'1','activity.nudgeAfterMin':'45'});
+  const a=require('../electron/services/attention.cjs'),c=require('../electron/services/accountability.cjs');
+  const start=+new Date(),live={started_at:new Date(start).toISOString(),category:'productive',planned_minutes:240,title:'Parser'};
+  db.getActiveTimer=()=>live;c.initialize();
+  let at=0,session=null;db.activeZenSession=()=>session;
+  const work=minutes=>{for(const until=at+minutes;at<until;at+=.5)a.sample({exe:'code',title:'Parser',category:'productive'},start+at*60000,0,60,live);return new Date(start+at*60000);};
+  let now=work(50);
+  session={mode:'locked',ends_at:new Date(+now+60000).toISOString()};assert.equal(c.due(now),null);
+  session=null;const rest=c.due(now);assert.equal(rest.type,'rest_prompt');
+  c.delivered(rest,now);c.respond({id:rest.id,action:'dismiss'},now);
+  now=work(25);assert.equal(c.due(now),null);
+  now=work(21);assert.equal(c.due(now)?.type,'rest_prompt');
 });

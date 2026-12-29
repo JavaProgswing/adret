@@ -2,6 +2,7 @@ const test=require('node:test');const assert=require('node:assert/strict');const
 const at=p=>path.join(__dirname,'../electron/services',p);
 const {list,run}=require(at('check-actions.cjs'));
 const {paint}=require(at('desktop-alert.cjs'));
+require(at('db.cjs')).activeZenSession=()=>null;
 function events(row){
   const said=[];
   require.cache[at('accountability.cjs')]={id:at('accountability.cjs'),filename:at('accountability.cjs'),loaded:true,
@@ -47,4 +48,19 @@ test('card colours accept hex only',()=>{
   const c=paint(JSON.stringify({bg:'#123456',text:'red;}</style>',main:'#abc'}),true);
   assert.equal(c.bg,'#123456');assert.equal(c.main,'#abc');assert.equal(c.text,'#eef0f6');
   assert.equal(paint('nope',false).bg,'#ffffff');
+});
+test('a locked block offers no break it could not give',()=>{
+  const db=require(at('db.cjs')),real=db.activeZenSession;
+  const session={mode:'locked',ends_at:new Date(Date.now()+60000).toISOString()};
+  db.activeZenSession=()=>session;
+  try{
+    const ids=()=>list({type:'drift_prompt',data:{}}).map(a=>a.id);
+    assert.deepEqual(ids(),['back','relevant']);
+    session.ends_at=new Date(Date.now()-1000).toISOString();assert.deepEqual(ids(),['back','relevant','break']);
+    session.ends_at=new Date(Date.now()+60000).toISOString();session.mode='strict';assert(ids().includes('break'));
+  }finally{db.activeZenSession=real;}
+});
+test('any check-in can be put off',async()=>{
+  const said=events({id:'a',type:'rest_prompt',data:{}}),h=hands();
+  await run('a','snooze',h);assert.deepEqual(said,['snooze']);assert.deepEqual(h.calls,[]);
 });

@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import api from '../../lib/api.js';
 import {Tile} from '../ui/Art.jsx';
-import {Row,Switch} from '../ui/Rows.jsx';
+import {Card,Row,Switch} from '../ui/Rows.jsx';
 import {DOING} from '../../lib/watches.mjs';
 import {useWatchStep} from '../../hooks/useWatchStep.js';
 
@@ -28,8 +28,8 @@ export function OffOnWatch({set,onChange}){
     <span role={state&&state!=='now'?'alert':undefined}>{state==='now'?doing:state||'Measuring more uses more of its battery.'}</span></div>
     <button type="button" className="ghost small" disabled={state==='now'} onClick={leave}>Leave off</button><button type="button" className="primary small" disabled={state==='now'} onClick={turnOn}>Turn on</button></section>;
 }
-/** What the watch measures and when it buzzes. It keeps this itself, so every app that reads the watch sees the same. */
-export default function WatchSettings({set,onChange}){
+/** What the watch `measures`, or what it `buzzes` for. It keeps this itself, so every app that reads the watch sees the same. */
+export function WatchSettings({what,set,onChange}){
   const doing=useDoing(),[wished,setWished]=useState({}),[error,setError]=useState('');
   async function save(key,value){
     setError('');setWished(w=>({...w,[key]:value}));
@@ -43,6 +43,6 @@ export default function WatchSettings({set,onChange}){
       ?<select aria-label={name} disabled={waits} value={value} onChange={e=>pick(e.target.value)}>{choices.map(([v,text])=><option key={v} value={v}>{text}</option>)}</select>
       :<Switch label={name} checked={value} disabled={waits} onChange={pick}/>}</Row>;
   });
-  const groups=[['The watch measures',rows(MEASURED)],['It buzzes for',rows(BUZZES)]].filter(([,all])=>all.length);
-  return groups.length>0&&<section className="set-card fit-on-watch">{error&&<p role="alert">{error}</p>}{groups.map(([name,all])=><div key={name}><h2>{name}</h2>{all}</div>)}</section>;
+  const all=rows(what==='buzzes'?BUZZES:MEASURED);
+  return all.length>0&&<Card title={what==='buzzes'?'The watch buzzes for':'The watch measures'}>{error&&<p role="alert">{error}</p>}{all}</Card>;
 }

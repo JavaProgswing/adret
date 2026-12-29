@@ -45,10 +45,6 @@
 .app .block-panel .fold-content {padding:4px 0 10px;}
 .app .block-panel .app-fold {border:0;}
 .app .block-panel> .app-fold {margin-top:12px;}
-.app .home-workspace .ws-schedule-settings,.schedule-time-off .ws-schedule-settings {margin:8px 0 22px;}
-.app .ws-schedule-settings .ws-window-grid {margin-top:12px;}
-.app .ws-schedule-settings :is(form,.ws-two-fields) {margin:8px 0;}
-.app .ws-schedule-settings .ws-help {margin-top:12px;}
 .app .planner-studio .page-heading {margin-bottom:14px;padding-bottom:14px;}
 .app .planner-input {display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 .app .planner-input .task-quick-add {display:flex;flex:1 1 300px;align-items:center;margin:0!important;padding:0!important;min-width:0;}

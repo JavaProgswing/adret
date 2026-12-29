@@ -122,7 +122,7 @@ export default function FirstSteps({go,lanes=[],act}){
     view:()=><><section><h1 tabIndex={-1}>{first?`Pick your view, ${first}`:'Pick your view'}</h1><p>It lives on Today and behind your timer, and follows the time of day.</p>
       <div className="hello-views" role="radiogroup" aria-label="View" onMouseLeave={()=>setPoint(null)}><button type="button" role="radio" aria-checked={prefs.mode==='daily'} onClick={()=>saveScenes({mode:'daily'})}><span className="hello-mix"><Glyph kind="spark" size={22}/></span><small>Fits my day</small></button>
         {VIEWS.map(k=><button type="button" role="radio" key={k} aria-checked={prefs.mode==='one'&&prefs.one===k} onMouseEnter={()=>setPoint(k)} onClick={()=>saveScenes({mode:'one',one:k})}><span><Scenery name={k} now={DUSK} share={.6} shape="card" shade={false}/></span><small>{NAME[k]}</small></button>)}</div>
-      <Pick label="Theme" value={mode} items={[['dark','Dark'],['light','Light'],['auto','Match Windows']]} onChange={m=>{setMode(m);chooseMode(m);}}/></section>
+      <Pick label="Theme" value={mode} items={[['dark','Dark'],['light','Light'],['auto','Match system']]} onChange={m=>{setMode(m);chooseMode(m);}}/></section>
       {nav({onGo:next()})}</>,
     aims:()=><><section><h1 tabIndex={-1}>What are you working on?</h1>
       <div className="hello-aims" onMouseLeave={()=>setPoint(null)}>{aims.map(l=><button type="button" key={l.id} aria-pressed={l.status==='active'} onMouseEnter={()=>setPoint(l.id)} onFocus={()=>setPoint(l.id)} onClick={()=>toggleAim(l)}>

@@ -339,6 +339,12 @@ internal fun MainActivity.openFitness(changed: () -> Unit = {}) {
             setOnClickListener { hapticTap(this); tap() }
         })
         row("Goal", "${Fitness.number(goal)} steps a day") { askGoal { changed(); draw() } }
+        Fitness.watch(this)?.let { w ->
+            val away = w.optBoolean("away")
+            row(w.optString("name"), if (away) "Let the PC read it" else "Disconnect from PC") {
+                scope.launch { runCatching { Fitness.share(this@openFitness, away) }.onFailure { android.widget.Toast.makeText(this@openFitness, "Your PC did not answer", android.widget.Toast.LENGTH_SHORT).show() }; draw() }
+            }
+        }
         if (Fitness.older(this) == false) row("Older days", "Bring in") { moreFitness { draw() } }
         if (Fitness.allowed(this) || Fitness.any(this)) row("Alerts", HealthAlerts.count(this).let { if (it == 0) "Off" else "$it on" }) { alerts = !alerts; draw() }
         if (alerts) sheet.body.addView(alertCard { draw() })

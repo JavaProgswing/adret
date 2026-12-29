@@ -33,7 +33,7 @@ const nap=ms=>new Promise(r=>setTimeout(r,ms));
  * its owner Android's question and waits up to a minute; `onAsk` is told. Returns what turns Bluetooth back on, which
  * answers 'on', 'soon' (the phone's own timer does it) or 'asked' (its owner does), or null when nothing was turned off.
  */
-async function restBluetooth({seconds=240,run=adb,onAsk,look=700,tries=80}={}){
+async function restBluetooth({seconds=240,run=adb,onAsk,stop,look=700,tries=80}={}){
   const paused=[],asked=[];
   for(const id of await phones(run)){
     // The timer runs even when the answer gets lost, so a phone that did not answer comes back by itself.
@@ -42,7 +42,7 @@ async function restBluetooth({seconds=240,run=adb,onAsk,look=700,tries=80}={}){
     else if(/^refused/m.test(said)){
       onAsk?.();await run(['-s',id,'shell',QUESTION('DISABLE')]).catch(()=>{});
       let off=false;
-      for(let i=0;i<tries&&!off;i++){await nap(look);off=(await run(['-s',id,'shell','settings get global bluetooth_on']).catch(()=>'')).trim()==='0';}
+      for(let i=0;i<tries&&!off&&!stop?.();i++){await nap(look);off=(await run(['-s',id,'shell','settings get global bluetooth_on']).catch(()=>'')).trim()==='0';}
       if(!off)throw Object.assign(Error('Bluetooth is still on on the phone, and the watch stays with it.'),{phoneOn:true});
       asked.push(id);
     }

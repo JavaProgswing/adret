@@ -16,7 +16,7 @@ export const SETTINGS_INDEX = [
   {tab:'schedule',label:'Import timetable from image',find:'Class schedule',keys:'college classes photo screenshot OCR timetable'},
   { tab: "general", label: "Theme presets", find: "Theme", keys: "appearance mode colour color dark light nord mocha midnight forest rose oled latte sand sky system windows" },
   { tab: "general", label: "High contrast", find: "High contrast", keys: "contrast readability oled" },
-  { tab: "general", label: "Start with Windows, tray", find: "Keep running", keys: "startup autostart tray minimize close window" },
+  { tab: "general", label: "Start when I sign in, tray", find: "Keep running", keys: "windows startup autostart tray minimize close window" },
   { tab: "accountability",section:"alerts", label: "Notifications", find: "Desktop notifications", keys: "notify reminders morning evening digest class deadline project practice alerts" },
   { tab: "focus", label: "Folder lock", find: "Folder lock", keys: "lock games folders unlock roadmap hold" },
   { tab: "focus", label: "Focus overlay", find: "Focus overlay", keys: "overlay hud pill always on top position fullscreen games video hide" },

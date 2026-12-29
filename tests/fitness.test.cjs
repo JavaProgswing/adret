@@ -192,7 +192,8 @@ test('a table fills gaps and leaves finer days alone',()=>{
 });
 test('the pause on the phone can be changed without connecting again',()=>{
   const had=settings['fitness.watch'];settings['fitness.watch']=JSON.stringify({address:MAC,name:'Watch',key:'x'});
-  assert.equal(fitness.setPause(false).watch.pause,false);assert.equal(fitness.setPause(true).watch.pause,true);assert.equal(fitness.overview().watch.ready,true);
+  assert.equal(fitness.share({pause:false}).watch.pause,false);assert.equal(fitness.share({pause:true}).watch.pause,true);
+  assert.equal(fitness.share({auto:'off'}).watch.auto,'off');assert.equal(fitness.share({auto:'sometimes'}).watch.auto,'off','an unknown choice changes nothing');assert.equal(fitness.overview().watch.ready,true);
   if(had===undefined)delete settings['fitness.watch'];else settings['fitness.watch']=had;
 });
 test('only believable values are stored and steps never go down',()=>{
@@ -291,12 +292,35 @@ test('while the phone rests, the watch gets time to answer, and its days come ov
   fitness._test.use({...w,connect:async(...a)=>{waits.push(a[2]);return w.connect(...a);}});
   const o=await fitness.connect({address:MAC,name:'Test watch',pause:true});
   assert.equal(said.join(),'rest,wake');assert.deepEqual(waits,[20],'one link, tried for as long as it may take');assert.ok(o.watch.ready&&o.watch.at&&o.watch.pause);
-  await fitness.sync({wait:2000});assert.equal(said.join(),'rest,wake,rest,wake','reading by hand does the same');
+  await fitness.sync({wait:2000});assert.equal(said.join(),'rest,wake','a free watch is read without asking the phone');assert.equal(waits.at(-1),0);
+  let taken=true;fitness._test.use({...w,connect:async(...a)=>{waits.push(a[2]);if(taken){taken=false;throw silent();}return w.connect(...a);}});
+  await fitness.sync({wait:2000});assert.equal(said.join(),'rest,wake,rest,wake','the phone lets go only when it has the watch');
   await fitness.sync({wait:2000,auto:true});assert.equal(said.length,4,'the hourly try leaves the phone alone');assert.equal(waits.at(-1),0,'and does not wait for the watch');
   fitness._test.use({...w,connect:async()=>{throw silent();}});
   await assert.rejects(fitness.sync({auto:true}));assert.equal(fitness.overview().watch.error,'','a watch that is with the phone is no error then');
   await assert.rejects(fitness.sync());assert.match(fitness.overview().watch.error,/did not answer/);assert.equal(said.at(-1),'wake','the phone is woken after a failure too');
   await assert.rejects(fitness.connect({address:MAC,pause:false}));assert.equal(said.length,6);
+});
+test('every reading ends the link, also the one Windows keeps, and Disconnect stops one that runs',async()=>{
+  fitness.forget();const w=fakeWatch({store:[summary(),minutes()]}),freed=[];let silentOnes=0;
+  fitness._test.usb({restBluetooth:async()=>null},20);
+  fitness._test.use({...w,drop:async mac=>{freed.push(mac);}});
+  await fitness.connect({address:MAC,key:KEY,name:'Test watch'});assert.equal(freed.length,1);
+  await fitness.sync({wait:2000});assert.deepEqual(freed,[MAC,MAC]);
+  // Nobody answers, so it would go on trying. Disconnect gives up at once and is no error.
+  fitness._test.use({...w,drop:async()=>{freed.push('again');},connect:(_m,on)=>new Promise((_ok,fail)=>{silentOnes++;on.stop(()=>fail(Object.assign(Error('Stopped.'),{stopped:true})));})});
+  const reading=fitness.sync();await new Promise(r=>setTimeout(r,20));
+  const o=await fitness.disconnect();await reading;
+  assert.equal(silentOnes,1);assert.ok(o.watch.away&&!o.watch.error&&!o.watch.busy);assert.equal(freed.at(-1),'again');
+  fitness._test.use(w);await fitness.sync({wait:2000});assert.equal(fitness.overview().watch.away,false,'reading by hand connects it again');
+});
+test('the watch is read unasked only while the phone brings nothing from it',()=>{
+  const now=Date.now(),wants=fitness._test.wants,w={key:'x',at:now-2*3600e3},today=fitness.overview({now:new Date(now)}).today,clear=()=>memory.exec("DELETE FROM fitness_days WHERE source='phone'");
+  clear();assert.equal(wants(w,now),true);assert.equal(wants({...w,at:now-600e3},now),false,'once an hour is enough');
+  fitness.save('phone',{[today]:{steps:900}},now);assert.equal(wants(w,now),true,'a phone counts steps on its own');
+  fitness.save('phone',{[today]:{steps:900,hr:{rest:60}}},now);assert.equal(wants(w,now),false,'a pulse can only come from the watch');
+  assert.equal(wants(w,now+4*3600e3),true,'and it is read again once the phone falls silent');
+  assert.equal(wants({...w,auto:'hourly'},now),true);assert.equal(wants({...w,auto:'off'},now+4*3600e3),false);assert.equal(wants({...w,away:true,auto:'hourly'},now),false);clear();
 });
 test('reading while the pulse is live uses the link that is open',async()=>{
   fitness.forget();let links=0;const w=fakeWatch({store:[summary(),minutes()]});
@@ -331,6 +355,13 @@ test('the page gets the last weeks in full, older days in short, and work next t
   assert.equal(o.days[0].strain[0].join(),'600,40');
   assert.equal(fitness.weeks(1,now)[0].today,true);assert.equal(fitness.one(day(400)).pulse.length,1);assert.equal(fitness.one('nonsense').steps,undefined);
   minutesOfWork=[];
+});
+test('the phone can take the watch back and give it to the PC again',async()=>{
+  fitness.forget();assert.equal(fitness.fromPhone({}).watch,null);
+  fitness._test.usb({restBluetooth:async()=>null},20);fitness._test.use(fakeWatch({store:[summary(),minutes()]}));await fitness.connect({address:MAC,key:KEY,name:'Test watch'});
+  assert.deepEqual(fitness.fromPhone({}).watch,{name:'Test watch',away:false});
+  assert.equal((await fitness.handOver({on:false})).watch.away,true);assert.equal(fitness.overview().watch.away,true);
+  assert.equal((await fitness.handOver({on:true})).watch.away,false);await new Promise(r=>setTimeout(r,80));assert.equal(fitness.overview().watch.away,false);
 });
 test('the phone shares its switches and learns the times of the classes',()=>{
   const at=Date.now()-1000,r=fitness.fromPhone({alerts:{stress:66,at},said:{move:at}},{classes:[{start_time:'09:00',end_time:'09:50',subject:'Networks'},{start_time:'10:00',end_time:'10:50',subject:'Off',override_status:'cancelled'}]});
