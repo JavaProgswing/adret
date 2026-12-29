@@ -137,9 +137,12 @@ object Scenes {
         return list.getString(((date.toEpochDay() + turn) % list.length()).toInt())
     }
 
+    /** The real sky when the weather is on, else clear on most days. Same picks as the desktop's weatherFor. */
     fun weather(c: Context, date: LocalDate, scene: Scene): String = when {
-        scene.weather == "none" -> ""
-        scene.weather.isNotEmpty() -> scene.weather
+        scene.weather == "none" && scene.key != "plain" -> ""
+        scene.weather.isNotEmpty() && scene.weather != "none" -> scene.weather
+        Weather.now(c) != null -> Weather.sky(c).takeIf { it != "clear" && it != "partly" }.orEmpty()
+        scene.key == "plain" -> ""
         scene.key in festive(c) -> ""
         else -> (date.toEpochDay() * 7919 % 100).let {
             val wet = if (date.monthValue in 6..9) 45 else 10
@@ -235,10 +238,17 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
         if (w == 0f || h == 0f) return
         val today = LocalDate.now()
         val s = Scenes.get(context, shown)
-        val hr = hour ?: LocalTime.now().let { it.hour + it.minute / 60f }
-        val real = when { hr < 5 || hr >= 20 -> "night"; hr < 8 -> "dawn"; hr < 17 -> "day"; else -> "dusk" }
+        val outdoors = Weather.now(context)
+        // By the clock of the place whose weather is shown, so the picture is dark when it is night there.
+        val zone = outdoors?.let { Weather.zone(it) } ?: java.time.ZoneId.systemDefault()
+        val hr = hour ?: LocalTime.now(zone).let { it.hour + it.minute / 60f }
+        // The real sunrise and sunset when they are known. Near the poles the usual hours are kept.
+        val sun = outdoors?.let { hourOf(it.optLong("rise"), zone) to hourOf(it.optLong("set"), zone) }?.takeIf { (up, down) -> down - up > 4 && up > 1.5f && down < 23 }
+        val first = sun?.first?.minus(.75f) ?: 5f
+        val last = sun?.second?.plus(.75f) ?: 20f
+        val real = when { hr < first || hr >= last -> "night"; hr < (sun?.first?.plus(1.25f) ?: 8f) -> "dawn"; hr < (sun?.second?.minus(1.25f) ?: 17f) -> "day"; else -> "dusk" }
         val phase = if (s.night) "night" else real
-        val way = if (s.night && real != "night") .55f else if (real == "night") ((hr + 4) % 24) / 9f else (hr - 5) / 15f
+        val way = if (s.night && real != "night") .55f else if (real == "night") ((hr - last + 24) % 24) / (24 - last + first) else (hr - first) / (last - first)
         val moving = lively && Motion.on && isShown && SystemClock.uptimeMillis() < restAt
         val t = if (lively && Motion.on) SystemClock.uptimeMillis() % 3_600_000 / 1000f else 2.2f
 
@@ -255,9 +265,13 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
         val small = w < 170 * d
         val unit = max(w / if (small) 330f else 430f, h / 480f)
         val right = if (s.key == "desk") 1022f else if (small) 1000f else if (w / unit < 400) 960f else 1000f
-        // Rain hides the sun, the moon and the stars.
-        val rain = scene == null && peek == null && Scenes.weather(context, today, s) == "rain"
-        if (rain) { set(if (phase == "night") 0xFF141D38.toInt() else 0xFF4A5875.toInt(), .6f); canvas.drawRect(0f, 0f, w, h, paint) }
+        // Rain, clouds and fog hide the sun, the moon and the stars.
+        val outside = if (scene == null && peek == null) Scenes.weather(context, today, s) else ""
+        val rain = outside in setOf("rain", "thunder", "clouds", "fog")
+        if (rain) {
+            set(if (phase == "night") 0xFF141D38.toInt() else if (outside == "fog") 0xFF8A97B1.toInt() else 0xFF4A5875.toInt(), when (outside) { "thunder" -> .76f; "rain" -> .6f; else -> .42f })
+            canvas.drawRect(0f, 0f, w, h, paint)
+        }
         if (phase == "night" && !rain) stars.forEachIndexed { i, p ->
             set(Color.WHITE, .45f + .4f * sin(t * 1.7f + i))
             canvas.drawCircle(p[0] * w, p[1] * h, p[2] * d, paint)
@@ -296,7 +310,7 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
         }
         canvas.restore()
         if (layered != -1) canvas.restoreToCount(layered)
-        weather(canvas, if (scene == null && peek == null) Scenes.weather(context, today, s) else "", w, h, t)
+        weather(canvas, outside, w, h, t)
         if (shade) {
             paint.alpha = 255
             paint.shader = LinearGradient(0f, 0f, w * .7f, 0f, 0x990A1230.toInt(), 0x000A1230, Shader.TileMode.CLAMP)
@@ -347,8 +361,32 @@ class DayScene(context: Context, private val radius: Int = 18, private val shade
         if (moved) c.restore()
     }
 
+    private fun hourOf(at: Long, zone: java.time.ZoneId) = java.time.Instant.ofEpochMilli(at).atZone(zone).let { it.hour + it.minute / 60f }
+
     private fun weather(c: Canvas, kind: String, w: Float, h: Float, t: Float) {
-        if (kind.isEmpty()) return
+        if (kind.isEmpty() || kind == "clouds") return
+        if (kind == "fog") {
+            // Soft bands that drift across the land.
+            floatArrayOf(.52f, .7f, .86f).forEachIndexed { i, at ->
+                val y = h * at; val tall = h * .15f
+                paint.style = Paint.Style.FILL
+                paint.shader = LinearGradient(0f, y - tall, 0f, y + tall, intArrayOf(0x00DFE6F3, 0x7ADFE6F3, 0x00DFE6F3), null, Shader.TileMode.CLAMP)
+                paint.alpha = (255 * (.62f + .3f * sin(t / 7f + i * 2))).toInt()
+                c.drawRect(0f, y - tall, w, y + tall, paint)
+            }
+            paint.shader = null
+            return
+        }
+        if (kind == "thunder") {
+            val flash = t % 11f
+            if (flash in 6f..6.12f || flash in 6.24f..6.42f) {
+                val x = w * .72f; val y = h * .16f; val u = h / 150f
+                set(0xFFFFF3B8.toInt(), .95f)
+                c.drawPath(Path().apply { moveTo(x, y); lineTo(x - 14 * u, y + 30 * u); lineTo(x - 3 * u, y + 30 * u); lineTo(x - 11 * u, y + 58 * u); lineTo(x + 14 * u, y + 21 * u); lineTo(x + 3 * u, y + 21 * u); lineTo(x + 12 * u, y); close() }, paint)
+            }
+            weather(c, "rain", w, h, t)
+            return
+        }
         drops.forEachIndexed { i, p ->
             val y = ((p[1] + t / ((if (kind == "rain") 1.1f else 9f) * p[2])) % 1.08f - .04f) * h
             val x = p[0] * w + (if (kind == "rain") 0f else sin(t * .7f + i) * 9 * d)

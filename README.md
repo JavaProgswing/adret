@@ -28,6 +28,7 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 - **Notes and Journal**: works with an Obsidian vault or on its own. The journal can be locked with a passcode.
 - **Assistant**: plans your day, answers from your notes and changes your tasks. It runs on your PC through [Ollama](https://ollama.com).
 - **Practice and Progress**: LeetCode and Codeforces practice with spaced reviews, weekly numbers, points and streaks.
+- **Fitness**: steps, sleep and heart rate from your phone's Health Connect, or straight from a Xiaomi or Redmi watch.
 - **Network**: follow what friends build and solve, and study a public repository section by section.
 
 | | |
@@ -36,6 +37,7 @@ Your data stays in one SQLite file on your PC. There is no account and no teleme
 | ![App activity](docs/screenshots/activity.webp) | ![Schedule](docs/screenshots/schedule.webp) |
 | ![Session history](docs/screenshots/history.webp) | ![Light theme](docs/screenshots/today-light.webp) |
 | ![Assistant](docs/screenshots/assistant.webp) | ![Notes](docs/screenshots/notes.webp) |
+| ![Fitness](docs/screenshots/fitness.webp) | ![Weather on Today](docs/screenshots/weather.webp) |
 
 ### On your phone
 

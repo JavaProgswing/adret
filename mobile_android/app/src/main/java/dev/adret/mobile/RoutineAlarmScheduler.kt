@@ -119,7 +119,7 @@ object RoutineAlarmScheduler {
     fun describeDays(alarm: CustomAlarm): String = when {
         alarm.once -> "once"
         alarm.days.isEmpty() || alarm.days.size == 7 -> "daily"
-        else -> alarm.days.sorted().joinToString(" ") {
+        else -> alarm.days.sorted().joinToString(", ") {
             java.time.DayOfWeek.of(it).name.take(3).lowercase().replaceFirstChar(Char::uppercase)
         }
     }
@@ -143,7 +143,7 @@ object RoutineAlarmScheduler {
         // minutes late defeats the point.
         val show = PendingIntent.getActivity(
             context, req + 100,
-            Intent(context, MainActivity::class.java),
+            MainActivity.opened(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         alarm.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pending)
@@ -164,7 +164,7 @@ object RoutineAlarmScheduler {
         // Loud vs quiet is decided at fire time, not here.
         val show = PendingIntent.getActivity(
             context, requestCode + 100,
-            Intent(context, MainActivity::class.java),
+            MainActivity.opened(context),
             flags,
         )
         alarm.setAlarmClock(
@@ -373,7 +373,7 @@ object RoutineNotificationBridge {
             manager.createNotificationChannel(channel)
         }
 
-        val openIntent = Intent(context, MainActivity::class.java)
+        val openIntent = MainActivity.opened(context)
         val pending = PendingIntent.getActivity(
             context,
             7201,
@@ -435,7 +435,7 @@ object RoutineNotificationBridge {
         val mins = store.wakePreReminderMinutes
         val open = PendingIntent.getActivity(
             context, 7205,
-            Intent(context, MainActivity::class.java),
+            MainActivity.opened(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val skip = PendingIntent.getBroadcast(

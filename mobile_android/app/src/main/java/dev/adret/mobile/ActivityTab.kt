@@ -27,7 +27,8 @@ private const val APPS = 7
 
 /** One subject at a time: the timer, the days behind you, the phone, or the points. */
 class ActivityTab(private val a: MainActivity) {
-    private var page = "Focus"
+    var page = "Focus"
+        private set
     private var numbers: LinearLayout? = null
     private var points: LinearLayout? = null
     private var phone: LinearLayout? = null
@@ -87,13 +88,16 @@ class ActivityTab(private val a: MainActivity) {
     fun loadRecaps() {
         val box = recapBox ?: return
         if (a.unlinked) return
+        if (box.childCount == 0) box.addView(a.label("Loading…", 14f, a.faint, false).apply { setPadding(a.dp(4), a.dp(8), 0, a.dp(8)) })
         a.scope.launch {
-            val rows = runCatching { a.client().recall(30) }.getOrNull()
             val live = runCatching { a.client().recallLive() }.getOrNull()
             recapLive?.apply {
                 visibility = if (live?.active == true) View.VISIBLE else View.GONE
                 text = "Recording on your PC" + live?.task?.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
             }
+        }
+        a.scope.launch {
+            val rows = runCatching { a.client().recall(30) }.getOrNull()
             recapClear?.visibility = if (rows.isNullOrEmpty()) View.GONE else View.VISIBLE
             box.removeAllViews()
             when {
@@ -143,8 +147,8 @@ class ActivityTab(private val a: MainActivity) {
 
     private fun confirmClear(): Unit = with(a) {
         if (store.token.isNullOrBlank()) { statusText.text = "Pair first to manage recaps."; return@with }
-        android.app.AlertDialog.Builder(this).setTitle("Clear all recaps?").setMessage("This deletes them on every device and cannot be undone.")
-            .setPositiveButton("Clear") { _, _ -> runTask("Clearing recaps…") { client().clearRecalls(); loadRecaps(); statusText.text = "All recaps cleared." } }
+        android.app.AlertDialog.Builder(this).setTitle("Delete all recaps?").setMessage("They are deleted on your PC too, and can't be brought back.")
+            .setPositiveButton("Delete") { _, _ -> runTask("Deleting recaps…") { client().clearRecalls(); loadRecaps(); statusText.text = "All recaps deleted." } }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -356,7 +360,7 @@ class ActivityTab(private val a: MainActivity) {
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(label("$total of $goal points", 18f, textColor, true))
-                    addView(space(8)); addView(thinBar(total.toFloat() / goal, amber)); addView(space(8))
+                    addView(space(8)); addView(thinBar(total.toFloat() / goal, if (total >= goal) green else accent)); addView(space(8))
                     addView(label("${span - into} to level ${level.optInt("level", 1) + 1}", 13f, muted, false))
                 }, LinearLayout.LayoutParams(0, WRAP, 1f))
             })
@@ -406,7 +410,7 @@ class ActivityTab(private val a: MainActivity) {
                 badges.sortedByDescending { it.optBoolean("earned") }.chunked(3).forEachIndexed { r, row ->
                     addView(LinearLayout(context).apply {
                         row.forEachIndexed { i, b -> addView(badge(b), LinearLayout.LayoutParams(0, MATCH, 1f).also { if (i > 0) it.marginStart = dp(8) }) }
-                        repeat(3 - row.size) { addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).also { it.marginStart = dp(8) }) }
+                        repeat(3 - row.size) { addView(View(context), LinearLayout.LayoutParams(0, MATCH, 1f).also { it.marginStart = dp(8) }) }
                     }, LinearLayout.LayoutParams(MATCH, WRAP).also { if (r > 0) it.topMargin = dp(8) })
                 }
             })

@@ -35,6 +35,8 @@ class WellbeingSyncWorker(
         // killed it; this periodic tick is the background safety net.
         ZenWatchService.ensure(applicationContext)
 
+        runCatching { PhoneLimits(applicationContext).follow() }
+
         // Refresh deadline schedules even when usage sharing is disabled.
         // Tasks are account data, not Digital Wellbeing telemetry.
         if (store.taskRemindersEnabled) {
@@ -94,10 +96,9 @@ class WellbeingSyncWorker(
         val rangeText = "${fmt.format(java.util.Date(latestEnd))}-${fmt.format(java.util.Date(now))}"
         val open = PendingIntent.getActivity(
             applicationContext, 7601,
-            Intent(applicationContext, MainActivity::class.java)
+            MainActivity.opened(applicationContext)
                 .putExtra(MainActivity.EXTRA_GAP_START, latestEnd)
-                .putExtra(MainActivity.EXTRA_GAP_END, now)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                .putExtra(MainActivity.EXTRA_GAP_END, now),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

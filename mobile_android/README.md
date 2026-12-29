@@ -13,6 +13,7 @@ The phone app of [Adret](../README.md). It works on its own or linked to your PC
 - **Notes**: write on the phone, and read, edit and ask the notes on your PC.
 - **Journal**: write or record an entry. Past entries need your PIN, and those on your PC its passcode. **Talk it through** is a private chat, answered by the model on a linked PC.
 - **Activity**: focus blocks, past days, time you forgot to track, screen time with daily limits, points and streaks.
+- **Fitness and weather**: steps, sleep and heart rate from Health Connect (Android 14 or newer) with alerts you choose, and the sky outside in the picture on Today.
 
 Changes made offline are kept and sent when the connection returns.
 

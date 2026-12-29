@@ -1,0 +1,348 @@
+/* The Fitness page. */
+/* A week of rings. */
+.app .fit-week{display:grid;grid-template-columns:32px repeat(7,1fr) 32px;align-items:center;margin:0 0 14px}
+.app .fit-week>.ghost{min-width:0;padding:0;height:32px}
+.app .fit-week .fit-ring{all:unset;display:grid;justify-items:center;gap:6px;justify-self:center;padding:7px 12px 8px;border-radius:12px;cursor:pointer;color:var(--text-dim);font-size:13px;transition:background .16s}
+.app .fit-ring:hover{background:var(--hover)}
+.app .fit-ring[aria-pressed=true]{background:var(--accent-soft);color:var(--text)}
+.app .fit-ring:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.app .fit-ring svg{width:46px;height:46px}
+.app .fit-ring circle{fill:none;stroke:var(--border-strong);stroke-width:4;opacity:.6}
+.app .fit-ring circle+circle{stroke:var(--accent);opacity:1;stroke-linecap:round;transform:rotate(-90deg);transform-origin:center;animation:ring-fill .7s cubic-bezier(.3,.7,.3,1) both}
+.app .fit-ring[data-met] circle+circle{stroke:var(--productive)}
+.app .fit-ring text{fill:var(--text);font:600 14px var(--font-ui);text-anchor:middle;dominant-baseline:central}
+.app .fit-ring[data-none] text{fill:var(--text-dim)}
+@keyframes ring-fill{from{stroke-dasharray:0 1}}
+/* Reading the watch: how old its days are, small and before the tabs, so they stay put while its words change. */
+.app .fitness-page .page-title-actions{order:-1}
+.app .fitness-page .fit-read{display:inline-flex;align-items:center;gap:6px;min-width:0;height:32px;min-height:0;padding:0 10px;border-color:transparent;background:none;color:var(--text-dim);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.app .fitness-page .fit-read:not(:disabled):hover{background:var(--hover);color:var(--text)}
+.app .fit-read i{display:grid}
+.app .fit-read:not(:disabled):hover i{transform:rotate(60deg);transition:transform .3s cubic-bezier(.3,.7,.3,1)}
+.app .fit-read:disabled{opacity:1}
+.app .fit-read[data-state=busy] i{animation:fit-turn 1.1s linear infinite}
+.app .fit-read[data-state=done] i{color:var(--productive)}
+.app .fitness-page .fit-read[data-state=bad]{color:var(--bad)}
+
+/* Alerts: what each would be about today, and for a reading its limit on a line. */
+.app .fitness-page .fit-alerts{margin:0 0 14px!important;padding:14px 18px 6px!important}
+.app .fit-alerts>header{min-height:30px;margin:0 0 2px}
+.app .fit-alert{display:grid;grid-template-columns:auto minmax(190px,1.1fr) minmax(130px,1fr) 118px auto;align-items:center;gap:14px;padding:12px 0}
+.app .fit-alert:not(:has(.fit-level)){grid-template-columns:auto 1fr auto}
+.app .fit-alert+.fit-alert{border-top:1px solid var(--divider)}
+.app .fit-alert b{display:block;font-size:14.5px;font-weight:600}
+.app .fit-alert small{display:block;margin-top:1px;font-size:13px;color:var(--text-dim)}
+.app .fit-alert>span:not(.tile){font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.app .fit-alert>span small{font-weight:400}
+.app .fit-alert[data-off] :is(b,.fit-level,div+span){opacity:.6}
+.app .fit-key-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--text)}
+.app .fit-level{position:relative;height:26px}
+.app .fit-level::before,.app .fit-level::after{content:"";position:absolute;top:10px;height:6px;border-radius:3px}
+.app .fit-level::before{inset-inline:0;background:var(--border-strong);opacity:.6}
+.app .fit-level::after{left:var(--at);right:0;background:color-mix(in srgb,var(--bad) 55%,var(--bg-elev))}
+.app .fit-level[data-below]::after{left:0;right:calc(100% - var(--at))}
+.app .fit-level i{z-index:1;position:absolute;top:9px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--text);box-shadow:0 0 0 2px var(--bg-elev)}
+.app .fit-level input[type=range]{z-index:2;position:absolute;top:0;left:calc(var(--from) - 9px);width:calc(var(--to) - var(--from) + 18px);height:26px;margin:0;padding:0;appearance:none;border:0;background:none;cursor:pointer}
+.app .fit-level input::-webkit-slider-runnable-track{height:26px;background:none}
+.app .fit-level input::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:4px;border:2px solid var(--bg-elev);border-radius:50%;background:var(--accent);transition:transform .14s}
+.app .fit-level input:not(:disabled):hover::-webkit-slider-thumb{transform:scale(1.15)}
+.app .fit-level input:focus-visible{outline:0}
+.app .fit-level input:focus-visible::-webkit-slider-thumb{outline:2px solid var(--accent);outline-offset:2px}
+.app .fit-level input:disabled{cursor:default}
+.app .fit-level input:disabled::-webkit-slider-thumb{background:var(--border-strong)}
+@media (max-width:1000px){.app .fit-alert:has(.fit-level){grid-template-columns:auto 1fr 118px auto}.app .fit-alert .fit-level{grid-row:2;grid-column:2/-1}}
+
+/* Devices: the watch first, what opens below it, then the other ways. */
+.app .fit-devices{display:grid;gap:14px}
+.app .fitness-page .fit-devices>*{margin:0!important}
+/* Every source is one row: what it is, how it stands, what to do. */
+.app .fitness-page .fit-way{display:flex;align-items:center;gap:14px;min-height:70px;margin:0!important;padding:12px 18px!important}
+.app .fit-way>div{flex:1;min-width:0}
+.app .fit-way h2{margin:0;font-size:14.5px}
+.app .fit-way p{margin:1px 0 0;font-size:13.5px;line-height:1.45;color:var(--text-dim)}
+.app .fit-way>button{flex:none}
+.app .fit-devices [role=alert]{color:var(--bad)}
+.app .fitness-page .fit-watch{gap:18px;padding:16px 18px 16px 22px!important}
+.app .fit-watch h2{font-size:17px;letter-spacing:-.01em}
+.app .fit-charge{display:flex;align-items:center;gap:8px;margin-right:8px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.app .fit-battery{position:relative;display:block;width:26px;height:13px;padding:2px;box-sizing:border-box;border:1.5px solid var(--text-dim);border-radius:4px}
+.app .fit-battery::after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:4px;border-radius:0 1px 1px 0;background:var(--text-dim)}
+.app .fit-battery i{display:block;height:100%;border-radius:1.5px;background:var(--productive)}
+.app .fit-battery[data-low] i{background:var(--bad)}
+.app .watch-face{flex:none;width:66px;height:88px}
+.watch-strap{fill:color-mix(in srgb,var(--text) 13%,var(--bg-elev))}
+.watch-case{fill:color-mix(in srgb,var(--text) 34%,var(--bg-elev))}
+.watch-glass{fill:#070a11}
+.watch-way,.watch-done{fill:none;stroke-width:6;transform:rotate(-90deg);transform-origin:66px 88px}
+.watch-way{stroke:#ffffff1f}
+.watch-done{stroke:#8fb0f2;stroke-linecap:round;transition:stroke-dasharray .7s cubic-bezier(.3,.7,.3,1)}
+.watch-face[data-busy] .watch-done{animation:watch-turn 1.3s linear infinite}
+.watch-face[data-off] .watch-done{stroke:none}
+.watch-face text{text-anchor:middle;font-family:var(--font-ui);font-variant-numeric:tabular-nums}
+.watch-time{fill:#fff;font-size:23px;font-weight:600;letter-spacing:-.02em}
+.watch-face[data-off] .watch-time{fill:#ffffff80}
+.watch-steps{fill:#ffffffb8;font-size:13px}
+@keyframes watch-turn{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
+
+.app .fitness-page .fit-panel{display:grid;gap:14px;margin:0!important;padding:16px 18px 18px!important}
+.app .fit-panel>.settings-toggle-row{padding:0;border:0}
+.app .fitness-page .fit-on-watch{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px 44px;padding:16px 18px 8px!important}
+.app .fit-on-watch>[role=alert]{grid-column:1/-1;margin:0}
+.app .fit-on-watch h2{margin:0 0 4px;font-size:14.5px}
+.app .fit-panel>header{min-height:0;margin:0}
+.app .fit-panel>header h2{font-size:14.5px;margin:0}
+.app .fit-panel>.segmented{justify-self:start}
+.app .fit-panel>p{margin:0;font-size:14px;color:var(--text-dim)}
+.app .fit-table{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
+.app .fit-table table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.app .fit-table :is(th,td){padding:8px 14px;text-align:left;font-weight:400}
+.app .fit-table th{font-weight:600}
+.app .fit-table td{border-top:1px solid var(--border);color:var(--text-dim)}
+.app .fit-panel form{display:grid;gap:14px;margin:0}
+.app .fit-panel .block-actions{margin:2px 0 0}
+/* Numbered steps on a line. A finished one is ticked, the one being worked on turns. */
+.app .fit-steps{display:grid;gap:0;margin:0;padding:0;list-style:none;font-size:14px;line-height:1.5}
+.app .fit-steps li{position:relative;display:grid;grid-template-columns:26px 1fr auto;gap:12px;padding-bottom:14px}
+.app .fit-steps li>small{align-self:start;font:13px/26px var(--font-ui);font-variant-numeric:tabular-nums;color:var(--text-dim)}
+.app .fit-steps li:last-child{padding-bottom:0}
+.app .fit-steps li:not(:last-child)::before{content:"";position:absolute;left:12.5px;top:28px;bottom:2px;width:1px;background:var(--border-strong)}
+.app .fit-steps li>i{display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;border:1px solid var(--border-strong);border-radius:50%;font:600 12.5px/1 var(--font-ui);color:var(--text-dim)}
+.app .fit-steps li>div{align-self:center;min-width:0;color:var(--text)}
+.app .fit-steps b{font-weight:600}
+.app .fit-steps [data-state=done]>i{border-color:transparent;color:var(--accent-strong);background:var(--accent-soft)}
+.app .fit-steps [data-state=now]>i{border-width:2px;border-top-color:var(--accent);animation:fit-turn .8s linear infinite}
+.app .fit-steps [data-state=bad]>i{border-color:var(--bad);color:var(--bad)}
+.app .fit-steps p[role=alert]{margin:3px 0 0;font-size:13.5px;color:var(--bad)}
+@keyframes fit-turn{to{transform:rotate(1turn)}}
+.app .fit-key{display:grid;gap:7px;max-width:380px;margin:0}
+.app .fit-key input{width:100%;margin:0}
+.app .fit-key small{font-size:12.5px;color:var(--text-dim)}
+.app .fit-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.5px;color:var(--text-dim)}
+.app .fit-pick label{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--border);border-radius:9px;color:var(--text);cursor:pointer}
+.app .fit-pick label:has(:checked){border-color:var(--accent);background:var(--accent-soft)}
+.app .fit-pick label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.app .fit-brands input{position:absolute;opacity:0;pointer-events:none}
+.app .fit-brands label{position:relative;transition:background .16s,border-color .16s}
+.app .fit-brands label:hover{background:var(--hover)}
+
+.app .fitness-page .fit-hero{position:relative;overflow:hidden;display:flex;align-items:flex-start;justify-content:space-between;min-height:188px;margin:0 0 14px;padding:18px 20px;border-radius:14px;isolation:isolate;color:#fff;background:linear-gradient(#1c3a72,#4a78be 70%,#8fb4e6)!important}
+.app .fit-hero div>p:first-child{margin:0 0 5px;font-weight:600}
+.app .fit-hero strong{display:block;font:600 34px/1.05 var(--font-ui);letter-spacing:-.025em;text-shadow:0 1px 8px #0a123066}
+.app .fit-hero p{margin:5px 0 0;font-size:14px;color:#ffffffe6;text-shadow:0 1px 6px #0a123080}
+.app .fit-hero p :is(button,input){font-size:14px;font-weight:600}
+.app .fit-hero p button{padding:0;color:#fff!important;text-decoration:underline dotted #ffffff8c;text-underline-offset:3px}
+.app .fit-hero p input{width:92px;min-height:28px;padding:2px 8px;color:#fff;background:#0c173ab8;border-color:#ffffff40}
+/* On the hill, so it is glass over the picture and not a slab in it. */
+.app .fitness-page .fit-live{align-self:flex-end;display:inline-flex;align-items:center;gap:6px;height:30px;min-height:0;padding:0 11px;border:0;border-radius:15px;color:#fff;background:#ffffff24;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.app .fitness-page .fit-live:hover{color:#fff;background:#ffffff3d}
+.app .fitness-page .fit-live:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.app .fit-live[data-on] svg{color:#ff9ba8;animation:fit-beat 1s ease-in-out infinite}
+@keyframes fit-beat{0%,40%,to{transform:none}20%{transform:scale(1.2)}}
+.app .trail{position:absolute;inset:0;z-index:-1;width:100%;height:100%}
+.trail-far{fill:#34599a;opacity:.7}.trail-mid{fill:#1f4b52}.trail-tree{fill:#153a3f}
+.trail :is(.trail-way,.trail-done){fill:none;stroke-width:5;stroke-linecap:round}
+.trail-way{stroke:#ffffff3d;stroke-dasharray:1 10}
+.trail-done{stroke:#ffd27a;animation:trail-walk 1s cubic-bezier(.3,.7,.3,1) both}
+.trail-flag path{fill:#ffffff8c;stroke:#ffffffb3;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.trail-flag[data-done] path{fill:#ffb454;stroke:#fff}
+.trail-you circle:first-child{fill:#ffd27a;opacity:.32}.trail-you circle:last-child{fill:#fff;stroke:#e09a35;stroke-width:3}
+.trail-you{animation:trail-here .35s .7s both}
+@keyframes trail-walk{from{stroke-dasharray:0 1}}
+@keyframes trail-here{from{opacity:0}}
+
+/* One measure each, with its last two weeks. */
+.app .fit-measures{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:12px;margin:0 0 14px}
+.app .fitness-page .fit-measure{all:unset;box-sizing:border-box;display:grid;align-content:start;gap:2px;min-width:0;padding:12px 14px 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg-elev);cursor:pointer;transition:border-color .16s,background .16s}
+.app .fitness-page .fit-measure:hover{border-color:var(--border-strong)}
+.app .fitness-page .fit-measure:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app .fit-measure>span{display:flex;white-space:nowrap;align-items:center;gap:7px;margin-bottom:5px;font-size:13px;color:var(--text-dim)}
+.app .fit-measure>span svg{color:var(--heat)}
+.app .fit-measure b{font-size:19px;font-weight:600;line-height:1.2;letter-spacing:-.01em;white-space:nowrap}
+.app .fit-measure[data-old] b{color:var(--text-dim)}
+.app .fit-measure small{min-height:18px;font-size:12.5px;color:var(--text-dim);white-space:nowrap}
+.app .fit-measure i{display:flex;align-items:flex-end;gap:3px;height:30px;margin-top:9px}
+.app .fit-measure em{flex:1;border-radius:1.5px;background:var(--heat-faint)}
+.app .fit-measure em[data-on]{background:var(--heat)}
+
+/* The whole day on one line of hours. */
+.app .fit-day-line{position:relative;display:grid;grid-template-columns:64px 1fr;align-items:center;gap:9px 8px}
+.app .fit-day-line>span{font-size:13px;color:var(--text-dim)}
+.app .fit-day-lane{position:relative;height:20px;border-radius:6px;background:var(--inset)}
+.app .fit-day-lane i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:5px;background:var(--heat-mid)}
+.app .fit-day-steps{display:grid;grid-template-columns:repeat(24,1fr);height:72px;box-shadow:inset 0 -1px var(--border-strong)}
+.app .fit-day-steps i{display:flex;align-items:flex-end;padding:0 1.5px}
+.app .fit-day-steps b{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--heat-mid)}
+.app .fit-day-steps [data-on] b{background:var(--heat)}
+.app .fit-day-over{position:absolute;inset:0 0 0 72px;pointer-events:none;background:linear-gradient(90deg,transparent calc(25% - 1px),var(--divider) 0 25%,transparent 0 calc(50% - 1px),var(--divider) 0 50%,transparent 0 calc(75% - 1px),var(--divider) 0 75%,transparent 0)}
+.app .fit-day-over i{position:absolute;top:0;bottom:0;width:1px;background:var(--text-dim)}
+.app .fit-day-over i[data-now]{width:2px;border-radius:1px;background:var(--accent)}
+.app .fit-day-axis{margin-left:72px}
+
+/* What a measure means, on its usual range. */
+.app .fit-about>header h2{margin-right:auto!important}
+.app .fit-about .icon-button{display:grid;place-items:center;min-width:0;width:28px;height:28px;padding:0}
+.app .fit-scale{position:relative;height:10px;margin:34px 0 14px;border-radius:5px;background:var(--inset)}
+.app .fit-scale:has(i small){margin-bottom:34px}
+.app .fit-scale i{position:absolute;top:0;bottom:0;border-radius:5px;background:color-mix(in srgb,var(--accent) 24%,var(--bg-elev));box-shadow:inset 0 0 0 1px var(--bg-elev);font-style:normal}
+.app .fit-scale i[data-on]{background:color-mix(in srgb,var(--accent) 52%,var(--bg-elev))}
+.app .fit-scale i small{position:absolute;top:15px;inset-inline:0;font-size:12.5px;color:var(--text-dim);text-align:center}
+.app .fit-scale i[data-on] small{color:var(--text)}
+.app .fit-scale b{position:absolute;top:-4px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:var(--text);box-shadow:0 0 0 2px var(--bg-elev)}
+.app .fit-scale b small{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font:600 13.5px/1 var(--font-ui);white-space:nowrap}
+.app .fit-about dl{display:flex;flex-wrap:wrap;gap:8px 30px;margin:0}
+.app .fit-about dt{font-size:13px;color:var(--text-dim)}
+.app .fit-about dd{margin:1px 0 0;font-size:14.5px;font-weight:600}
+.app .fit-about p{margin:12px 0 0;font-size:13.5px;line-height:1.55;color:var(--text-dim)}
+
+/* Every measure over the same days, one line each. */
+.app .fit-lanes{position:relative;display:grid;grid-template-columns:112px 1fr;align-items:end;gap:14px 12px}
+.app .fitness-page .fit-lane-name{all:unset;box-sizing:border-box;display:grid;align-content:end;gap:1px;height:46px;border-radius:8px;font-variant-numeric:tabular-nums}
+.app .fitness-page button.fit-lane-name{cursor:pointer}
+.app .fit-lane-name span{font-size:13px;color:var(--text-dim);transition:color .16s}
+.app .fit-lane-name b{font-size:15px;font-weight:600;white-space:nowrap}
+.app button.fit-lane-name:is(:hover,[aria-pressed=true]) span{color:var(--accent-strong)}
+.app .fitness-page button.fit-lane-name:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.app .fit-lane{position:relative;display:grid;height:46px;box-shadow:inset 0 -1px var(--border)}
+.app .fit-lane i{position:relative;display:flex;align-items:flex-end;padding:0 clamp(.5px,12%,4px)}
+.app .fit-lane b{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--heat-low);transition:background .12s}
+.app .fit-lane [data-met] b{background:var(--heat-mid)}
+.app .fit-lane [data-on] b{background:var(--heat)}
+.app .fit-lane u{position:absolute;inset-inline:clamp(.5px,12%,4px);border-radius:3px;background:oklch(var(--l1) var(--c1) var(--h))}
+.app .fit-lane [data-on] u{background:var(--heat-faint)}
+.app .fit-lane em{position:absolute;inset-inline:clamp(.5px,12%,4px);height:3px;margin-bottom:-1.5px;border-radius:2px;background:var(--heat)}
+.app .fit-lane s{position:absolute;inset-inline:0;z-index:1;border-top:1px dashed var(--border-strong);pointer-events:none}
+.app .fit-lanes-over{position:absolute;inset:-4px 0 26px 124px;display:grid;border-radius:6px;cursor:pointer}
+.app .fit-lanes-over:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app .fit-lanes-over i{grid-row:1;border-radius:4px;pointer-events:none}
+.app .fit-lanes-over [data-weekend]{border-radius:0;background:color-mix(in srgb,var(--text) 4%,transparent)}
+.app .fit-lanes-over [data-chosen]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 60%,transparent)}
+.app .fit-lanes-over [data-at]{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.app .fit-lanes .fit-axis{grid-column:2;margin-top:-8px}
+.app .fit-unlock{display:flex!important;gap:8px}
+.app .fit-unlock input{width:260px;margin:0}
+
+.app .fit-finds{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:4px 20px;margin:2px 0 14px;padding:0;list-style:none}
+.app .fit-finds li{display:flex;align-items:center;gap:12px;min-width:0;padding:6px 0}
+.app .fit-finds b{display:block;font-size:14.5px;font-weight:600}
+.app .fit-finds div span{font-size:13px;color:var(--text-dim)}
+
+.app .fit-day{margin-bottom:14px}
+.app .fitness-page .fit-card{padding:14px 18px 16px!important}
+.app .fitness-page>.fit-card{margin:0 0 14px!important}
+.app .fit-card>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;margin:0 0 12px}
+.app .fit-card>header h2{font-size:14.5px;margin:0}
+.app .fit-card>header>span{font-size:13px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.app .fit-axis{display:flex;justify-content:space-between;margin-top:7px;font-size:12.5px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.app .fit-line{display:block;width:100%;height:64px;overflow:visible}
+.app .fit-line path{fill:none;stroke:oklch(var(--l4) var(--c4) 12);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.app .fit-line line{vector-effect:non-scaling-stroke;stroke-width:1}
+.app .fit-line .fit-dot{stroke:oklch(var(--l5) var(--c5) 12);stroke-width:8;stroke-linecap:round}
+.app .fit-night{position:relative;height:104px;margin-bottom:14px}
+.app .fit-night span{position:absolute;inset-inline:0;height:24px;border-radius:6px;background:var(--inset)}
+.app .fit-night i{position:absolute;height:24px;border-radius:5px;box-shadow:inset 0 0 0 .5px var(--bg-elev);min-width:3px}
+/* Sleep is violet, like its squares: the deeper, the stronger. */
+.app .fit-card [data-stage=deep]{--stage:oklch(var(--l5) var(--c5) 292)}
+.app .fit-card [data-stage=light]{--stage:oklch(var(--l3) var(--c3) 292)}
+.app .fit-card [data-stage=rem]{--stage:oklch(var(--l4) var(--c4) 235)}
+.app .fit-card [data-stage=awake]{--stage:oklch(var(--l4) var(--c4) 75)}
+.app .fit-night i{background:var(--stage)}
+.app .fit-night [data-on]{filter:brightness(1.12)}
+.app .fit-stages{display:flex;flex-wrap:wrap;gap:8px 26px;margin:0}
+.app .fit-stages dt{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-dim)}
+.app .fit-stages dt[data-stage]::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--stage)}
+.app .fit-stages dd{margin:1px 0 0;font-size:14.5px;font-weight:600}
+.app .fit-workouts{margin:0;padding:0;list-style:none}
+.app .fit-workouts li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:14px}
+.app .fit-workouts li+li{border-top:1px solid var(--divider)}
+.app .fit-workouts span{color:var(--text-dim)}
+.app .today-totals .today-fit{all:unset;display:flex;align-items:center;gap:7px;cursor:pointer;border-radius:6px}
+.app .today-totals .today-fit svg{color:var(--accent)}
+.app .today-totals .today-fit:hover b{color:var(--accent-strong)}
+.app .today-totals .today-fit:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.app .fitness-page .fit-pause{display:flex;align-items:center;gap:8px;width:fit-content;margin:7px 0 0;font-size:13.5px;color:var(--text-dim);cursor:pointer}
+.app .fit-pause input{margin:0}
+@media (prefers-reduced-motion:reduce){.trail-done,.trail-you,.app .fit-ring circle+circle{animation:none}.app .fit-steps [data-state=now]>i,.app .fit-read[data-state=busy] i,.watch-face[data-busy] .watch-done{animation-duration:3s}}
+.app .fit-off{display:flex;align-items:center;gap:12px;margin:0 0 14px!important;padding:12px 16px!important}
+.app .fit-off>div{flex:1;min-width:0}
+.app .fit-off b{display:block;font-size:14.5px;font-weight:600}
+.app .fit-off div span{font-size:13px;color:var(--text-dim)}
+.app .fit-off [role=alert]{color:var(--bad)}
+
+/* Today: how the night was and what fits where. */
+.app .fit-plan ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 18px;margin:0;padding:0;list-style:none}
+.app .fit-plan li{display:flex;gap:12px;min-width:0}
+.app .fit-plan li>div{display:flex;flex-direction:column;min-width:0}
+.app .fit-plan b{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14.5px;font-weight:600;line-height:1.3}
+.app .fit-plan li span:not(.tile){display:block;margin-top:2px;font-size:13px;line-height:1.4;color:var(--text-dim)}
+.app .fit-plan li button{align-self:flex-start;margin-top:auto}
+.app .fit-plan li span:has(+button){margin-bottom:9px}
+.app .fitness-page .fit-day-lane[data-kind=class]{--heat-mid:color-mix(in srgb,var(--text) 46%,var(--bg-elev))}
+.app .fit-day-stress{position:relative;height:46px;box-shadow:inset 0 -1px var(--border-strong)}
+.app .fit-day-stress i{position:absolute;bottom:0;width:calc(100%/48 - 2px);border-radius:3px 3px 0 0;background:var(--heat-low)}
+.app .fit-day-stress i[data-high]{background:var(--bad)}
+.app .fit-day-stress i[data-on]{background:var(--heat)}
+.app .fit-night-pulse{height:44px;margin:0 0 14px}
+.app .fit-hero p.fit-more{margin-top:3px;font-size:13.5px;opacity:.86}
+
+/* Every measure has one hue, in the squares, the bars and the lines over time. Lightness and colour rise together, so
+   the weak steps stay coloured and never turn into grey. */
+.app .fitness-page{--l1:.34;--l2:.44;--l3:.55;--l4:.67;--l5:.8;--c1:.045;--c2:.075;--c3:.1;--c4:.12;--c5:.125}
+[data-theme=light] .app .fitness-page{--l1:.93;--l2:.85;--l3:.74;--l4:.61;--l5:.48;--c1:.04;--c2:.075;--c3:.105;--c4:.12;--c5:.11}
+.app .fitness-page :is([data-measure],[data-lane],.fit-day-lane,.fit-day-steps,.fit-day-stress){--h:158}
+.app .fitness-page :is([data-measure=sleep],[data-lane=sleep],.fit-day-lane[data-kind=sleep]){--h:292}
+.app .fitness-page :is([data-measure=pulse],[data-lane=pulse],[data-measure=rest]){--h:12}
+.app .fitness-page :is([data-measure=stress],[data-lane=stress],.fit-day-stress){--h:75}
+.app .fitness-page :is([data-measure=work],[data-lane=work],.fit-day-lane[data-kind=work]){--h:205}
+.app .fitness-page :is([data-measure=spo2],[data-lane=spo2]){--h:235}
+.app .fitness-page :is([data-measure=hrv],[data-lane=hrv]){--h:340}
+.app .fitness-page :is([data-measure],[data-lane],.fit-day-lane,.fit-day-steps,.fit-day-stress){--heat:oklch(var(--l5) var(--c5) var(--h));--heat-mid:oklch(var(--l4) var(--c4) var(--h));--heat-low:oklch(var(--l3) var(--c3) var(--h));--heat-faint:oklch(var(--l2) var(--c2) var(--h))}
+
+/* Trends. */
+.app .fit-trends>.fit-card,.app .fit-trends>div>.fit-card{margin:0 0 14px!important}
+.app .fit-trends-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.app .fit-trends .fit-card>header h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-variant-numeric:tabular-nums}
+.app .fit-trends .fit-card>header small{font-size:13px;font-weight:400;color:var(--text-dim)}
+.app .heat{display:grid;grid-template-columns:32px minmax(0,1fr);gap:5px 6px;font-size:12px;color:var(--text-dim)}
+.app .heat-names{grid-column:2;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));white-space:nowrap}
+.app .heat-rows{display:grid;grid-template-rows:repeat(7,1fr);align-items:center;line-height:1}
+.app .heat-cells{display:grid;gap:3px}
+.app .heat-days .heat-cells{grid-auto-flow:column;grid-template:repeat(7,auto)/repeat(var(--n),minmax(0,1fr))}
+.app .heat-hours .heat-cells{grid-template-columns:repeat(24,minmax(0,1fr))}
+.app .fitness-page .heat-cells>*,.app .heat-legend i{all:unset;box-sizing:border-box;display:block;border-radius:4px;background:color-mix(in srgb,var(--text) 6%,var(--bg-elev))}
+.app .fitness-page .heat-days .heat-cells>*{aspect-ratio:1}
+.app .fitness-page .heat-hours .heat-cells>*{height:23px}
+.app .fitness-page .heat-cells>[data-later]{background:none}
+.app .fitness-page :is(.heat,.heat-few,.heat-day) [data-level="1"],.app .heat-legend [data-level="1"]{background:oklch(var(--l1) var(--c1) var(--h))}
+.app .fitness-page :is(.heat,.heat-few,.heat-day) [data-level="2"],.app .heat-legend [data-level="2"]{background:oklch(var(--l2) var(--c2) var(--h))}
+.app .fitness-page :is(.heat,.heat-few,.heat-day) [data-level="3"],.app .heat-legend [data-level="3"]{background:oklch(var(--l3) var(--c3) var(--h))}
+.app .fitness-page :is(.heat,.heat-few,.heat-day) [data-level="4"],.app .heat-legend [data-level="4"]{background:oklch(var(--l4) var(--c4) var(--h))}
+.app .fitness-page :is(.heat,.heat-few,.heat-day) [data-level="5"],.app .heat-legend [data-level="5"]{background:var(--heat)}
+.app .fitness-page .heat-cells>button{cursor:pointer}
+.app .fitness-page .heat-cells>:hover:not([data-later]),.app .fitness-page .heat-cells>button:focus-visible{outline:2px solid var(--text);outline-offset:-1px}
+.app .fitness-page .heat-cells>[data-today]{box-shadow:inset 0 0 0 1.5px var(--text)}
+.app .heat-axis{grid-column:2;display:grid;grid-template-columns:repeat(4,1fr);margin-top:2px}
+.app .heat-legend{display:flex;align-items:center;gap:3px;font-size:12.5px;color:var(--text-dim);white-space:nowrap}
+.app .fitness-page .heat-legend i{width:13px;height:13px;border-radius:3px}
+.app .heat-legend span:first-child{margin-right:5px}.app .heat-legend span:last-child{margin-left:5px}
+.app .heat-few,.app .heat-day{display:grid;gap:7px;font-size:12px;color:var(--text-dim)}
+.app .heat-few>div{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,44px));gap:5px}
+.app .heat-few>div:first-child{height:128px;box-shadow:inset 0 -1px var(--border-strong)}
+.app .heat-few s{position:absolute;inset-inline:0;border-top:1px dashed var(--border-strong);pointer-events:none}
+.app .fitness-page .heat-few button{all:unset;display:flex;align-items:flex-end;cursor:pointer}
+.app .heat-few i,.app .heat-day i{display:block;width:100%;border-radius:4px 4px 0 0}
+.app .fitness-page .heat-few button:is(:hover,:focus-visible) i,.app .heat-day span:hover i{outline:2px solid var(--text);outline-offset:-1px}
+.app .heat-few span{white-space:nowrap}
+.app .heat-day>div:first-child{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;height:140px;box-shadow:inset 0 -1px var(--border-strong)}
+.app .heat-day span{display:flex;align-items:flex-end}
+.app .heat-day .heat-axis{grid-column:1;margin:0}
+.app .heat-day .heat-axis span{display:block}
+.app .fit-facts{display:flex;flex-wrap:wrap;gap:8px 40px;margin:16px 0 0}
+.app .fit-facts dt{font-size:13px;color:var(--text-dim)}
+.app .fit-facts dd{margin:2px 0 0;font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.app .fit-week-pair{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px}
+.app .fit-bars{display:grid;gap:13px;margin:4px 0 0;font-size:14px}
+.app .fit-bars>div{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:10px}
+.app .fit-bars dd{display:grid;grid-template-columns:1fr 62px;align-items:center;gap:10px;margin:0}
+.app .fit-bars i{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--heat)}
+.app .fit-bars b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:1100px){.app .fit-week-pair{grid-template-columns:1fr;gap:0}}

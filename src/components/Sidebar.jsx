@@ -71,6 +71,12 @@ const ICONS = {
       <path d="M16 5.6a3.4 3.4 0 0 1 0 5.8M18.6 14.9c1.3.9 2.2 2.3 2.5 4.1" />
     </Icon>
   ),
+  fitness: (
+    <Icon>
+      <path d="M12 20s-8-4.700-8-10.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8 2.500C20 15.300 12 20 12 20z" />
+      <path d="M7.500 12.500h2.200l1.500-2.500 2 4 1.300-1.500h2" />
+    </Icon>
+  ),
   practice: (
     <Icon>
       <path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5M13.5 4l-3 16" />
@@ -155,7 +161,7 @@ export default function Sidebar({ current, onChange, pages, onSearch, onReminder
     <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 6 2.5 8H3.5C3.5 15 6 15 6 9M10 20a2.5 2.5 0 0 0 4 0"/></svg>
     {!!reminderCount&&<i/>}</button>;
   const mobilePrimary = ["today", "plan", "focus", "journal"];
-  const mobileSecondary = ["assistant", "notes", "progress", "network", "practice", "settings"];
+  const mobileSecondary = ["assistant", "notes", "progress", "network", "fitness", "practice", "settings"];
 
   function navButton(key, compact = false) {
     const page = pages[key];

@@ -8,6 +8,8 @@ from pathlib import Path
 
 ART = Path("src/components/ui/Art.jsx").read_text(encoding="utf8")
 OUT = Path("mobile_android/app/src/main/res/drawable")
+# Only the drawings the phone app shows are written.
+USED = "".join(p.read_text(encoding="utf8") for p in Path("mobile_android/app/src/main/java").rglob("*.kt"))
 f = lambda v: f"{float(v):g}"
 
 
@@ -53,10 +55,13 @@ def paint(a):
 
 
 def write(name, jsx, base, w=24, h=24, dw=24, dh=24, style=None):
+    if not re.search(rf"R\.drawable\.{name}\b", USED):
+        return
     rows = []
     for d, a in marks(jsx, base):
         if style:
-            a = {**a, **style[a["className"]]}
+            for look in a["className"].split():
+                a = {**a, **style[look]}
         rows.append(f'    <path{paint(a)}\n        android:pathData="{d}" />')
     (OUT / f"{name}.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n<!-- Written by tools/phone-icons.py -->\n'
@@ -75,6 +80,7 @@ for key, jsx in table("SHAPES"):
     write("ic_kind_" + key, jsx, WHITE)
 for key, jsx in table("BRANDS"):
     write("ic_kind_" + key, jsx, {})
-LOOK = {"s-line": {"stroke": "#8A94A3", "strokeWidth": "2"}, "s-soft": {"fill": "#2B5C94F0"}, "s-warm": {"fill": "#F5A742"}}
+LOOK = {"s-line": {"stroke": "#8A94A3", "strokeWidth": "2"}, "s-soft": {"fill": "#2B5C94F0"}, "s-warm": {"fill": "#F5A742"},
+        "s-body": {}, "s-good": {"fill": "#53B98A"}}
 for key, jsx in table("SPOTS"):
     write("spot_" + key, jsx, {}, 180, 90, 180, 90, LOOK)

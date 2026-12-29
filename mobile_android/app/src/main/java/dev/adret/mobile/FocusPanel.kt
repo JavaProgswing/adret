@@ -25,7 +25,8 @@ class FocusPanel(private val a: MainActivity) {
     private var pc = PcFocus(null, null)
     private var pcTriedAt = 0L
     private var pcReached = false
-    private var draft = ""
+    var draft = a.focusName
+        private set
     private var forTask: String? = null
     private var minutes = phone.lastMinutes
     private var ringAt = 0f
@@ -33,6 +34,7 @@ class FocusPanel(private val a: MainActivity) {
     private var drawn = ""
     private val clocks = ArrayList<(LiveBlock) -> Unit>()
 
+    val running get() = live != null
     private val live: LiveBlock? get() = FocusDesk.live(a) ?: pc.block?.takeIf { it.left() > 0 }
 
     private val tick = object : Runnable {
@@ -55,36 +57,36 @@ class FocusPanel(private val a: MainActivity) {
 
     /** Coming back to the app: the block may have ended, or changed from the notification. */
     fun resume() {
-        FocusDesk.changed = { state -> a.runOnUiThread { state?.let { pc = it }; draw() } }
+        FocusDesk.changed = { state -> a.runOnUiThread { state?.let { pc = it }; draw(); a.days.load() } }
+        FocusDesk.ending = { a.runOnUiThread { ended() } }
         val r = phone.running
         if (r != null && r.remainingMs() <= 0) ended() else { if (r != null) FocusDesk.follow(a); draw() }
         poll()
     }
-    fun leave() { FocusDesk.changed = null; a.contentFrame.removeCallbacks(tick) }
+    fun leave() { FocusDesk.changed = null; FocusDesk.ending = null; a.contentFrame.removeCallbacks(tick) }
 
     /** What runs on the PC. In reach it can be changed; otherwise the server still says what runs. */
-    fun poll() {
-        if (a.unlinked) return
-        a.scope.launch {
-            val before = pc
-            val now = System.currentTimeMillis()
-            // An absent PC is asked again only once a minute.
-            if (a.lanLink.joined && (pcReached || now - pcTriedAt > 60_000)) {
-                pcTriedAt = now
-                val state = runCatching { FocusDesk.pc(a, FocusDesk.STATE) }.getOrNull()
-                pcReached = state != null
-                if (state != null) pc = state
-            }
-            if (!pcReached) {
-                val seen = runCatching { a.client().focus() }.getOrNull() ?: return@launch
-                val ends = seen.endsAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-                pc = PcFocus(if (seen.active && seen.mode != "phone" && ends != null) LiveBlock(
-                    true, false, seen.title ?: "Focus", now, ends, ((ends - now) / 60_000).toInt().coerceAtLeast(1),
-                    mode = seen.effectiveIntensity, locked = seen.effectiveIntensity == "locked", canBreak = false, inReach = false,
-                ) else null, null)
-            }
-            if (!busy && shape(before) != shape(pc)) draw()
+    fun poll() { if (!a.unlinked) a.scope.launch { look() } }
+
+    private suspend fun look() {
+        val before = pc
+        val now = System.currentTimeMillis()
+        // An absent PC is asked again only once a minute.
+        if (a.lanLink.joined && (pcReached || now - pcTriedAt > 60_000)) {
+            pcTriedAt = now
+            val state = runCatching { FocusDesk.pc(a, FocusDesk.STATE) }.getOrNull()
+            pcReached = state != null
+            if (state != null) pc = state
         }
+        if (!pcReached) {
+            val seen = runCatching { a.client().focus() }.getOrNull() ?: return
+            val ends = seen.endsAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+            pc = PcFocus(if (seen.active && seen.mode != "phone" && ends != null) LiveBlock(
+                true, false, seen.title ?: "Focus", now, ends, ((ends - now) / 60_000).toInt().coerceAtLeast(1),
+                mode = seen.effectiveIntensity, locked = seen.effectiveIntensity == "locked", canBreak = false, inReach = false,
+            ) else null, null)
+        }
+        if (!busy && shape(before) != shape(pc)) draw()
     }
 
     // Everything that needs a new picture; the running clock does not.
@@ -137,8 +139,8 @@ class FocusPanel(private val a: MainActivity) {
                 addView(space(4))
                 addView(clock)
                 addView(space(6))
-                addView(label((if (block.onPc) "On your PC, ends " else "of ${block.minutes} min, ends ") + at(block.endsAt), 13f, 0xE6FFFFFF.toInt(), false))
-            }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER_VERTICAL))
+                addView(label((if (block.onPc) "On your PC until " else "Until ") + at(block.endsAt), 13f, 0xE6FFFFFF.toInt(), false))
+            }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)) // clear of what stands in the lower half of the scenes
         }
         // One sentence for a screen reader in place of a clock that changes every second.
         oneVoice(picture)
@@ -242,6 +244,10 @@ class FocusPanel(private val a: MainActivity) {
             setOnClickListener { hapticTap(this); length((minutes / 5 + by) * 5) }
         }.fits(1.1f)
         ring.setProgress(ringAt, animate = false)
+        // A narrow screen gets a smaller dial, so both buttons stay on it.
+        val room = minOf(resources.displayMetrics.widthPixels, dp(MainActivity.WIDEST)) - dp(72 + 2 * 52)
+        val gap = ((room - dp(164)) / 2).coerceIn(dp(10), dp(22))
+        val dial = (room - 2 * gap).coerceIn(dp(96), dp(164))
         box.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(12))
@@ -254,7 +260,7 @@ class FocusPanel(private val a: MainActivity) {
                     addView(number)
                     addView(label("min", 14f, muted, false).apply { gravity = Gravity.CENTER; includeFontPadding = false; setPadding(0, dp(4), 0, 0) }.fits(1.2f))
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
-            }, LinearLayout.LayoutParams(dp(164), dp(164)).also { it.marginStart = dp(22); it.marginEnd = dp(22) })
+            }, LinearLayout.LayoutParams(dial, dial).also { it.marginStart = gap; it.marginEnd = gap })
             addView(step("+", 1, "5 minutes more"), LinearLayout.LayoutParams(dp(52), dp(52)))
         })
         box.addView(lengths)
@@ -274,7 +280,7 @@ class FocusPanel(private val a: MainActivity) {
             addView(field, LinearLayout.LayoutParams(0, WRAP, 1f))
             if (next.isNotEmpty()) addView(iconImage(R.drawable.ic_chevron, "Pick a task") { at ->
                 hideKeyboard()
-                menu(at, next.map { t -> Pick(t.title, t.dueAt?.let { midLine(dueLabel(it)) }.orEmpty(), on = t.id == forTask) { prepare(t.title, t.minutes ?: minutes, t.id); draw() } })
+                menu(at, next.map { t -> Pick(t.title, t.dueAt?.let { dueLabel(it) }.orEmpty(), on = t.id == forTask) { prepare(t.title, t.minutes ?: minutes, t.id); draw() } })
             }.apply { background = rippleRounded(Color.TRANSPARENT, dp(14), Color.TRANSPARENT); imageTintList = android.content.res.ColorStateList.valueOf(muted) })
         })
         box.addView(space(10))
@@ -335,10 +341,14 @@ class FocusPanel(private val a: MainActivity) {
     private fun ended() {
         a.contentFrame.removeCallbacks(tick)
         val was = phone.running
+        // The alarm and this clock both see the end; the first one takes it. Five more minutes may have come in between.
+        if (was == null || was.remainingMs() > 1_500) { FocusDesk.follow(a); draw(); return }
         val minutes = phone.finish(true)
         FocusDesk.follow(a)
         draw()
-        if (was?.isBreak == true) a.cheers.show("Break is over", "", phone.paused?.let { "${it.minutes} min left on ${it.title}" }.orEmpty(), a.accent)
+        // The phone may lie on the desk with this page open.
+        runCatching { android.media.RingtoneManager.getRingtone(a, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION))?.play() }
+        if (was.isBreak) a.cheers.show("Break is over", "", phone.paused?.let { "${it.minutes} min left on ${it.title}" }.orEmpty(), a.accent)
         else if (minutes > 0) {
             a.hapticConfirm()
             a.confetti.post { a.confetti.cannons() }
@@ -352,15 +362,32 @@ class FocusPanel(private val a: MainActivity) {
     private fun confirmStop(block: LiveBlock) {
         android.app.AlertDialog.Builder(a)
             .setTitle("End ${block.title}?")
-            .setMessage(if (block.locked) "This block is locked. Ending it here also ends it on your PC." else "It ends on your PC too.")
+            .setMessage(if (block.locked) "This block is locked. Ending it uses one of today’s emergency stops." else "It ends on your PC too.")
             .setPositiveButton("End") { _, _ ->
                 a.hapticConfirm()
                 a.scope.launch {
-                    runCatching { a.client().stopFocus() }
-                        .onSuccess { pc = PcFocus(null, null); draw(); a.cheers.show("Block ended", "", "", a.sky) }
-                        .onFailure { a.cheers.show("That did not work", "", a.friendly(it), a.red) }
+                    val ended = runCatching { stopOnPc(block) }
+                        .getOrElse { a.cheers.show("The block is still running", "", a.friendly(it), a.red); poll(); return@launch }
+                    pc = PcFocus(null, null)
+                    draw()
+                    if (ended) { a.cheers.show("Block ended", "", "", a.sky); return@launch }
+                    a.cheers.show("Sent to your PC", "", "The block ends there once it hears this", a.sky)
+                    // A PC that refuses puts its block back within a few seconds.
+                    kotlinx.coroutines.delay(15_000)
+                    look()
+                    if (pc.block?.onPc == true && kotlin.math.abs(pc.block!!.endsAt - block.endsAt) < 5_000) a.cheers.show("The block is still running", "", "Your PC did not end it", a.red)
                 }
             }
             .setNegativeButton("Keep going", null).show()
+    }
+
+    /** True once the PC itself ended it, which it may refuse. The server can only pass the wish on. */
+    private suspend fun stopOnPc(block: LiveBlock): Boolean {
+        if (block.inReach) try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.lanLink.stopBlock() }
+            return true
+        } catch (_: java.io.IOException) { /* It just went out of reach. */ }
+        a.client().stopFocus()
+        return false
     }
 }

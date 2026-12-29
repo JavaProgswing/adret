@@ -32,6 +32,7 @@ export const SMART={
   contest:fits('contest'),due:Object.fromEntries(Object.entries(TASKS).map(([group,scene])=>[scene,fits(group)])),
   classes:fits('classes'),off:fits('off'),calm:fits('calm'),seasons:SEASONS.map(fits),
 };
+export const WEATHERS=['auto','clear','clouds','rain','thunder','snow','fog','petals'];
 export const DEFAULTS={mode:'daily',one:'peak',week:['island','peak','train','sea','city','balloon','camp'],occasions:true,own:[],tasks:true,weather:'auto'};
 /** Fills in missing or wrong parts of a saved choice. */
 export function cleanPrefs(raw){
@@ -40,7 +41,7 @@ export function cleanPrefs(raw){
   if(!ok(p.one))p.one='peak';
   p.week=DEFAULTS.week.map((d,i)=>ok(p.week?.[i])?p.week[i]:d);
   p.own=(Array.isArray(p.own)?p.own:[]).filter(o=>/^\d\d-\d\d$/.test(o?.date||'')&&ok(o.scene)).slice(0,30).map(o=>({name:String(o.name||'').slice(0,40),date:o.date,scene:o.scene}));
-  if(!['auto','clear','rain','snow','petals'].includes(p.weather))p.weather='auto';
+  if(!WEATHERS.includes(p.weather))p.weather='auto';
   p.occasions=p.occasions!==false;p.tasks=p.tasks!==false;
   return p;
 }
@@ -68,10 +69,12 @@ export function sceneFor(date,prefs=DEFAULTS,{turn=0,task=''}={}){
   if(prefs.mode==='week')return prefs.week[date.getDay()];
   return smartScene(date,prefs.day,turn).scene;
 }
-/** Weather in the picture. "auto" is clear on most days. */
+/** Weather in the picture. "auto" is the real sky when it is known (`prefs.sky`, services/weather.cjs), and clear on most days when not. */
 export function weatherFor(date,prefs=DEFAULTS,scene=''){
-  const own=about(scene).weather;
-  if(own==='none')return '';
+  const own=about(scene).weather,real=prefs.weather==='auto'&&prefs.sky?.sky;
+  // An empty sky has room for the real one. Indoors and in the desert it stays as drawn.
+  if(own==='none')return scene==='plain'&&real&&real!=='partly'&&real!=='clear'?real:'';
+  if(real&&!own)return real==='partly'||real==='clear'?'':real;
   if(prefs.weather!=='auto')return prefs.weather==='clear'?'':prefs.weather;
   if(own)return own;
   if(FESTIVE.includes(scene))return '';

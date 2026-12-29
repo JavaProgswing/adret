@@ -6,7 +6,7 @@ function fixture(settings={}){
   const d=new Database(':memory:');
   d.exec('CREATE TABLE zen_violations(id INTEGER PRIMARY KEY,session_id INTEGER,at TEXT,app TEXT,title TEXT,reason TEXT,category TEXT)');
   const live={session:null,timer:null};
-  for(const f of ['shield.cjs','limits.cjs','attention.cjs','db.cjs'])delete require.cache[at(f)];
+  for(const f of ['shield.cjs','limits.cjs','attention.cjs','activityTracker.cjs','db.cjs'])delete require.cache[at(f)];
   require.cache[at('db.cjs')]={id:at('db.cjs'),filename:at('db.cjs'),loaded:true,exports:{_db:()=>d,getSetting:k=>settings[k]??null,setSetting:(k,v)=>{settings[k]=String(v);},
     activeZenSession:()=>live.session,getActiveTimer:()=>live.timer}};
   return {d,settings,live,shield:require(at('shield.cjs'))};
@@ -63,4 +63,30 @@ test('the week list joins the same place and drops hidden titles, and a locked b
   assert.equal(shield.state().fixed,null);
   live.session={mode:'locked',ends_at:'2026-12-27T10:00:00.000Z'};live.timer={category:'productive'};
   assert.equal(shield.state().fixed,live.session.ends_at);assert.equal(shield.state().focusing,true);
+});
+
+test('every app on the allowed list is open, not only the last match',()=>{
+  const {shield}=fixture(),only={allowed_apps:['code','brave','obsidian'],blocked_apps:[]};
+  for(const app of ['code.exe','brave.exe','Obsidian.exe'])assert.equal(shield.reason(only,{app,title:'Notes',category:'neutral'}),null,app);
+  assert.equal(shield.reason(only,{app:'notepad.exe',title:'',category:'neutral'}),'outside-allowlist');
+});
+
+test('in a browser one site is off limits, not the browser',()=>{
+  const {shield}=fixture(),free={allowed_apps:[],blocked_apps:['hacker news']};
+  assert.deepEqual(shield.place(free,page('Funny cats - YouTube'),'distraction'),{key:'brave|youtube',name:'YouTube',site:'YouTube'});
+  assert.equal(shield.place(free,page('Instagram'),'distraction').name,'Instagram');
+  assert.equal(shield.place(free,page('Ask HN | Hacker News'),'blocked-app').key,'brave|hacker news');
+  assert.equal(shield.place({allowed_apps:[],blocked_apps:['brave']},page('Docs'),'blocked-app').key,'brave');
+  assert.equal(shield.place(free,{app:'steam.exe',title:'Steam'},'distraction').name,'Steam');
+});
+
+test('opening one site keeps the others closed, and opening a browser keeps its feeds closed',()=>{
+  const {shield}=fixture(),free={allowed_apps:[],blocked_apps:[]};
+  assert.equal(shield.reasonWith(free,page('Funny cats - YouTube'),['brave|youtube']),null);
+  assert.equal(shield.reasonWith(free,page('Instagram'),['brave|youtube']),'distraction');
+  const only={allowed_apps:['code'],blocked_apps:[]};
+  assert.equal(shield.reasonWith(only,page('Some docs','neutral'),['brave']),null);
+  assert.equal(shield.reasonWith(only,page('Instagram'),['brave']),'distraction');
+  assert.equal(shield.reasonWith(only,page('Instagram'),['brave','brave|instagram']),null);
+  assert.equal(shield.reasonWith(only,{app:'steam.exe',title:'Steam',category:'distraction'},['brave']),'outside-allowlist');
 });

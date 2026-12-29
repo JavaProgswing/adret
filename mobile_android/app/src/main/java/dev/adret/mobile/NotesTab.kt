@@ -65,7 +65,7 @@ internal fun MainActivity.openEditor(title: String, base: String, hint: String =
         minHeight = dp(280)
         setPadding(0, dp(6), 0, dp(24))
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
     }
     sheet.body.addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
     sheet.show()
@@ -235,6 +235,7 @@ class NotesTab(private val a: MainActivity) {
         val field = EditText(this).apply {
             hint = "Write"; setHintTextColor(faint); setTextColor(textColor); background = null; gravity = Gravity.TOP; minHeight = dp(260)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f); setLineSpacing(dp(4).toFloat(), 1f); setPadding(0, dp(6), 0, dp(24))
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
         // Kept until it is saved, so a closed app or a call does not lose it.

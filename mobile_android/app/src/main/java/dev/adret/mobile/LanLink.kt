@@ -258,6 +258,9 @@ class LanLink(context: Context) {
     // The PC's own focus timer: state, start, extend, break, resume, stop.
     fun focus(body: JSONObject): JSONObject = harborPost("/focus/control", body)
 
+    /** Ends a protected block. Asked here first, because only the PC knows whether it may end. */
+    fun stopBlock(): JSONObject = harborPost("/focus/stop", JSONObject())
+
     private fun harborPost(path: String, body: JSONObject): JSONObject {
         join()
         // Twice, because the PC may have a new address since the last time.

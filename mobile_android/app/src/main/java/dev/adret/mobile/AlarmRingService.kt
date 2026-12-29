@@ -117,6 +117,7 @@ class AlarmRingService : Service() {
         val kind = intent?.getStringExtra(EXTRA_KIND) ?: "wake_alarm"
         currentKind = kind
         ringingKind = kind
+        onRing?.let { show -> android.os.Handler(android.os.Looper.getMainLooper()).post(show) }
         startInForeground(kind)
         startRinging()
         handler.removeCallbacks(autoStop)
@@ -147,7 +148,10 @@ class AlarmRingService : Service() {
         val isSleep = kind == "sleep_reminder"
         val fullScreen = PendingIntent.getActivity(
             this, 7501,
+            // An action of its own each time. Without it Android may only bring an open screen forward,
+            // and that one neither lights the display nor shows over the lock.
             Intent(this, MainActivity::class.java)
+                .setAction("dev.adret.mobile.RING.${System.currentTimeMillis()}")
                 .putExtra(MainActivity.EXTRA_FROM_ALARM, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -183,6 +187,7 @@ class AlarmRingService : Service() {
             .setOngoing(true)
             .setShowWhen(true)
             .setFullScreenIntent(fullScreen, true)
+            .setGroup(CHANNEL_ID) // stays out of the bundle Android makes of an app's alerts
         if (!hard) {
             // A hard alarm gets NO stop verbs in the shade — the only way out
             // is the in-app PIN screen (the full-screen intent opens it).
@@ -259,7 +264,7 @@ class AlarmRingService : Service() {
         }
         val open = PendingIntent.getActivity(
             this, 7506,
-            Intent(this, MainActivity::class.java),
+            MainActivity.opened(this),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val isSleep = kind == "sleep_reminder"
@@ -302,6 +307,8 @@ class AlarmRingService : Service() {
         // rings, full-screen activity covers the notification, and there is
         // no button anywhere to stop it".
         @Volatile var ringingKind: String? = null
+        /** Set while the app is on screen, so its own ringing screen comes up at once. */
+        @Volatile var onRing: (() -> Unit)? = null
             internal set
         const val ACTION_DISMISS = "dev.adret.mobile.ALARM_DISMISS"
         const val ACTION_SNOOZE = "dev.adret.mobile.ALARM_SNOOZE"

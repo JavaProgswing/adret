@@ -304,7 +304,9 @@ class Sheet(private val host: FrameLayout, fill: Int, handle: Int, private val c
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            panel.layoutParams = (panel.layoutParams as LayoutParams).also { it.setMargins(bars.left, bars.top + (12 * density).toInt(), bars.right, 0) }
+            // As wide as the pages, also on a phone held sideways.
+            val side = ((resources.displayMetrics.widthPixels - bars.left - bars.right - MainActivity.WIDEST * density) / 2).toInt().coerceAtLeast(0)
+            panel.layoutParams = (panel.layoutParams as LayoutParams).also { it.setMargins(bars.left + side, bars.top + (12 * density).toInt(), bars.right + side, 0) }
             val next = maxOf(bars.bottom, ime)
             val grew = next - below
             below = next

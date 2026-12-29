@@ -63,9 +63,27 @@ function Chips({ items, onRemove, disabled }) {
     <button type="button" aria-label={"Remove " + prettyAppName(app)} disabled={disabled} onClick={() => onRemove(app)}>×</button></span>);
 }
 
+/** The way out of a locked block, asked twice and counted. */
+function EmergencyStop({ stops, onError }) {
+  const [sure, setSure] = useState(false);
+  const { left = 0, max = 0 } = stops || {};
+  async function end() {
+    setSure(false); onError("");
+    const r = await api.focus.emergencyStop().catch((e) => ({ ok: false, error: e.message }));
+    if (r?.ok === false) onError(r.error);
+  }
+  return (
+    <footer className="shield-card shield-foot" aria-label="Emergency stop">
+      <p>{sure ? "End this block now?" : left ? `${left} of ${max} emergency stops left today` : "No emergency stops left today"}</p>
+      {sure ? <><button type="button" className="ghost" onClick={() => setSure(false)}>Keep going</button><button type="button" className="ghost danger" onClick={end}>End block</button></>
+        : <button type="button" className="ghost danger" disabled={!left} onClick={() => setSure(true)}><Glyph kind="stop" size={16} />Emergency stop</button>}
+    </footer>
+  );
+}
+
 /** How focus timers are protected. The rules apply to every timer, wherever it is started. */
 export default function Shield() {
-  const [data, setData] = useState(null), [error, setError] = useState(""), [ending, setEnding] = useState(false);
+  const [data, setData] = useState(null), [error, setError] = useState("");
   useEffect(() => {
     let live = true;
     const load = () => api.shield.state().then((s) => { if (live && s?.mode) setData(s); }).catch((e) => setError(e.message));
@@ -118,8 +136,7 @@ export default function Shield() {
         {data.pulls.map((p) => <div key={p.app + p.site}><AppIcon app={p.app} size={28} /><p><span>{p.site || prettyAppName(p.app)}{p.site && <small>in {prettyAppName(p.app)}</small>}</span><strong>{p.times === 1 ? "Once" : p.times + " times"}</strong>
           <i><b style={{ width: p.times / most * 100 + "%" }} /></i></p></div>)}</section>}
       </div>}
-      {fixed && (ending ? <p className="shield-end"><span>End this block now?</span><button type="button" className="ghost small" onClick={() => { setEnding(false); api.focus.emergencyStop(); }}>End it</button><button type="button" className="link-button" onClick={() => setEnding(false)}>Keep going</button></p>
-        : <button type="button" className="link-button shield-end" onClick={() => setEnding(true)}>Emergency stop</button>)}
+      {fixed && <EmergencyStop stops={data.stops} onError={setError} />}
     </section>
   );
 }

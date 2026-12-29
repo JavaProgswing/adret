@@ -32,6 +32,7 @@ if (!app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", moved.f
 // console code-page mutation belongs in the app startup path.
 
 // ---- Services (lazy-loaded so startup stays snappy) --------------------------
+const links = require("./services/links.cjs");
 const db = require("./services/db.cjs");
 const adretAssistant=require("./services/assistant.cjs");
 const accountability=require("./services/accountability.cjs");
@@ -132,6 +133,7 @@ function createWindow() {
     },
   });
 
+  offerSensors(mainWindow.webContents);
   mainWindow.on("blur", lockDayNotes);
   mainWindow.on("hide", lockDayNotes);
   mainWindow.on("minimize", lockDayNotes);
@@ -143,14 +145,7 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"));
   }
 
-  // Open http/https links externally instead of inside the app.
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("http")) {
-      shell.openExternal(url);
-      return { action: "deny" };
-    }
-    return { action: "allow" };
-  });
+  links.keepHome(mainWindow.webContents);
 
   // Recall audio capture (P2): grant getDisplayMedia from the renderer with
   // system-audio loopback (Windows) and no OS picker. The recorder strips the
@@ -509,6 +504,8 @@ app.whenReady().then(async () => {
     });
   } catch (e) { console.warn("[focus-inbox] skipped:", e.message); }
 
+  if (!isolatedPreview) fitness.start({ emit, quiet: () => powerSaver.active() });
+
   // Contest times and your own ratings stay current whichever page is open.
   const keepFresh = () => {
     require("./services/contests.cjs").refresh().catch(() => {});
@@ -551,6 +548,7 @@ app.whenReady().then(async () => {
       },
       onFocusStop: () => emergencyStopFocus("emergency-remote"),
       shieldSave: (input) => { const r = saveShield(input); emit("focus:changed"); return r; },
+      limitsChanged: () => emit("limits:changed"),
       shieldApps: () => shieldApps(),
       onJournalEdit: (date) => { emit("journal:inbox", { count: 1 }); scheduleDaySummary(date); },
       focus: {
@@ -599,13 +597,16 @@ app.whenReady().then(async () => {
     const notifier = require("./services/notifier.cjs");
     notifier.attach(Notification,require('./services/desktop-alert.cjs').popup);
     require('electron').powerMonitor.on('resume',()=>setTimeout(notifier.tick,1000).unref());
+    notifier.watchScreen(() => foregroundProbe.isFullscreen());
     notifier.watchTimer(() => !!overlayShown?.showing() || !!mainWindow?.isFocused?.());
     notifier.onClick(({ kind, payload, action }) => {
       if (kind === "timer-expired" && action) { if (action !== "dismiss") afterTimer(action, payload?.timer).catch((e) => console.warn("[timer] next block:", e.message)); return; }
+      if (kind === "timer-guard" && action) { if (action === "mine") zenIsMine(payload); return; }
       // An answer on the card is handled where the user is. Adret only opens when asked to.
       if (kind === "accountability" && action) { answerCheck({ id: payload?.eventId, action }).catch((e) => notifier.fire({ kind: "accountability", title: "That did not work", body: e.message, payload: {} })); return; }
+      if (kind === "health" && action) { if (action !== "dismiss") healthBreak(action, payload?.minutes).catch((e) => console.warn("[health]", e.message)); return; }
       if (kind === "obsidian-weekly" && payload?.uri) { shell.openExternal(payload.uri); return; }
-      if (kind === "contest" && payload?.url) { shell.openExternal(payload.url); return; }
+      if (kind === "contest" && payload?.url) { links.open(payload.url).catch(() => {}); return; }
       // Bring the main window forward on the page the alert is about.
       try {
         focusMainWindow();
@@ -784,9 +785,10 @@ function createOverlayWindow() {
   // off while the cursor is over the HUD (so hover/clicks work), back on after.
   // No `forward` here: it watches every mouse move in Windows, which slows games.
   overlayWindow.setIgnoreMouseEvents(true);
+  links.keepHome(overlayWindow.webContents);
   if (isDev) overlayWindow.loadURL("http://localhost:5173#overlay");
   else overlayWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "overlay" });
-  overlayShown=require('./services/overlay-visibility.cjs').watchOverlay(overlayWindow,{app,BrowserWindow,foregroundProbe,db});
+  overlayShown=require('./services/overlay-visibility.cjs').watchOverlay(overlayWindow,{app,BrowserWindow,foregroundProbe,db,main:()=>mainWindow});
   overlayHover=require('./services/overlay-hover.cjs').watchHover(overlayWindow,{screen:require('electron').screen});
   overlayWindow.once('closed',()=>{overlayWindow=null;overlayHover=null;overlayShown=null;});
   return overlayWindow;
@@ -812,6 +814,7 @@ function createCaptureWindow() {
   captureWindow.setAlwaysOnTop(true, "pop-up-menu");
   captureWindow.on("blur", () => { try { captureWindow?.hide(); } catch {} });
   captureWindow.on("closed", () => { captureWindow = null; });
+  links.keepHome(captureWindow.webContents);
   if (isDev) captureWindow.loadURL("http://localhost:5173#capture");
   else captureWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "capture" });
   return captureWindow;
@@ -2199,6 +2202,47 @@ ipcMain.handle("recall:delete", (_e, id) => recall.deleteSummary(id));
 ipcMain.handle("recall:clear", () => recall.clearSummaries());
 const recallHistory = require("./services/recall-history.cjs");
 ipcMain.handle("scenery:day", () => require("./services/scene-day.cjs").sceneDay());
+ipcMain.handle("weather:get", (_e, force) => require("./services/weather.cjs").get({ force: force === true }));
+ipcMain.handle("weather:set", (_e, choice) => require("./services/weather.cjs").set(choice));
+ipcMain.handle("weather:find", (_e, name) => require("./services/weather.cjs").find(name));
+const fitness = require("./services/fitness.cjs");
+ipcMain.handle("fitness:overview", () => fitness.overview());
+ipcMain.handle("fitness:day", (_e, date) => fitness.one(date));
+const healthDay = require("./services/health-day.cjs");
+ipcMain.handle("fitness:around", (_e, date) => healthDay.around(String(date || "")));
+ipcMain.handle("fitness:today", () => healthDay.today());
+ipcMain.handle("fitness:patterns", () => require("./services/health-patterns.cjs").report());
+ipcMain.handle("fitness:goal", (_e, steps) => fitness.setGoal(steps));
+ipcMain.handle("fitness:devices", (_e, near) => fitness.devices(near));
+ipcMain.handle("fitness:connect", (_e, watch) => fitness.connect(watch || {}));
+ipcMain.handle("fitness:forget", () => fitness.forget());
+ipcMain.handle("fitness:pause", (_e, on) => fitness.setPause(on));
+ipcMain.handle("fitness:sync", () => fitness.sync());
+ipcMain.handle("fitness:set-watch", (_e, patch) => fitness.setOnWatch(patch || {}));
+ipcMain.handle("fitness:live", (_e, on) => (on ? fitness.startLive() : fitness.stopLive()));
+const healthAlerts = require("./services/health-alerts.cjs");
+ipcMain.handle("fitness:alerts", (_e, patch) => (patch ? healthAlerts.save(patch) : healthAlerts.settings()));
+ipcMain.handle("fitness:alert-facts", () => healthAlerts.outlook());
+// The chosen file is kept for the second try, once its password is typed.
+let healthFile = "";
+ipcMain.handle("fitness:import", async (_e, password) => {
+  if (password === undefined) {
+    const picked = await dialog.showOpenDialog(mainWindow, { title: "Older days", properties: ["openFile"], filters: [{ name: "Mi Fitness export or table", extensions: ["zip", "csv"] }] });
+    if (picked.canceled) return null;
+    healthFile = picked.filePaths[0];
+  }
+  try { return await fitness.importFile(healthFile, { password }); }
+  catch (e) { if (!e.password) throw e; return { locked: true, error: password ? e.message : "" }; }
+});
+ipcMain.on("fitness:beat", (_e, bpm) => fitness.note(bpm));
+// The page lists the heart rate sensors nearby and answers with one, or with nothing to stop looking.
+let pickSensor = null;
+const offerSensors = (contents) => contents.on("select-bluetooth-device", (event, found, answer) => {
+  event.preventDefault();
+  pickSensor = answer;
+  emit("fitness:found", found.map((d) => ({ id: d.deviceId, name: d.deviceName })).filter((d) => d.name));
+});
+ipcMain.on("fitness:pick", (_e, id) => { pickSensor?.(String(id || "")); pickSensor = null; });
 ipcMain.handle("recall:history", () => ({ ...recallHistory.history(), counts: recallHistory.counts() }));
 ipcMain.handle("recall:page", (_e, at) => recallHistory.page(at));
 ipcMain.handle("recall:one", (_e, id) => recallHistory.one(id));
@@ -3000,6 +3044,7 @@ let accountabilityPoll;
 function startAccountability(){
   accountability.initialize();
   const tick=async()=>{try{
+    if(attention.closely(new Date(),db.getActiveTimer()))await activityTracker.glance();
     const now=new Date(),tracker=activityTracker.status?.();
     const idleSeconds=require('electron').powerMonitor.getSystemIdleTime();
     const context={category:tracker?.running?tracker.current?.category:undefined,tracking:!!tracker?.running,
@@ -3018,7 +3063,10 @@ function startAccountability(){
     if(inside)emit('accountability:prompt',{...item,actions:checkActions.list(item),at:now.toISOString()});
     else notifier.fire({kind:'accountability',title:item.title,body:item.message,actions:checkActions.list(item),tag:item.id,payload:{route:'focus-accountability',eventId:item.id}});
   }catch(error){console.warn('[accountability]',error.message);}};
-  clearInterval(accountabilityPoll);accountabilityPoll=setInterval(tick,30000);accountabilityPoll.unref?.();setTimeout(tick,45000).unref?.();
+  // Half a minute is enough on a calm block. Right after a detour the next look comes sooner.
+  const later=ms=>{clearTimeout(accountabilityPoll);accountabilityPoll=setTimeout(async()=>{await tick();later(watchClosely()?10000:30000);},ms);accountabilityPoll.unref?.();};
+  const watchClosely=()=>{try{return attention.closely(new Date(),db.getActiveTimer());}catch{return false;}};
+  later(45000);
 }
 
 ipcMain.handle('focus:state',()=>focusAssist.state());
@@ -3036,6 +3084,12 @@ async function afterTimer(action,timer){
     next={title,outcome:title,task_id:open&&!open.completed?last.task_id:undefined,planned_minutes:Number(timer?.category==='productive'&&timer.planned_minutes)||25};
   }
   await focusAssist.start(next,p=>startTimerFromUI(null,p));emit('focus:changed');
+}
+// The buttons on a health alert: a walk of so many minutes, or five away from the screen.
+async function healthBreak(action,minutes){
+  if(db.getActiveTimer())return;
+  await focusAssist.start(action==='walk'?{mode:'rest',title:'Walk',planned_minutes:Math.min(60,Number(minutes)||20)}:{mode:'rest',title:'Break',planned_minutes:5},p=>startTimerFromUI(null,p));
+  emit('focus:changed');
 }
 ipcMain.handle('focus:start',async(_e,value)=>{const result=await focusAssist.start(value,p=>startTimerFromUI(_e,p));emit('focus:changed');return result;});
 for(const name of ['checkIn','review'])ipcMain.handle(`focus:${name}`,(_e,value)=>{const result=focusAssist[name](value);emit('focus:changed');emit('accountability:changed');return result;});
@@ -3179,12 +3233,12 @@ function finishTimerToActivity(timer, reason) {
 // the user moves into a blocked app; relaxed mode only records/nudges.
 let zenPoll = null;
 const shield = require("./services/shield.cjs");
-const shieldName = (app) => { const n = String(app || "This app").replace(/\.exe$/i, ""); return n.charAt(0).toUpperCase() + n.slice(1); };
 let zenLastViolationAt = 0;
 let zenLastViolationKey = "";
 let zenCandidate = null;
-const ZEN_POLL_MS = 2_000;
 const ZEN_REPEAT_VIOLATION_MS = 12_000;
+// Looks more often after a distraction, until the task has had a few steady minutes.
+const zenWatch = require("./services/close-watch.cjs").create();
 
 function broadcastZen(payload, extra = {}) {
   emit("zen:update", { session: payload, ...extra });
@@ -3195,41 +3249,63 @@ function isAdretWindow(fg) {
   return isSelf(appName) || appName === "electron";
 }
 
-// A solved puzzle opens one app for a few minutes. Never in a locked block.
+// A solved puzzle opens one place, an app or a single site, for a few minutes. Never in a locked block.
 let zenPass = null;
-let zenBlockedApp = null;
+let zenBlocked = null;
+// Places you said belong to this block, when it only reminds.
+let zenMine = { session: null, places: [] };
 function zenPuzzle(input) {
   const puzzle = require("./services/puzzle.cjs");
   const session = db.activeZenSession?.();
-  if (!session || session.mode === "locked" || !zenBlockedApp) return { expired: true };
-  const about = `zen:${session.id}:${zenBlockedApp}`;
+  if (!session || session.mode === "locked" || !zenBlocked) return { expired: true };
+  const about = `zen:${session.id}:${zenBlocked}`;
   const r = input?.id ? puzzle.answer(input.id, input.choice) : puzzle.begin(about);
   if (r.done && r.about === about) {
-    zenPass = { session: session.id, app: zenBlockedApp, until: Date.now() + 5 * 60_000 };
+    zenPass = { session: session.id, place: zenBlocked, until: Date.now() + 5 * 60_000 };
     return r;
   }
   return r.expired ? puzzle.begin(about) : r;
 }
 
+function zenIsMine({ session, place } = {}) {
+  if (!place || db.activeZenSession?.()?.id !== session) return;
+  if (zenMine.session !== session) zenMine = { session, places: [] };
+  zenMine.places.push(place);
+}
+
 function zenViolationReason(session, fg) {
   if (!session || !fg || isAdretWindow(fg)) return null;
-  if (session.mode !== "locked" && zenPass?.session === session.id && zenPass.app === fg.app && Date.now() < zenPass.until) return null;
-  return shield.reason(session, fg, { skip: shield.config().skip, exempt: accountability.allowsApp });
+  const open = [];
+  if (session.mode !== "locked" && zenPass?.session === session.id && Date.now() < zenPass.until) open.push(zenPass.place);
+  if (session.mode === "relaxed" && zenMine.session === session.id) open.push(...zenMine.places);
+  return shield.reasonWith(session, fg, open, { skip: shield.config().skip, exempt: accountability.allowsApp });
 }
+
+const nobodyHere = () => { try { return require("electron").powerMonitor.getSystemIdleTime() > 120; } catch { return false; } };
+// One reminder at a time, gone as soon as you are back.
+const ZEN_CARD = "zen-reminder";
+const hideZenCard = () => { try { require("./services/desktop-alert.cjs").dismiss(ZEN_CARD); } catch { /* nothing on screen */ } };
 
 function startZenMonitor() {
   if (zenPoll) return;
-  zenPoll = setInterval(() => {
-    zenTick().catch((err) => console.warn("[zen] tick:", err.message));
-  }, ZEN_POLL_MS);
+  const run = zenPoll = {};
+  const next = () => {
+    run.timer = setTimeout(async () => {
+      try { await zenTick(); } catch (err) { console.warn("[zen] tick:", err.message); }
+      if (zenPoll === run) next();
+    }, zenWatch.poll);
+  };
+  next();
   zenTick().catch((err) => console.warn("[zen] initial tick:", err.message));
 }
 
 function stopZenMonitorIfIdle() {
   if (!zenPoll) return;
   if (db.activeZenSession?.()) return;
-  clearInterval(zenPoll);
+  clearTimeout(zenPoll.timer);
   zenPoll = null;
+  zenWatch.reset();
+  hideZenCard();
   zenLastViolationAt = 0;
   zenLastViolationKey = "";
   zenCandidate = null;
@@ -3253,30 +3329,40 @@ async function zenTick() {
   const fg = await activityTracker.currentWindow?.();
   if (db.activeZenSession()?.id !== session.id) return;
   const reason = zenViolationReason(session, fg);
-  if (!reason) { zenCandidate = null; return; }
+  // Adret's own window in front says nothing about the task.
+  zenWatch.look(session.id, !reason, Date.now(), !fg || isAdretWindow(fg) || nobodyHere());
+  if (!reason) {
+    if (zenCandidate) hideZenCard();
+    zenCandidate = null;
+    return;
+  }
 
   const topic = attention.topic({exe:fg.app,title:fg.title});
-  const key = [session.id, fg.app, reason, topic].join('|');
+  const place = shield.place(session, fg, reason);
+  const key = [session.id, reason, place.key].join('|');
   // Ignore a quick tab switch, but keep explicit blocked-app rules immediate.
   if (reason === 'distraction') {
     const last = zenCandidate;
     zenCandidate = {key, at:Date.now()};
-    if (last?.key !== key || zenCandidate.at-last.at > 2*ZEN_POLL_MS) return;
-  } else zenCandidate = null;
+    if (last?.key !== key || zenCandidate.at-last.at > 3*zenWatch.poll) return;
+  } else zenCandidate = {key, at:Date.now()};
   const now = Date.now();
-  const cooldown = reason === 'distraction' ? 60_000 : ZEN_REPEAT_VIOLATION_MS;
+  // The block page may return within seconds. A reminder that often would only be noise.
+  const cooldown = session.mode === 'relaxed' ? Math.max(30_000, zenWatch.again) : reason === 'distraction' ? zenWatch.again : Math.min(zenWatch.again, ZEN_REPEAT_VIOLATION_MS);
   if (key === zenLastViolationKey && now - zenLastViolationAt < cooldown) {
     return;
   }
   zenLastViolationKey = key;
   zenLastViolationAt = now;
-  zenBlockedApp = fg.app;
+  zenBlocked = place.key;
+  zenWatch.flag(session.id);
 
-  // Use the same coarse labels as App activity in logs and renderer events.
-  const foreground = { ...fg, title: topic };
+  // The site or a coarse label, as in App activity. Never the page's own title.
+  const label = place.site || topic;
+  const foreground = { ...fg, title: label, place: place.name, site: place.site };
   const updated = db.recordZenViolation?.({
     app: fg.app,
-    title: topic,
+    title: label,
     reason,
     category: fg.category,
   });
@@ -3300,7 +3386,11 @@ async function zenTick() {
         }, 4500);
       } catch {}
     } catch {}
-  } else notifier.fire({ title: `Back to ${updated?.title || "your task"}?`, body: `${shieldName(fg.app)}${reason === "distraction" && topic !== "Other activity" ? " is on " + topic.toLowerCase() : ""}${reason === "distraction" && topic !== "Other activity" ? "." : " is not part of this block."}`, kind: "timer-guard" });
+  } else {
+    hideZenCard();
+    notifier.fire({ title: `Back to ${updated?.title || "your task"}?`, body: `${place.name} is not part of this block.`, kind: "timer-guard", tag: ZEN_CARD,
+      payload: { session: session.id, place: place.key }, actions: [{ id: "dismiss", label: "Back to it", main: true }, { id: "mine", label: "It’s for this" }] });
+  }
 }
 
 function finishZenSession(reason = "stopped", { stopTimer = true, force = false } = {}) {
@@ -3392,6 +3482,13 @@ function emergencyStopFocus(reason = "emergency") {
   const zen = db.activeZenSession?.();
   const timer = db.getActiveTimer?.();
   const stopped = { zen: !!zen, timer: !!timer };
+  // Only a locked block costs one. Everything else can be stopped the usual way.
+  if (zen && !zenCanEnd(zen, reason) && !require("./services/emergency-stop.cjs").spend()) {
+    // A phone that already cleared its own copy learns that the block goes on.
+    pushShield(zen);
+    broadcastZen(zen);
+    return { ok: false, error: `Today's emergency stops are used up. This block ends at ${new Date(zen.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` };
+  }
   if (zen) {
     // force:true → ends a locked Zen too; stopTimer:true also clears the timer.
     finishZenSession(reason, { stopTimer: true, force: true });
@@ -4383,7 +4480,7 @@ async function _maybeStartFocusMusic(timerRow) {
 }
 
 // --- external links ---
-ipcMain.handle("ext:open", (_e, url) => shell.openExternal(url));
+ipcMain.handle("ext:open", (_e, url) => links.open(url));
 ipcMain.handle("ext:openSpotify", async () => {
   // Try the desktop app first (spotify:), fall back to the web player.
   try {

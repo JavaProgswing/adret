@@ -54,3 +54,10 @@ test('bad saved choices are repaired',()=>{const p=cleanPrefs({mode:'x',one:'nop
 test('the moon is right',()=>{assert.ok(moonOn(day(2026,12,24)).lit>.97);assert.ok(moonOn(day(2027,1,7)).lit<.04);});
 test('a new moon is still a thin crescent',()=>assert.ok(!moonPath(day(2027,1,7)).includes('NaN')&&moonPath(day(2027,1,7))!==moonPath(day(2026,12,24))));
 test('a festival shows on its day, moving ones too',()=>{for(const [d,k] of [[day(2027,3,22),'holi'],[day(2028,2,27),'eid'],[day(2027,10,31),'halloween'],[day(2027,8,23),'rocket']])assert.equal(occasionOn(d).scene,k);assert.ok(!EVERYDAY.some(k=>FESTIVE.includes(k)));});
+
+test('the real sky shows in outdoor scenes, and a weather you chose wins over it',()=>{
+  const now=new Date(2026,5,10,12),rainy={weather:'auto',sky:{sky:'rain'}};
+  assert.equal(weatherFor(now,rainy,'plain'),'rain');
+  assert.equal(weatherFor(now,{weather:'auto',sky:{sky:'partly'}},'plain'),'');
+  assert.notEqual(weatherFor(now,{weather:'snow',sky:{sky:'rain'}},'mountains'),'rain');
+});

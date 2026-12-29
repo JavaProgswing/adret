@@ -7,7 +7,7 @@
 .app :is(.tile,.suggestion)[data-kind=dsa]{--h:262}.app :is(.tile,.suggestion)[data-kind=book]{--h:212}.app :is(.tile,.suggestion)[data-kind=research]{--h:174}
 .app :is(.tile,.suggestion)[data-kind=server]{--h:24}.app :is(.tile,.suggestion)[data-kind=net]{--h:322}.app :is(.tile,.suggestion)[data-kind=scan]{--h:350}
 .app :is(.tile,.suggestion)[data-kind=send]{--h:42}.app :is(.tile,.suggestion)[data-kind=pad]{--h:142}.app :is(.tile,.suggestion)[data-kind=window]{--h:195}
-.app :is(.tile,.suggestion)[data-kind=pen]{--h:48}.app :is(.tile,.suggestion)[data-kind=heart]{--h:352}.app :is(.tile,.suggestion)[data-kind=cube]{--h:236}
+.app :is(.tile,.suggestion)[data-kind=pen]{--h:48}.app :is(.tile,.suggestion)[data-kind=heart]{--h:352}.app :is(.tile,.suggestion)[data-kind=foot]{--h:158}.app :is(.tile,.suggestion)[data-kind=wind]{--h:190}.app :is(.tile,.suggestion)[data-kind=drop]{--h:206}.app :is(.tile,.suggestion)[data-kind=cube]{--h:236}
 .app :is(.tile,.suggestion)[data-kind=timer]{--h:214}.app :is(.tile,.suggestion)[data-kind=phone]{--h:12}.app :is(.tile,.suggestion)[data-kind=laptop]{--h:196}
 .app :is(.tile,.suggestion)[data-kind=flame]{--h:20}.app :is(.tile,.suggestion)[data-kind=medal]{--h:42}.app :is(.tile,.suggestion)[data-kind=bulb]{--h:46}
 .app :is(.tile,.suggestion)[data-kind=calendar]{--h:152}.app :is(.tile,.suggestion)[data-kind=chart]{--h:250}.app :is(.tile,.suggestion)[data-kind=sun]{--h:38}
@@ -36,6 +36,40 @@
 .app .day-banner .banner-chip svg{vertical-align:-3px}
 .app .day-banner .opt-menu{color:var(--text)}
 .app .day-banner .banner-chip{display:inline-flex;align-items:center;gap:7px}
+.app .day-banner .opt-trigger>svg:first-child{margin-right:6px}
+.scene-bolt{opacity:0}
+.app .weather-menu{padding:12px;gap:10px}
+.app .weather-menu:popover-open{display:grid}
+.app .weather-menu header{display:flex;align-items:center;gap:12px}
+.app .weather-menu header strong{display:block;font:600 24px/1.1 var(--font-ui);letter-spacing:-.02em}
+.app .weather-menu header span{font-size:13.5px;color:var(--text-dim)}
+.app .weather-menu header p{margin:0 0 0 auto;text-align:right;font-size:13px;line-height:1.5;color:var(--text-dim);text-shadow:none}
+.app .weather-menu header b{display:block;font-weight:600;color:var(--text)}
+.app .weather-menu ol{display:grid;grid-template-columns:repeat(6,1fr);margin:0;padding:10px 0 6px;list-style:none;border-block:1px solid var(--border)}
+.app .weather-menu li{display:grid;align-content:start;justify-items:center;gap:5px;font-size:12.5px;color:var(--text-dim)}
+.app .weather-menu li b{font-weight:600;font-size:13.5px;color:var(--text)}
+.app .weather-menu li small{min-height:15px;font-size:12px;color:var(--accent)}
+.app .weather-menu .weather-soon{margin:0;font-size:13.5px;color:var(--text);text-shadow:none}
+.app .weather-menu dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:0;font-size:13px}
+.app .weather-menu dl div{display:flex;justify-content:space-between;gap:8px}
+.app .weather-menu dt{color:var(--text-dim)}
+.app .weather-menu dd{margin:0;font-variant-numeric:tabular-nums}
+.app .weather-menu a{font-size:12.5px;color:var(--text-dim)}
+.app .place-pick{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+/* A row of small buttons. The one pointed at opens and shows what it does; the row keeps its width. */
+.app .place-bar{display:flex;gap:6px}
+.app .weather-menu .place-pick .place-bar>*{display:flex;flex-flow:row nowrap;flex:0 1 36px;align-items:center;justify-content:flex-start;gap:8px;min-width:36px;height:36px;min-height:0;margin:0;padding:0 8px!important;overflow:hidden;overflow-wrap:normal;border:1px solid transparent;border-radius:10px;color:var(--text-dim);background:var(--hover);font-size:13.5px;white-space:nowrap;cursor:pointer;transition:flex-grow .26s cubic-bezier(.3,.7,.3,1),color .16s,background .16s}
+.app .weather-menu .place-pick .place-bar>[data-open]{flex-grow:1;color:var(--text)}
+.app .weather-menu .place-pick .place-bar>.place-here[data-open]{color:var(--accent-strong);background:var(--accent-soft)}
+.app .place-bar svg{flex:none}
+.app .place-bar :is(span,input){min-width:0;opacity:0;transition:opacity .16s}
+.app .place-bar>[data-open] :is(span,input){opacity:1;transition-delay:.08s}
+.app .weather-menu .place-pick .place-bar input{flex:1;width:0;height:100%;min-height:0;margin:0;padding:0;border:0;outline:0;box-shadow:none;background:transparent}
+.app .weather-menu .place-pick .place-bar label:focus-within{border-color:var(--accent)}
+.app .place-pick p{margin:0;font-size:13px;color:var(--bad);text-shadow:none}
+.app .place-pick .place-row{display:grid;justify-items:start;gap:1px;padding:7px 10px;text-align:left;border:0;border-radius:8px;background:transparent;color:var(--text)}
+.app .place-pick .place-row:hover{background:var(--hover)}
+.app .place-pick .place-row small{font-size:12.5px;color:var(--text-dim)}
 
 /* ── Empty pages ─────────────────────────────────────────────────────── */
 .app .spot{display:grid;justify-items:center;gap:8px;padding:22px 12px;text-align:center;color:var(--text-dim);font-size:13.5px}
@@ -150,7 +184,11 @@
   .scene-sway{animation:scene-sway 6s ease-in-out infinite}
   .scene-weather>*{animation:scene-fall linear infinite}
   .scene-weather[data-kind=petals]>*{animation-name:scene-drift}
+  .scene-fog>rect{animation:scene-fog 26s ease-in-out infinite alternate}
+  .scene-bolt{animation:scene-bolt 11s linear infinite}
   .scene-lit{transition:opacity .7s,fill .7s}
+  @keyframes scene-fog{from{transform:translateX(-46px)}to{transform:translateX(52px)}}
+  @keyframes scene-bolt{0%,93%,95.2%,97.4%,100%{opacity:0}93.8%,96%{opacity:.95}}
   @keyframes scene-turn{to{transform:rotate(360deg)}}
   @keyframes scene-sway{0%,100%{transform:rotate(-1.4deg)}50%{transform:rotate(1.6deg)}}
   @keyframes scene-flick{30%{transform:scale(.94,1.08)}60%{transform:scale(1.05,.93)}}

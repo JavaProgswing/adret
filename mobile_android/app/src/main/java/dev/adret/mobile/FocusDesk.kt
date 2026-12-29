@@ -72,6 +72,8 @@ object FocusDesk {
 
     /** The open screen, told when something changed from outside it. */
     @Volatile var changed: ((PcFocus?) -> Unit)? = null
+    /** The open screen again: it ends a block itself, with its own message. */
+    @Volatile var ending: (() -> Unit)? = null
 
     fun live(context: Context): LiveBlock? = PhoneFocus(context).running?.let {
         LiveBlock(false, it.isBreak, it.title, it.startedAt, it.endsAt, it.minutes, canBreak = !it.isBreak)
@@ -112,6 +114,14 @@ object FocusDesk {
         ZenWatchService.ensure(context)
     }
 
+    /** Brings the clock and the end alarm back after the app was killed, or ends a block that ran out meanwhile. */
+    fun restore(context: Context) {
+        val block = PhoneFocus(context).running ?: return
+        if (block.remainingMs() > 0) { follow(context); return }
+        timeUp(context)
+        CoroutineScope(Dispatchers.IO).launch { publish(context.applicationContext) }
+    }
+
     /** Tells the server, so the PC and this phone's own guard know. */
     suspend fun publish(context: Context) {
         val client = AdretApiClient.forStore(context, AdretStore(context))
@@ -131,8 +141,7 @@ object FocusDesk {
     private fun notices(context: Context) = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     private fun open(context: Context) = PendingIntent.getActivity(
-        context, 7431, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, "activity")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS,
+        context, 7431, MainActivity.opened(context, "activity"), FLAGS,
     )
 
     private fun button(context: Context, label: String, action: String, onPc: Boolean, code: Int) = Notification.Action.Builder(
@@ -148,15 +157,17 @@ object FocusDesk {
                 else NotificationChannel(channel, "Focus block finished", NotificationManager.IMPORTANCE_HIGH),
             )
         }
-        return Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_stat_adret).setColor(Alerts.BLUE).setContentIntent(open(context))
+        // Without a group of its own Android folds the clock into one bundle as soon as a few alerts are up.
+        return Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_stat_adret).setColor(Alerts.BLUE).setContentIntent(open(context)).setGroup(channel)
     }
 
     fun show(context: Context, block: LiveBlock) {
         val left = block.left()
         if (left <= 0) { hide(context); return }
+        val until = "Until " + clockTime(block.endsAt)
         val b = builder(context, LIVE_CHANNEL)
             .setContentTitle(if (block.isBreak) "Break" else block.title)
-            .setContentText(if (block.onPc) "On your PC" else if (block.isBreak) "Back to work after this" else "Focus")
+            .setContentText(if (block.onPc) "$until, on your PC" else until)
             .setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setWhen(block.endsAt).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
@@ -203,11 +214,19 @@ object FocusDesk {
             changed?.invoke(state)
             return
         }
-        if (action == TIME_UP) timeUp(context) else act(context, action)
+        if (action == TIME_UP) {
+            val here = ending
+            if (here != null) { here(); return }
+            timeUp(context)
+        } else act(context, action)
         notices(context).takeIf { action == RESUME }?.cancel(DONE_ID)
         changed?.invoke(null)
         withContext(Dispatchers.IO) { publish(context) }
+        // The numbers on screen count the block only once it was sent.
+        changed?.invoke(null)
     }
+
+    fun clockTime(ms: Long): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
 }
 
 class FocusReceiver : BroadcastReceiver() {
@@ -228,8 +247,7 @@ class FocusTile : TileService() {
         val live = FocusDesk.live(this)
         tile.state = if (live != null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = if (live?.isBreak == true) "Break" else "Focus"
-        val line = if (live != null) "Until " + java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-            .format(Instant.ofEpochMilli(live.endsAt).atZone(java.time.ZoneId.systemDefault())) else "${PhoneFocus(this).lastMinutes} min"
+        val line = if (live != null) "Until " + FocusDesk.clockTime(live.endsAt) else "${PhoneFocus(this).lastMinutes} min"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = line
         tile.contentDescription = "${tile.label}, $line"
         tile.updateTile()
@@ -242,7 +260,7 @@ class FocusTile : TileService() {
             CoroutineScope(Dispatchers.IO).launch { FocusDesk.publish(applicationContext) }
             return
         }
-        val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, "activity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = MainActivity.opened(this, "activity")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
             startActivityAndCollapse(PendingIntent.getActivity(this, 7432, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         else @Suppress("DEPRECATION") startActivityAndCollapse(intent)

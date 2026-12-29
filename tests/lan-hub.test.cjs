@@ -114,6 +114,11 @@ test('tasks, routine, events, journal, usage and focus stop reach the desktop', 
 
   f.state.settings['routine.focus.last'] = JSON.stringify({ active: true, ends_at: new Date(Date.now() + 60_000).toISOString() });
   assert.equal((await f.call('GET', '/focus')).json.active, true);
+  f.hub._hooks({ onFocusStop: () => ({ ok: false, error: 'Used up' }) });
+  const refused = await f.call('POST', '/focus/stop');
+  assert.equal(refused.status, 409);
+  assert.equal((await f.call('GET', '/focus')).json.active, true, 'a refused stop leaves the block running');
+  f.hub._hooks({ onFocusStop: () => ({ ok: true }) });
   await f.call('POST', '/focus/stop');
   assert.equal((await f.call('GET', '/focus')).json.active, false);
   assert.equal((await f.call('POST', '/focus/sessions', { id: 'fs1', title: 'DBMS', started_at: 'x', ended_at: 'y', minutes: 25 })).status, 200);

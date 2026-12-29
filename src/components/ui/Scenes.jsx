@@ -16,10 +16,14 @@ export function useScenes(){
   return prefs;
 }
 
+const DULL=['rain','thunder','clouds','fog'];
 const WET=Array.from({length:34},(_,i)=>[(i*197)%780+340,(i*83)%100/100,.55+(i%5)*.12]);
 function Weather({kind,top}){
-  if(!kind)return null;
+  if(!kind||kind==='clouds')return null;
   const tall=150-top;
+  if(kind==='fog')return <g className="scene-fog" fill="#dfe6f3">{[[96,30,.34],[74,22,.2],[118,34,.46],[top+(76-top)*.55,26,.16]].map(([y,h,o],i)=>
+    <rect key={i} x="-160" y={y} width="1460" height={h} rx={h/2} opacity={o} filter="url(#scene-soft)" style={{animationDelay:-i*7+'s'}}/>)}<filter id="scene-soft" x="-5%" y="-60%" width="110%" height="220%"><feGaussianBlur stdDeviation="9"/></filter></g>;
+  if(kind==='thunder')return <><path className="scene-bolt" d={`M742 ${Math.max(top+20,-60)}l-16 34h12l-9 30 27-40h-13l11-24z`} fill="#fff3b8"/><Weather kind="rain" top={top}/></>;
   return <g className="scene-weather" data-kind={kind} style={{'--fall':tall+30+'px'}}>{(kind==='rain'?WET:WET.slice(0,24)).map(([x,at,s],i)=>{
     const y=top-14,style={animationDelay:-at*(kind==='rain'?1.1:9)*s+'s',animationDuration:(kind==='rain'?1.1:9)*s+'s','--rest':at*tall+'px'};
     return kind==='rain'?<path key={i} d={`M${x} ${y}l-3 13`} stroke="#dcebff" strokeWidth="1.1" opacity=".5" style={style}/>
@@ -38,18 +42,18 @@ function Layer({row,phase,share,wet}){
       stroke={o.s?fill:undefined} strokeWidth={o.s} strokeLinecap={o.s?'round':undefined} style={move?{animationDelay:-(delay||0)*3+'s',transformOrigin:o.mid?o.mid[0]+'px '+o.mid[1]+'px':undefined}:undefined}/></>;
 }
 /** The drawing alone. `now` sets the sky, `share` how far along the picture is, `upto` stops after that many layers. */
-export function Scenery({name,now,share=0,moving=true,shape='wide',weather='',shade=true,upto}){
-  const id=useId().replace(/:/g,''),{view,top,sun}=FRAMES[shape],real=skyAt(now),{night,noMoon}=about(name),phase=night?'night':real.phase,way=night&&real.phase!=='night'?.55:real.way,sky=SKIES[phase];
+export function Scenery({name,now,share=0,moving=true,shape='wide',weather='',shade=true,upto,sky:outside}){
+  const id=useId().replace(/:/g,''),{view,top,sun}=FRAMES[shape],real=skyAt(now,outside),{night,noMoon}=about(name),phase=night?'night':real.phase,way=night&&real.phase!=='night'?.55:real.way,sky=SKIES[phase];
   const layers=useMemo(()=>layersOf(name),[name]),moonD=useMemo(()=>phase==='night'&&!noMoon?moonPath(now,13):'',[phase,noMoon,now.toDateString()]);
   // Rain hides the sun, the moon and the stars. The clouds sit differently in each scene.
-  const wet=weather==='rain',apart=[...name].reduce((n,c)=>n*31+c.charCodeAt(0),7)%90-30;
+  const wet=DULL.includes(weather),dark=weather==='thunder'?.76:weather==='rain'?.6:.42,apart=[...name].reduce((n,c)=>n*31+c.charCodeAt(0),7)%90-30;
   const sx=sun[0]+way*sun[1],sy=sun[2]-Math.sin(way*Math.PI)*sun[3];
   return <svg className="day-scene" data-phase={phase} data-scene={name} viewBox={view} preserveAspectRatio={shape==='full'?'xMidYMax slice':'xMaxYMax slice'} aria-hidden="true">
     <defs><linearGradient id={id+'s'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={sky[0]}/><stop offset=".62" stopColor={sky[1]}/><stop offset="1" stopColor={sky[2]}/></linearGradient>
       <linearGradient id={id+'d'} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#0a1230" stopOpacity=".55"/><stop offset=".6" stopColor="#0a1230" stopOpacity="0"/></linearGradient>
       <radialGradient id={id+'g'}><stop offset=".25" stopColor={phase==='night'?'#dfe7ff':'#ffd98a'} stopOpacity={phase==='night'?.08+.26*moonOn(now).lit:.6}/><stop offset="1" stopColor={phase==='night'?'#dfe7ff':'#ffd98a'} stopOpacity="0"/></radialGradient></defs>
     <rect y={top} width="1140" height={150-top} fill={`url(#${id}s)`}/>
-    {wet&&<rect y={top} width="1140" height={150-top} fill={phase==='night'?'#141d38':'#4a5875'} opacity=".6"/>}
+    {wet&&<rect y={top} width="1140" height={150-top} fill={phase==='night'?'#141d38':weather==='fog'?'#8a97b1':'#4a5875'} opacity={dark}/>}
     {phase==='night'&&!wet&&[...STARS,...(top<0?HIGH:[])].map(([a,b],i)=><circle key={i} className="scene-star" cx={a} cy={b} r={i%3?1:1.500} fill="#fff" style={{animationDelay:-(i%5)*.7+'s'}}/>)}
     {wet?null:phase==='night'?moonD&&<g className="scene-moon" transform={`translate(${sx} ${sy})`}><circle r="44" fill={`url(#${id}g)`}/><circle r="13" fill="#8b9acb" opacity=".75"/><path d={moonD} fill="#e8edff" transform="rotate(-18)"/></g>
       :<g className="scene-sun"><circle cx={sx} cy={sy} r="50" fill={`url(#${id}g)`}/><circle cx={sx} cy={sy} r="17" fill="#ffd27a"/></g>}
@@ -67,5 +71,5 @@ export function DayScene({now,points,goal,shape='wide',turn=0,scene,task=''}){
   const prefs=useScenes(),name=scene||sceneFor(now,prefs,{turn,task});
   const share=goal?Math.max(0,Math.min(1,(points||0)/goal)):0;
   // Without a goal nothing travels, and lights are partly on.
-  return <Scenery name={name} now={now} share={goal?share:.45} moving={goal>0} shape={shape} weather={scene?'':weatherFor(now,prefs,name)}/>;
+  return <Scenery name={name} now={now} share={goal?share:.45} moving={goal>0} shape={shape} weather={scene?'':weatherFor(now,prefs,name)} sky={prefs.sky}/>;
 }

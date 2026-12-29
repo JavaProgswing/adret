@@ -16,7 +16,7 @@ import useRecallRecorder from "./hooks/useRecallRecorder.js";
 import SentinelIndicator from "./components/SentinelIndicator.jsx"; // [sentinel]
 import { announceProgress, celebrateFocus, checkMilestones } from "./lib/celebrate.js";
 
-const LOADERS={today:()=>import('./components/pages/Workspace.jsx'),plan:()=>import('./components/pages/Plan.jsx'),focus:()=>import('./components/pages/TimeHub.jsx'),notes:()=>import('./components/pages/Notes.jsx'),journal:()=>import('./components/pages/Journal.jsx'),assistant:()=>import('./components/pages/Assistant.jsx'),progress:()=>import('./components/pages/ProgressOverview.jsx'),network:()=>import('./components/pages/People.jsx'),practice:()=>import('./components/pages/Practice.jsx'),settings:()=>import('./components/pages/Settings.jsx'),music:()=>import('./components/pages/Spotify.jsx')};
+const LOADERS={today:()=>import('./components/pages/Workspace.jsx'),plan:()=>import('./components/pages/Plan.jsx'),focus:()=>import('./components/pages/TimeHub.jsx'),notes:()=>import('./components/pages/Notes.jsx'),journal:()=>import('./components/pages/Journal.jsx'),assistant:()=>import('./components/pages/Assistant.jsx'),progress:()=>import('./components/pages/ProgressOverview.jsx'),network:()=>import('./components/pages/People.jsx'),practice:()=>import('./components/pages/Practice.jsx'),fitness:()=>import('./components/pages/Fitness.jsx'),settings:()=>import('./components/pages/Settings.jsx'),music:()=>import('./components/pages/Spotify.jsx')};
 // Fetched ahead while nothing happens, so a page is there at once when it is opened.
 const READY={},fetchPage=id=>LOADERS[id]().then(m=>{READY[id]=m.default;return m;});
 const COMPONENTS=Object.fromEntries(Object.keys(LOADERS).map(id=>[id,lazy(()=>fetchPage(id))]));

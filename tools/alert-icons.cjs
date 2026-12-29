@@ -11,7 +11,7 @@ const shape=name=>{
   return line.slice(name.length+3).replace(/<\/?>/g,'').replace(/,\s*$/,'').replace(/strokeWidth/g,'stroke-width').replace(/strokeLinecap/g,'stroke-linecap').replace(/strokeLinejoin/g,'stroke-linejoin');
 };
 const hue=name=>Number(css.match(new RegExp(`data-kind=${name}\\][^{]*\\{--h:(\\d+)`))?.[1]??220);
-const ALERTS=['bell','calendar','task','timer','sun','moon','flame','pen','dsa','cube','net','shield','medal','laptop','chart','play','phone','book','bulb'];
+const ALERTS=['bell','calendar','task','timer','sun','moon','flame','pen','dsa','cube','net','shield','medal','laptop','chart','play','phone','book','bulb','heart','foot','wind','drop'];
 const BRANDS=['codeforces','leetcode'];
 const MENU=['timer','play','bell','calendar','window','pen','task','sun','moon','spark'];
 const line=(size,colour,body,x=0)=>`<svg x="${x}" y="${x}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;

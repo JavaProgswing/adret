@@ -34,7 +34,7 @@ object Quotes {
  * The mountain behind the block screen. The flag stands as far up as [share], 0 to 1.
  * The sun, or the moon at night, grows and shrinks at the pace of a slow breath.
  */
-class SummitView(context: Context, private val share: Float) : View(context) {
+class SummitView(context: Context, private val share: Float, private val breathing: Boolean = true) : View(context) {
     private class Look(sky: String, land: String, snow: String, light: String) {
         val sky = colors(sky); val land = colors(land); val snow = colors(snow); val light = Color.parseColor(light)
         private fun colors(list: String) = list.split(" ").map { Color.parseColor(it) }.toIntArray()
@@ -122,7 +122,7 @@ class SummitView(context: Context, private val share: Float) : View(context) {
         paint.alpha = 40; canvas.drawCircle(sunX, sunY, 44 * d * size, paint)
         paint.alpha = 62; canvas.drawCircle(sunX, sunY, 31 * d * size, paint)
         paint.alpha = 255; canvas.drawCircle(sunX, sunY, 18 * d, paint)
-        if (moving) {
+        if (moving && breathing) {
             val edge = minOf(breath, kotlin.math.abs(breath - .4f), 1f - breath)
             words.alpha = (255 * (edge / .04f).coerceIn(0f, 1f)).toInt()
             canvas.drawText(if (breath < .4f) "Breathe in" else "Breathe out", sunX, sunY + 86 * d, words)

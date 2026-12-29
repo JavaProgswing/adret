@@ -1,5 +1,5 @@
 // Code checks that need no extra packages: `npm run lint`. Finds names that do not exist, imports and
-// variables nothing uses, window calls nobody answers, tests left out of `npm test`, and stale phone scenes.
+// variables nothing uses, window calls nobody answers, database calls that lead nowhere, tests left out of `npm test`, and stale phone scenes.
 const fs=require('node:fs'),path=require('node:path');
 const {parse}=require('@babel/parser'),traverse=require('@babel/traverse').default;
 const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8');
@@ -43,6 +43,12 @@ function unanswered(code){
     for(const [,name] of list.matchAll(/['"]([^'"]+)['"]/g))answered.add(before+name);
   return [...all(/\binvoke\(\s*(['"`])([^'"`$]+)\1/g)].filter(c=>!c.endsWith(':')&&!answered.has(c));
 }
+/** Calls to the database module that it does not offer. Inside a try, such a mistake would never be heard of. */
+function unknownCalls(code,offers=read('electron/services/db.cjs')){
+  if(!/\bdb\s*=\s*require\(['"][^'"]*\bdb(?:\.cjs)?['"]\)/.test(code))return [];
+  const known=new Set(offers.slice(offers.lastIndexOf('module.exports')).match(/[A-Za-z_]\w*/g)),own=['prepare','exec','transaction','pragma'];
+  return [...new Set([...code.matchAll(/(?<![\w.])db\.([A-Za-z_]\w*)\(/g)].map(m=>m[1]))].filter(name=>!known.has(name)&&!own.includes(name));
+}
 function untested(){
   const script=require('../package.json').scripts.test;
   return files('tests').filter(f=>/\.test\.[cm]js$/.test(f)&&!script.includes(f));
@@ -52,10 +58,11 @@ function check(){
   return [
     ...code.flatMap(f=>lint(f)),
     ...unanswered(files('electron').map(f=>read(f)).join('\n')).map(c=>`electron/preload.cjs: nothing answers "${c}"`),
+    ...files('electron').filter(f=>!f.endsWith('/db.cjs')).flatMap(f=>unknownCalls(read(f)).map(name=>`${f}: db.cjs has no "${name}"`)),
     ...untested().map(f=>`${f}: add it to "test" in package.json`),
   ];
 }
-module.exports={lint,unanswered};
+module.exports={lint,unanswered,unknownCalls};
 if(require.main===module){
   const wrong=check();
   wrong.forEach(w=>console.log('✖ '+w));

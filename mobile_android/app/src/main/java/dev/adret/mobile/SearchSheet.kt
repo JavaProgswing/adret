@@ -166,7 +166,7 @@ internal fun MainActivity.openSearch() {
         }
     }
 
-    field.imeOptions = EditorInfo.IME_ACTION_SEARCH
+    field.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
     field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
     field.onText { raw ->
         val text = raw.trim()

@@ -7,6 +7,7 @@ import Fold from '../ui/Fold.jsx';
 import FirstSteps from '../workspace/FirstSteps.jsx';
 import DayHeader from '../workspace/DayHeader.jsx';
 import {TimeSummary} from '../workspace/TimeSummary.jsx';
+import {FitnessLine} from '../workspace/FitnessLine.jsx';
 import {useSessionLog,duration} from '../../hooks/useSessionLog.js';
 import React, { useEffect, useRef, useState } from 'react';
 import api from '../../lib/api.js';
@@ -262,7 +263,7 @@ export default function Workspace({
     {tab === 'Today' && <>
       {logError&&<p role="alert">{logError}</p>}
       <FirstSteps go={go} lanes={data.lanes} act={act}/>
-      <TimeSummary compact log={log} timer={timer} goal={goal}/>
+      <TimeSummary compact log={log} timer={timer} goal={goal}><FitnessLine go={go}/></TimeSummary>
       {daily?.paused&&<div className="ws-notice">Time off · {daily.breaks[0].title}<button className="ghost small" onClick={()=>{sessionStorage.setItem('adret.schedule.timeOff','1');go('plan-schedule');}}>Manage</button></div>}
       <Suggestion refresh={data} busy={busy||!!timer} start={start}/>
       <div className="day-layout">

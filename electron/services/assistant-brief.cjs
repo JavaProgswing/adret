@@ -14,7 +14,7 @@ function dueText(on,today){
   return days<0?'overdue by '+-days+(days===-1?' day':' days'):days===0?'due today':days===1?'due tomorrow':'due '+new Date(on+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
 }
 /** @returns {{system:string,sources:{label:string,count:number}[]}} */
-function brief(message,{found=[],course=[],about='',shared=true,deep=false,now=new Date()}={}){
+function brief(message,{found=[],course=[],health=[],about='',shared=true,deep=false,now=new Date()}={}){
   const lines=['Now: '+now.toLocaleString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})],sources=[];
   if(shared){
     const today=workspace.day(now),state=workspace.list();
@@ -68,6 +68,7 @@ function brief(message,{found=[],course=[],about='',shared=true,deep=false,now=n
       sources.push({label:'Matching items',count:Math.min(5,found.length)});
     }
     if(course.length){lines.push('From the user’s courses:',...course.map(l=>cut(l,1500)));sources.push({label:'Courses',count:course.filter(l=>l.startsWith('Course ')).length||1});}
+    if(health.length){lines.push('Measured by the user’s watch and phone. Use only these numbers. Never call one healthy, good or bad, never guess a reason or a feeling, and compare the user with their own days only. Never say that one number caused another. When asked for advice, give at most three general, harmless ideas for the hours that stand out, and call them general:',...health);sources.push({label:'Fitness',count:'Local'});}
     if(about)lines.push('About the user: '+cut(about,300));
   }
   return {system:(deep?DEEP:RULES)+'\n\n'+lines.join('\n'),sources};

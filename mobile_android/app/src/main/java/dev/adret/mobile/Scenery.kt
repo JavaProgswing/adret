@@ -42,6 +42,7 @@ object Kinds {
         "link" to Look(R.drawable.ic_kind_link, 212f),
         "play" to Look(R.drawable.ic_kind_play, 352f),
         "spark" to Look(R.drawable.ic_kind_spark, 262f),
+        "foot" to Look(R.drawable.ic_kind_foot, 152f),
     )
     private val rules = listOf(
         "codeforces" to """codeforces|\bcf\b""",

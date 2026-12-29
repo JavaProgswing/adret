@@ -14,6 +14,7 @@ const routine = require('./routine.cjs');
 const foregroundProbe = require('./foregroundProbe.cjs');
 
 const attention = require('./attention.cjs');
+const pages = require('./pages.cjs');
 // The log is kept for good, so titles of private windows, mail, chats, banking
 // and sign-in pages are never written to it.
 const savedTitle = (s) => attention.titleHidden({ exe: s.app, title: s.title || '' }) ? 'Window title hidden' : s.title;
@@ -127,6 +128,8 @@ async function getForegroundWindow() {
   return { exe: focused.exe, title: focused.title || '' };
 }
 
+// What the running focus timer is about, or ''.
+function taskNow(){const t=db.getActiveTimer?.();return t?.category==='productive'?t.title+' '+(t.description||''):'';}
 // Category inference. Keep it conservative; the user can override via
 // Settings → Activity categories. Browser windows are categorised by the
 // title (which includes the page title and host), so YouTube-in-Chrome
@@ -137,31 +140,28 @@ function inferCategory(exe, title) {
   const cat=db.getSetting('activity.overrides.'+app)||(name!==app && db.getSetting('activity.overrides.'+name));
   // A browser override is the default for ordinary pages. Feeds, streaming and
   // games keep their own label, or a whole browser would count as work.
-  if(cat){
-    const group=cat==='productive'&&/^(brave|chrome|firefox|msedge|opera|vivaldi|arc)$/.test(app)&&require('./limits.cjs').classify({exe:app,title});
-    return group?'distraction':cat;
-  }
+  const web=pages.isBrowser(app),limited=()=>require('./limits.cjs').classify({exe:app,title});
+  if(cat)return web&&['productive','neutral'].includes(cat)&&limited()?'distraction':cat;
   if(app==='explorer')return 'neutral';
   const topic=attention.topic({exe:app,title});
   if(topic==='Window title hidden')return 'neutral';
+  // One browser holds both sides, so each page is judged by its own site and title.
+  if(web){
+    if(topic==='Music')return 'leisure';
+    const at=pages.site(title);
+    if(limited())return 'distraction';
+    if(at?.group==='other')return pages.study(title)||pages.fits(title,taskNow())?'productive':'distraction';
+    return at||pages.tool(title)||pages.study(title)||['Coursework','Research','Development','AI tools'].includes(topic)?'productive':'neutral';
+  }
   if(['Coursework','Study video','Research','Development','Terminal','AI tools'].includes(topic))return 'productive';
   if(['Social feeds','Streaming'].includes(topic))return 'distraction';
   if(topic==='Music')return 'leisure';
-  if(topic==='Games'||require('./limits.cjs').classify({exe:app,title})==='games')return 'distraction';
+  if(topic==='Games'||limited()==='games')return 'distraction';
   const lower = (app + ' ' + (title || '')).toLowerCase();
-  const educationalVideo =
-    /(youtube|youtu\.be)/.test(lower) &&
-    /(lecture|course|tutorial|lesson|programming|coding|leetcode|codeforces|dbms|dsa|operating system|computer network|compiler|math|calculus|linear algebra|mit ocw|stanford|cs50|freecodecamp|khan academy|nptel|gate cse)/.test(lower);
-  if (educationalVideo) return 'productive';
-  const intentionalResearch =
-    /(chrome|firefox|brave|edge|opera|vivaldi|arc|safari)/.test(lower) &&
-    /(documentation|docs\.|mdn|stackoverflow|stack overflow|github|gitlab|arxiv|paper|research|course|syllabus|assignment|leetcode|codeforces|codechef|nptel|geeksforgeeks|wikipedia)/.test(lower);
-  if (intentionalResearch) return 'productive';
   const workChat =
     /(slack|teams|discord)/.test(lower) &&
     /(meeting|standup|class|course|project|assignment|github|pull request|pr |issue|lab|study)/.test(lower);
   if (workChat) return 'productive';
-  if (/\b(youtube|twitch|reddit|instagram|tiktok|netflix|prime video)\b/.test(lower))return 'distraction';
   const rules = [
     // ── PRODUCTIVE ───────────────────────────────────────────────────
     // IDEs / editors
@@ -199,11 +199,8 @@ function inferCategory(exe, title) {
     // ── REST (explicit) ──────────────────────────────────────────────
     { cat: 'rest', re: /(meditation|calm|headspace|breathe)/ },
   ];
-  // Short executable names like "wt" and "code" also occur in unrelated page titles.
-  for (const r of rules) if (r.re.test(r.appOnly?app:lower)) return r.cat;
-  // Bare browser without a recognisable host ⇒ "neutral" (could be
-  // anything from Wikipedia to a forum). The user can override per-app.
-  if (/(chrome|firefox|brave|edge|opera|vivaldi|arc|safari)/.test(lower)) return 'neutral';
+  // Short names like "wt", "code", "signal" and "threads" also occur in the titles of work windows.
+  for (const r of rules) if (r.re.test(r.appOnly||r.cat!=='productive'?app:lower)) return r.cat;
   return 'neutral';
 }
 
@@ -400,6 +397,14 @@ function isSystemProcess(exe) {
   return SYSTEM_PROCESS_RX.test(base);
 }
 
+const visible=fg=>fg?.exe&&!isSystemProcess(fg.exe)?{...fg,category:inferCategory(fg.exe,fg.title)}:null;
+/** A light look between two ticks, while a detour is being watched. */
+async function glance(){
+  if(!timer)return;
+  const fg=await getForegroundWindow();
+  attention.sample(visible(fg),Date.now(),idleSeconds(),idleAfterSec(),db.getActiveTimer());
+}
+
 async function tick() {
   const now = Date.now();
   // Run the presence tracker in parallel — it manages its own state and
@@ -417,7 +422,7 @@ async function tick() {
   const fg=await getForegroundWindow();
   if(db.getSetting('activity.tracking')==='0')return;
   try {
-    const live=db.getActiveTimer(),window=fg?.exe&&!isSystemProcess(fg.exe)?{...fg,category:inferCategory(fg.exe,fg.title)}:null;
+    const live=db.getActiveTimer(),window=visible(fg);
     attention.sample(window,now,idleFor,idleCutoffSec,live);
     if(window)attention.checkWindow(window,live,idleFor,now).catch(()=>{});
   } catch(e){console.warn('[attention]',e.message);}
@@ -636,4 +641,4 @@ function sendRendererEvent(channel, payload) {
   } catch {}
 }
 
-module.exports = { start, stop, status, tick, inferCategory, currentWindow, getVisibleWindows };
+module.exports = { start, stop, status, tick, glance, inferCategory, currentWindow, getVisibleWindows };

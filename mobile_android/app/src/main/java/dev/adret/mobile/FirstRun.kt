@@ -149,7 +149,7 @@ class FirstRun(private val a: MainActivity) {
                 title(if (tasks.any { it.open() }) "Anything to add?" else "One thing to get done")
                 val field = input("Finish the lab report").apply {
                     setText(typed); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                    imeOptions = EditorInfo.IME_ACTION_DONE
+                    imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
                     setOnEditorActionListener { _, _, _ -> finish(text.toString()); true }
                 }
                 body.addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -198,7 +198,7 @@ class FirstRun(private val a: MainActivity) {
         behind(true)
         lightClock(false)
         root.animate().alpha(0f).setDuration(if (Motion.on) 260L else 0L).withEndAction { a.stage.removeView(root) }.start()
-        if (task.isNotBlank()) a.addTaskFromText(task.trim(), "Task added", due)
+        if (task.isNotBlank()) a.addTaskFromText(task.trim()) { it.dueOr(due) }
     }
 
     companion object {

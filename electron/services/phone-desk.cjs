@@ -124,6 +124,8 @@ const calls = {
   "notes/list": (b) => notes.list(b), "notes/open": (b) => notes.open(b), "notes/create": (b) => notes.create(b), "notes/save": (b) => notes.save(b),
   "notes/append": (b) => notes.append(b), "notes/line": (b) => notes.line(b), "notes/ask": (b) => notes.ask(b),
   day, time, log: (b, ctx) => { const r = log(b, ctx); ctx.hooks.onChange?.(); return r; },
+  health: (b) => require("./fitness.cjs").fromPhone(b, { classes: require("./timetable.cjs").today()?.classes }),
+  limits: (b, ctx) => require("./limits.cjs").trade(b, { changed: ctx.hooks.limitsChanged }),
   "shield/state": () => shieldState(),
   "shield/save": (b, ctx) => {
     const { mode, only, skip, blocked, allowed, lockNow } = b;

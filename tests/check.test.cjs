@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {lint,unanswered}=require('../tools/check.cjs');
+const {lint,unanswered,unknownCalls}=require('../tools/check.cjs');
 const said=(file,code)=>lint(file,code).map(x=>x.replace(/^\S+ /,''));
 test('names that do not exist are found, known ones are not',()=>{
   assert.deepEqual(said('src/a.jsx','export const A=()=><b onClick={()=>api.go(window.name)}/>;'),['"api" does not exist']);
@@ -19,4 +19,9 @@ test('calls without a handler are found',()=>{
   assert.deepEqual(unanswered('invoke("d")'),['d']);
   assert.deepEqual(unanswered('invoke("x:a");invoke("x:c");for(const name of ["a","b"])ipcMain.handle(`x:${name}`,f)'),['x:c']);
   assert.deepEqual(unanswered('ipcRenderer.invoke("a");ipcRenderer.invoke("b",1);ipcMain.handle("a",f)'),['b']);
+});
+test('a database call that leads nowhere is found',()=>{
+  const offers='function a(){}\nmodule.exports={a,b:c};',head="const db=require('./db.cjs');";
+  assert.deepEqual(unknownCalls(head+'db.a();db.prepare("x");other.db.z();try{db.old(1);}catch{}',offers),['old']);
+  assert.deepEqual(unknownCalls('const db=new Database();db.old();',offers),[]);
 });

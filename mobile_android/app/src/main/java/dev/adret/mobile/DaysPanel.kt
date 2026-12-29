@@ -65,7 +65,8 @@ private class DayLine(context: Context, private val rows: List<Pair<String, List
 /** Focus by day: how the week went, what is left of a day, and every saved session. */
 class DaysPanel(private val a: MainActivity) {
     private var box: LinearLayout? = null
-    private var date: LocalDate = LocalDate.now()
+    var date: LocalDate = LocalDate.now()
+        private set
     private var weekEnd: LocalDate = LocalDate.now()
     private var week: Map<String, Int> = emptyMap()
     private var time: JSONObject? = null
@@ -201,13 +202,14 @@ class DaysPanel(private val a: MainActivity) {
         if (rows.isNotEmpty()) out.addView(group { rows.take(if (all) rows.size else 6).forEach { s -> addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(58)
+            setPadding(0, dp(7), 0, dp(7))
             addView(View(context).apply { background = rounded(hue(s.kind), dp(2), Color.TRANSPARENT) }, LinearLayout.LayoutParams(dp(4), dp(32)).also { it.marginEnd = dp(14) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(label(s.title, 14.5f, textColor, false).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
                 addView(label("${clock(s.from)} to ${clock(s.to)}", 13f, muted, false))
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(label(fmtMins(s.minutes), 14f, textColor, true))
+            addView(label(fmtMins(s.minutes), 14f, textColor, true).apply { setPadding(dp(12), 0, 0, 0) })
             oneVoice(this); contentDescription = "${went(s.kind).title}: ${s.title}, ${fmtMins(s.minutes)}, ${clock(s.from)} to ${clock(s.to)}"
         }) } })
         if (rows.size > 6 && !all) out.addView(linkText("${rows.size - 6} more") { all = true; draw() }.apply { setPadding(dp(4), dp(12), 0, dp(4)) })

@@ -22,7 +22,8 @@ function ZenStrictOverlay({ violation, mode, onDismiss }) {
   const [wait, setWait] = useState(3);
   const [puzzle, setPuzzle] = useState(null);
   const [open, setOpen] = useState(false);
-  const appName = prettyAppName(violation.foreground?.app) || "Blocked app";
+  // One site in a browser is blocked, not the browser.
+  const appName = violation.foreground?.site || prettyAppName(violation.foreground?.app) || "This app";
   const locked = mode === "locked";
   const quote = useMemo(() => globalThis.adretQuote(quotes), [violation]);
   // The top of the mountain is the end of this block.

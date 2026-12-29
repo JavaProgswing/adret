@@ -63,6 +63,12 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TAB = "open_tab"
         const val EXTRA_DO = "do"
         private const val FOCUS_POLL_MS = 12_000L // in-app focus banner refresh
+        internal const val WIDEST = 640 // dp
+
+        /** Opens the app from a notification without stacking a second copy on the one that is there. */
+        fun opened(context: android.content.Context, tab: String? = null): Intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .apply { if (tab != null) putExtra(EXTRA_OPEN_TAB, tab) }
     }
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -110,6 +116,7 @@ class MainActivity : ComponentActivity() {
     private val recorder by lazy { VoiceRecorder(this) }
     internal var journalUnlocked = false
     private var journalDraft = ""
+    internal var focusName = "" // typed before the screen was built again
     private var journalAudio: java.io.File? = null
     private var journalAudioSeconds = 0
     private var pendingVoiceJournal = false
@@ -226,7 +233,7 @@ class MainActivity : ComponentActivity() {
 
     // Ask for audio-read (once), then open the system ringtone picker. `existing`
     // pre-selects the current sound; `onPicked` gets the result.
-    private fun pickSound(existing: Uri?, onPicked: (Uri?, String) -> Unit) {
+    internal fun pickSound(existing: Uri?, onPicked: (Uri?, String) -> Unit) {
         onSoundPicked = onPicked
         pendingSoundExisting = existing
         val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -265,7 +272,7 @@ class MainActivity : ComponentActivity() {
         }
         if (pendingVoiceTodo) {
             pendingVoiceTodo = false
-            addTaskFromText(spoken, "Task added", tasksTab.newDue)
+            addTaskFromText(spoken) { it.dueOr(tasksTab.newDue) }
         } else if (pendingVoiceJournal) {
             pendingVoiceJournal = false
             journalDraft = listOf(journalDraft.trimEnd(), spoken).filter { it.isNotBlank() }.joinToString(" ")
@@ -284,6 +291,14 @@ class MainActivity : ComponentActivity() {
         }
         store = AdretStore(this)
         journal = JournalStore(this)
+        savedInstanceState?.let { was ->
+            journalDraft = was.getString("journal_draft").orEmpty()
+            journalAsked = was.getString("journal_asked")
+            journalWriting = was.getBoolean("journal_writing")
+            journalAudio = was.getString("journal_audio")?.let { java.io.File(it) }?.takeIf { it.exists() }
+            journalAudioSeconds = was.getInt("journal_audio_seconds")
+            focusName = was.getString("focus_name").orEmpty()
+        }
         WellbeingReader.categoryOverrides = store.categoryOverrides // load user overrides
         // Launched by the ringing alarm's full-screen intent: show over the
         // lock screen and light the display so Dismiss/Snooze are reachable.
@@ -315,8 +330,8 @@ class MainActivity : ComponentActivity() {
                 if (currentTab != "today" && firstRun == null) {
                     selectTab("today")
                 } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                    // Android keeps this screen when it is left with Back, so the callback has to stay on for next time.
+                    moveTaskToBack(true)
                 }
             }
         })
@@ -330,10 +345,9 @@ class MainActivity : ComponentActivity() {
         if (!unlinked && (store.autoSync || store.blockerEnabled || store.taskRemindersEnabled)) {
             WellbeingSyncWorker.enqueue(this)
         }
+        HealthWorker.enqueue(this)
         // Opened from a gap-log notification → straight into the log dialog.
-        val gapStart = intent?.getLongExtra(EXTRA_GAP_START, 0L) ?: 0L
-        val gapEnd = intent?.getLongExtra(EXTRA_GAP_END, 0L) ?: 0L
-        if (gapStart > 0 && gapEnd > gapStart) showGapLogDialog(gapStart, gapEnd)
+        if (savedInstanceState == null) askAboutGap(intent)
         maybeShowRingingOverlay()
         if (savedInstanceState == null) shortcut(intent)
     }
@@ -341,8 +355,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { navMeta.containsKey(it) }?.let { selectTab(it) }
+        intent.getStringExtra(EXTRA_OPEN_TAB)?.takeIf { navMeta.containsKey(it) }?.let { if (it != currentTab) selectTab(it) }
+        askAboutGap(intent)
         shortcut(intent)
+    }
+
+    private fun askAboutGap(from: Intent?) {
+        val start = from?.getLongExtra(EXTRA_GAP_START, 0L) ?: 0L
+        val end = from?.getLongExtra(EXTRA_GAP_END, 0L) ?: 0L
+        if (start > 0 && end > start) askAboutTime(start, end)
     }
 
     // Long-press the app icon: straight to the thing.
@@ -354,6 +375,7 @@ class MainActivity : ComponentActivity() {
                 "focus" -> selectTab("activity")
                 "journal" -> selectTab("journal")
                 "search" -> openSearch()
+                "fitness" -> openFitness()
                 "add" -> { selectTab("tasks"); contentFrame.postDelayed({ tasksTab.openForm() }, 320) }
             }
         }
@@ -376,135 +398,41 @@ class MainActivity : ComponentActivity() {
     private fun maybeShowRingingOverlay() {
         val kind = AlarmRingService.ringingKind ?: return
         if (ringOverlay != null) return
-        val isSleep = kind == "sleep_reminder"
-        val custom = if (kind.startsWith(RoutineAlarmScheduler.CUSTOM_PREFIX)) {
-            store.alarmById(kind.removePrefix(RoutineAlarmScheduler.CUSTOM_PREFIX))
-        } else null
-        val hard = custom?.hard == true
-        val overlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.argb(244, 11, 13, 18))
-            isClickable = true // swallow touches to the UI underneath
-            setPadding(dp(28), dp(28), dp(28), dp(28))
-        }
-        overlay.addView(label(
-            when {
-                hard -> "LOCKED"
-                custom != null -> "ALARM"
-                isSleep -> "SLEEP"
-                else -> "WAKE"
-            },
-            22f, if (hard) red else if (isSleep) accent else amber, true,
-        ))
-        overlay.addView(space(8))
-        overlay.addView(label(
-            java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date()),
-            56f, textColor, true,
-        ))
-        overlay.addView(label(
-            custom?.label ?: if (isSleep) "Time to wind down" else "Good morning - rise and shine",
-            15f, muted, false,
-        ))
-        overlay.addView(space(34))
-        fun act(action: String, status: String, pinOk: Boolean = false) {
+        hideKeyboard()
+        val overlay = ringingScreen(kind) { action, said, pinOk ->
             startService(Intent(this, AlarmRingService::class.java)
                 .setAction(action)
                 .putExtra(AlarmRingService.EXTRA_KIND, kind)
                 .putExtra(AlarmRingService.EXTRA_PIN_OK, pinOk))
             hideRingingOverlay()
-            statusText.text = status
-        }
-        if (hard) {
-            // Hard mode: the PIN is the only exit. No snooze, no dismiss.
-            val pinInput = input("Alarm PIN").apply {
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                gravity = Gravity.CENTER
-                textSize = 22f
-            }
-            overlay.addView(pinInput)
-            overlay.addView(space(12))
-            overlay.addView(wideButton("Unlock & stop") {
-                if (store.checkAlarmPin(pinInput.text.toString().trim())) {
-                    act(AlarmRingService.ACTION_DISMISS, "Hard alarm unlocked.", pinOk = true)
-                } else {
-                    pinInput.setText("")
-                    pinInput.hint = "Wrong PIN - alarm keeps ringing"
-                    hapticPress(pinInput)
-                }
-            }.apply { minHeight = dp(58) })
-            overlay.addView(space(10))
-            overlay.addView(label(
-                "Rings again every 3 minutes until the PIN stops it.",
-                12f, faint, false,
-            ).apply { gravity = Gravity.CENTER })
-        } else {
-            overlay.addView(wideButton(
-                when {
-                    custom != null -> "Done"
-                    isSleep -> "Going to bed"
-                    else -> "I'm awake"
-                },
-            ) {
-                if (custom != null) act(AlarmRingService.ACTION_DISMISS, "${custom.label} done.")
-                else act(AlarmRingService.ACTION_AWAKE, "Routine logged.")
-            }.apply { minHeight = dp(58) })
-            overlay.addView(space(12))
-            overlay.addView(buttonRow(
-                quietButton("Snooze 10 min") { act(AlarmRingService.ACTION_SNOOZE, "Snoozed - rings again in 10 min.") },
-                quietButton("Dismiss") { act(AlarmRingService.ACTION_DISMISS, "Alarm dismissed.") },
-            ))
+            statusText.text = said
         }
         addContentView(overlay, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
         ))
         ringOverlay = overlay
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
+        ViewCompat.requestApplyInsets(overlay)
         contentFrame.postDelayed(ringPoll, 700) // dismissed elsewhere → overlay follows
     }
 
     private fun hideRingingOverlay() {
         contentFrame.removeCallbacks(ringPoll)
-        ringOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        val overlay = ringOverlay ?: return
+        hideKeyboard()
+        (overlay.parent as? ViewGroup)?.removeView(overlay)
         ringOverlay = null
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = paper && firstRun == null
+        // The alarm opened a screen of its own over the one that was there; that one is still underneath.
+        if (intent?.getBooleanExtra(EXTRA_FROM_ALARM, false) == true) {
+            // Only the alarm may be seen without unlocking.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { setShowWhenLocked(false); setTurnScreenOn(false) }
+            if (!isTaskRoot) finish()
+        }
     }
 
     // Quick "what was that block of time?" logger. One line + a category →
     // pushed as a manual wellbeing session, lands in desktop screen time.
-    private fun showGapLogDialog(startMs: Long, endMs: Long) {
-        val fmt = java.text.SimpleDateFormat("HH:mm", Locale.US)
-        val range = "${fmt.format(java.util.Date(startMs))}-${fmt.format(java.util.Date(endMs))}"
-        val categories = arrayOf("productive", "leisure", "rest", "distraction")
-        var picked = 1 // default: leisure
-        val inputBox = EditText(this).apply {
-            hint = "What were you doing? e.g. gym, class, nap..."
-            setTextColor(textColor)
-            setHintTextColor(faint)
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-        }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Log $range")
-            .setSingleChoiceItems(categories, picked) { _, which -> picked = which }
-            .setView(inputBox)
-            .setPositiveButton("Log it") { _, _ ->
-                val what = inputBox.text.toString().trim().ifBlank { "Away from screens" }
-                runTask("Logging $range...") {
-                    client().pushWellbeing(listOf(WellbeingSession(
-                        date = java.time.LocalDate.now().toString(),
-                        packageName = "manual.log.${startMs / 60000}",
-                        appName = what,
-                        category = categories[picked],
-                        startedAt = java.time.Instant.ofEpochMilli(startMs).toString(),
-                        endedAt = java.time.Instant.ofEpochMilli(endMs).toString(),
-                        minutes = (endMs - startMs) / 60_000.0,
-                    )), store.deviceId)
-                    statusText.text = "Logged $what for $range."
-                }
-            }
-            .setNegativeButton("Skip", null)
-            .show()
-    }
-
     override fun onResume() {
         super.onResume()
         refreshLensButton()
@@ -512,6 +440,7 @@ class MainActivity : ComponentActivity() {
         renderReadiness()
         renderNotifPrompt()
         maybeShowRingingOverlay()
+        AlarmRingService.onRing = { maybeShowRingingOverlay() }
         // Most reliable guard (re)start: the app is foreground here, so the
         // foreground-service start is always permitted. Keeps the blocker armed
         // even if the OS killed the service or a background start was denied.
@@ -519,6 +448,7 @@ class MainActivity : ComponentActivity() {
         startFocusPolling()
         focus.resume()
         LanLink.moved()
+        scope.launch { PhoneLimits(this@MainActivity).follow(rest = 60_000) }
         watchNetwork(true)
         // Back after a while, or with edits still waiting: what is on screen may be old.
         if (!unlinked && refreshedAt > 0 && (System.currentTimeMillis() - refreshedAt > 60_000 || LocalDesk(this).waiting > 0)) {
@@ -529,27 +459,29 @@ class MainActivity : ComponentActivity() {
     // Another Wi-Fi, a hotspot or none: the way to the PC is different, so the open page asks again.
     private var networkNow: android.net.Network? = null
     private val networks = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: android.net.Network) { if (network == networkNow) networkNow = null }
         override fun onAvailable(network: android.net.Network) {
-            val first = networkNow == null
             if (network == networkNow) return
             networkNow = network
-            if (first) return
             LanLink.moved()
             contentFrame.removeCallbacks(askAgain); contentFrame.postDelayed(askAgain, 1500)
         }
     }
     private val askAgain = Runnable {
+        if (offline) pingHealth()
         when (currentTab) { "notes" -> notesTab.shown(); "activity" -> days.load(); "today" -> focus.poll() }
     }
     private fun watchNetwork(on: Boolean) {
         val cm = getSystemService(android.net.ConnectivityManager::class.java)
-        networkNow = null
+        // The one in use now is no news; any other is, also the first after having none.
+        networkNow = if (on) cm.activeNetwork else null
         runCatching { if (on) cm.registerDefaultNetworkCallback(networks) else cm.unregisterNetworkCallback(networks) }
     }
 
     override fun onPause() {
         stopFocusPolling()
         watchNetwork(false)
+        AlarmRingService.onRing = null
         focus.leave()
         super.onPause()
     }
@@ -583,6 +515,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("current_tab", currentTab)
+        // Words not saved yet come back after a turn of the screen or a new theme.
+        outState.putString("journal_draft", journalDraft)
+        outState.putString("journal_asked", journalAsked)
+        outState.putBoolean("journal_writing", journalWriting)
+        outState.putString("journal_audio", journalAudio?.absolutePath)
+        outState.putInt("journal_audio_seconds", journalAudioSeconds)
+        outState.putString("focus_name", focus.draft)
         super.onSaveInstanceState(outState)
     }
 
@@ -594,6 +533,7 @@ class MainActivity : ComponentActivity() {
     private val focusPoll = object : Runnable {
         override fun run() {
             if ((currentTab == "today" || currentTab == "activity") && !unlinked) focus.poll()
+            if (offline) pingHealth()
             if (::contentFrame.isInitialized) contentFrame.postDelayed(this, FOCUS_POLL_MS)
         }
     }
@@ -624,9 +564,12 @@ class MainActivity : ComponentActivity() {
             )
             // A sheet makes room for the keyboard itself; the page behind it stays put.
             val ime = if (sheet != null) 0 else insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime))
+            // Lines stay readable on a wide screen or a phone on its side.
+            val side = ((resources.displayMetrics.widthPixels - bars.left - bars.right - dp(WIDEST)) / 2).coerceAtLeast(0)
+            view.setPadding(bars.left + side, bars.top, bars.right + side, maxOf(bars.bottom, ime))
             navBar?.visibility = if (ime > 0) View.GONE else View.VISIBLE
             navShade?.visibility = navBar?.visibility ?: View.GONE
+            (statusText.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = if (ime > 0) dp(12) else dp(82); statusText.layoutParams = it }
             insets
         }
 
@@ -635,16 +578,12 @@ class MainActivity : ComponentActivity() {
             clipToPadding = false
         })
 
-        // Transient status chip — appears on activity, slides away after a few
-        // seconds so "Synced — n open tasks" doesn't nag forever.
+        // A short message above the bar. It floats, so the page stays where it is.
         statusText = label("", 12.5f, muted, false).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            setPadding(dp(14), dp(7), dp(14), dp(7))
-            background = rounded(panel2, dp(12), border2)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).also { it.setMargins(dp(16), dp(2), dp(16), dp(8)) }
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = rounded(panel2, dp(16), border2)
+            elevation = dp(6).toFloat()
             visibility = View.GONE
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -658,8 +597,6 @@ class MainActivity : ComponentActivity() {
                 }
             })
         }
-        root.addView(statusText)
-
         contentFrame = FrameLayout(this)
         navBar = buildBottomNav()
         // The page runs on behind the bar.
@@ -670,16 +607,19 @@ class MainActivity : ComponentActivity() {
             addView(View(this@MainActivity).apply { background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(bg, tint(bg, 225), tint(bg, 0))); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
                 .also { navShade = it }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(104), Gravity.BOTTOM))
             addView(navBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58), Gravity.BOTTOM).also { it.bottomMargin = dp(12) })
+            addView(statusText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).also { it.setMargins(dp(16), 0, dp(16), dp(82)) })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         // Confetti and cheers float above everything without catching touches.
         stage = FrameLayout(this).apply { setBackgroundColor(bg) }
         stage.addView(root)
         confetti = ConfettiView(this)
         stage.addView(confetti, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        cheers = Cheers(stage, panel2, textColor, muted)
+        cheers = Cheers(stage, panel2, textColor, muted) { statusText.visibility = View.GONE }
         root.viewTreeObserver.addOnGlobalLayoutListener {
-            cheers.bottomOffsetPx = root.paddingBottom + (navBar?.height ?: 0) + dp(20)
+            cheers.bottomOffsetPx = root.paddingBottom + (navBar?.takeIf { it.visibility == View.VISIBLE }?.height ?: 0) + dp(20)
         }
+        @Suppress("DEPRECATION") run { window.statusBarColor = Color.TRANSPARENT; window.navigationBarColor = Color.TRANSPARENT }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         setContentView(stage)
     }
 
@@ -778,7 +718,7 @@ class MainActivity : ComponentActivity() {
         "today" -> tasksTab.quickAdd("${java.time.LocalDate.now()}")
         "journal" -> writeJournal(journalAsked)
         "notes" -> notesTab.create()
-        "activity" -> logSheet(java.time.LocalDate.now()) { days.load() }
+        "activity" -> logSheet(if (activityTab.page == "Days") days.date else java.time.LocalDate.now()) { days.load() }
         else -> tasksTab.quickAdd()
     }
 
@@ -792,7 +732,7 @@ class MainActivity : ComponentActivity() {
             button.contentDescription = navMeta.getValue(key).second + if (key == "tasks" && openCount > 0) ", $openCount open" else ""
         }
         if (::addButton.isInitialized) {
-            addButton.visibility = if (currentTab in addWords) View.VISIBLE else View.GONE
+            addButton.visibility = if (currentTab in addWords) View.VISIBLE else View.INVISIBLE // the bar keeps its place
             addWords[currentTab]?.let { addButton.contentDescription = it }
             addButton.setImageResource(if (currentTab == "journal") R.drawable.ic_kind_pen else R.drawable.ic_add)
         }
@@ -932,6 +872,7 @@ class MainActivity : ComponentActivity() {
         })
         tipBox = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
         addView(tipBox)
+        addView(FitnessCard(this@MainActivity))
 
         val plan = fold("today.plan", "Plan", open = true, list = true)
         planLeftText = plan.summary
@@ -992,6 +933,7 @@ class MainActivity : ComponentActivity() {
                 pointsToday = label("", 14f, Color.WHITE, true).apply { setShadowLayer(dp(3).toFloat(), 0f, 1f, 0x66000000) }
                 addView(pointsToday)
             })
+            addView(WeatherChip(this@MainActivity) { dayScene.invalidate() }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).also { it.marginStart = dp(12); it.bottomMargin = dp(4) })
         })
         renderScene()
     }
@@ -1093,7 +1035,10 @@ class MainActivity : ComponentActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     addView(voiceRow(clip, journalAudioSeconds), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(linkText("Remove", red) {
-                        stopPlayback(); clip.delete(); journalAudio = null; journalAudioSeconds = 0; renderJournal()
+                        val secs = journalAudioSeconds
+                        stopPlayback(); journalAudio = null; journalAudioSeconds = 0; renderJournal()
+                        cheers.show("Removed", "", "Voice note", red) { if (journalAudio == null) { journalAudio = clip; journalAudioSeconds = secs; renderJournal() } }
+                        contentFrame.postDelayed({ if (journalAudio != clip && journal.all().none { it.audioFile == clip.name }) clip.delete() }, 12_000L)
                     }.apply { setPadding(dp(16), dp(12), 0, dp(12)) })
                 })
             }
@@ -1164,7 +1109,7 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             addView(label("Talk it through", 22f, textColor, true))
         })
-        head.addView(iconButton("✕", "Close") { dialog.dismiss() })
+        head.addView(iconImage(R.drawable.ic_close, "Close") { dialog.dismiss() }.apply { background = rippleRounded(Color.TRANSPARENT, dp(24), Color.TRANSPARENT) })
         root.addView(head)
         root.addView(space(10))
 
@@ -1388,7 +1333,7 @@ class MainActivity : ComponentActivity() {
             recorder.start(journal.newRecordingFile())
         } catch (t: Throwable) {
             recorder.cancel()
-            statusText.text = "Couldn't start recording: ${t.message}"
+            statusText.text = "The microphone is in use by another app."
             return
         }
         hapticConfirm()
@@ -1480,32 +1425,41 @@ class MainActivity : ComponentActivity() {
 
     // Wake and sleep as two tiles: tap the time to change it, the switch arms
     // it. Sound / style / snooze live in each tile's long-press and in "More".
-    private fun renderScheduleControls() {
+    internal fun renderScheduleControls() {
         if (!::scheduleBox.isInitialized) return
         scheduleBox.removeAllViews()
         val routine = currentRoutine
         val customs = store.customAlarms.sortedBy { it.hhmm }
-        val on = listOfNotNull(
-            (routine?.wakeTime ?: store.lastWakeTime).takeIf { store.wakeAlarmEnabled },
-            (routine?.sleepTime ?: store.lastSleepTime).takeIf { store.sleepReminderEnabled },
-        ) + customs.filter { it.enabled }.map { it.hhmm }
+        val wake = routine?.wakeTime ?: store.lastWakeTime
+        val sleep = routine?.sleepTime ?: store.lastSleepTime
+        val on = listOfNotNull(wake.takeIf { store.wakeAlarmEnabled }, sleep.takeIf { store.sleepReminderEnabled }) + customs.filter { it.enabled }.map { it.hhmm }
         if (::alarmSummary.isInitialized) alarmSummary.text = if (on.isEmpty()) "All off" else on.joinToString(", ")
         scheduleBox.addView(alarmRow(
-            "Wake", routine?.wakeTime ?: store.lastWakeTime, store.wakeAlarmEnabled,
+            "Wake", wake, store.wakeAlarmEnabled && wake != null,
             onTime = { showTimePicker("wake") },
-            onToggle = { v -> store.wakeAlarmEnabled = v; RoutineAlarmScheduler.reconcile(this); renderScheduleControls() },
+            onToggle = { v ->
+                store.wakeAlarmEnabled = v
+                RoutineAlarmScheduler.reconcile(this)
+                renderScheduleControls()
+                if (v && wake == null) showTimePicker("wake") // nothing can ring without a time
+            },
             onMore = { v -> showRoutineAlarmMenu("wake", v) },
         ))
         scheduleBox.addView(alarmRow(
-            "Sleep", routine?.sleepTime ?: store.lastSleepTime, store.sleepReminderEnabled,
+            "Sleep", sleep, store.sleepReminderEnabled && sleep != null,
             onTime = { showTimePicker("sleep") },
-            onToggle = { v -> store.sleepReminderEnabled = v; RoutineAlarmScheduler.reconcile(this); renderScheduleControls() },
+            onToggle = { v ->
+                store.sleepReminderEnabled = v
+                RoutineAlarmScheduler.reconcile(this)
+                renderScheduleControls()
+                if (v && sleep == null) showTimePicker("sleep")
+            },
             onMore = { v -> showRoutineAlarmMenu("sleep", v) },
         ))
         customs.forEach { scheduleBox.addView(customAlarmRow(it)) }
         scheduleBox.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(linkText("Add alarm") { showAlarmEditor(null) })
+            addView(linkText("Add alarm") { openAlarm(null) })
             addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
             addView(linkText("Options") { showAlarmMore(it) })
         })
@@ -1595,7 +1549,7 @@ class MainActivity : ComponentActivity() {
     private fun showAlarmMore(anchor: View) = menu(anchor, listOf(
         Pick("Wake alarm options") { showRoutineAlarmMenu("wake", anchor) },
         Pick("Vibrate for quiet reminders", on = store.quietVibrate) { store.quietVibrate = !store.quietVibrate; renderScheduleControls() },
-        Pick(if (store.alarmPinHash == null) "Set an alarm PIN" else "Change alarm PIN") { showSetPinDialog() },
+        Pick(if (store.alarmPinHash == null) "Set an alarm PIN" else "Change alarm PIN") { chooseAlarmPin() },
         Pick("Ring the wake alarm now") { AlarmRingService.ring(this, "wake_alarm") },
     ))
 
@@ -1629,192 +1583,13 @@ class MainActivity : ComponentActivity() {
             })
             setOnClickListener {
                 hapticTap(this)
-                showAlarmEditor(a)
+                openAlarm(a)
             }
             setOnLongClickListener {
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Delete ${a.label}?")
-                    .setPositiveButton("Delete") { _, _ ->
-                        RoutineAlarmScheduler.cancelCustom(this@MainActivity, a.id)
-                        store.removeAlarm(a.id)
-                        renderScheduleControls()
-                        statusText.text = "Alarm deleted."
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                dropAlarm(a)
                 true
             }
         }
-    }
-
-    // ── custom alarm editor ──────────────────────────────────────────────
-    private fun showAlarmEditor(existing: CustomAlarm?) {
-        var hhmm = existing?.hhmm ?: "08:00"
-        var hard = existing?.hard ?: false
-        var once = existing?.once ?: false
-        var soundUri = existing?.soundUri
-        val pickedDays = (existing?.days ?: emptyList()).toMutableSet()
-
-        val pad = dp(20)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, dp(12), pad, dp(4))
-        }
-        val labelInput = input("Gym").apply {
-            setText(existing?.label ?: "")
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        }
-        root.addView(field("Name", labelInput))
-
-        val timeBtn = quietButton("Time $hhmm") {}
-        timeBtn.setOnClickListener {
-            val parts = hhmm.split(":")
-            android.app.TimePickerDialog(this, { _, h, m ->
-                hhmm = String.format("%02d:%02d", h, m)
-                timeBtn.text = "Time $hhmm"
-            }, parts[0].toIntOrNull() ?: 8, parts.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
-        }
-        root.addView(timeBtn.fullWidth())
-        root.addView(space(8))
-
-        // Per-alarm sound. Null falls back to the shared wake sound at ring time.
-        fun soundLabel() = "Sound: " +
-            (soundUri?.let { ringtoneTitle(runCatching { Uri.parse(it) }.getOrNull()) } ?: "Default alarm")
-        val soundBtn = quietButton(soundLabel()) {}
-        soundBtn.setOnClickListener {
-            pickSound(soundUri?.let { runCatching { Uri.parse(it) }.getOrNull() }) { uri, _ ->
-                soundUri = uri?.toString()
-                soundBtn.text = soundLabel()
-            }
-        }
-        root.addView(soundBtn.fullWidth())
-        root.addView(space(12))
-
-        root.addView(label("Days, none means every day", 12.5f, muted, false))
-        root.addView(space(6))
-        val daysBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val dayNames = listOf("M", "T", "W", "T", "F", "S", "S")
-        lateinit var refreshDays: () -> Unit
-        val dayChips = dayNames.mapIndexed { i, name ->
-            val iso = i + 1
-            baseButton(name, panel2, textColor) {
-                if (!pickedDays.add(iso)) pickedDays.remove(iso)
-                refreshDays()
-            }.apply {
-                minHeight = dp(48)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                contentDescription = java.time.DayOfWeek.of(iso).getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    .also { it.marginEnd = dp(4) }
-            }
-        }
-        refreshDays = {
-            dayChips.forEachIndexed { i, c ->
-                val active = (i + 1) in pickedDays
-                c.background = rippleRounded(if (active) accent else panel2, dp(10), Color.TRANSPARENT)
-                c.setTextColor(if (active) bg else textColor)
-            }
-        }
-        dayChips.forEach { daysBar.addView(it) }
-        refreshDays()
-        root.addView(daysBar)
-        root.addView(space(12))
-
-        root.addView(toggleRow("Ring once", "", once) { once = it })
-        root.addView(space(6))
-        lateinit var hardToggleRefresh: () -> Unit
-        val hardRow = toggleRow(
-            "Needs a PIN to stop",
-            "No snooze. Rings again every 3 minutes.",
-            hard,
-        ) { on ->
-            if (on && store.alarmPinHash == null) {
-                showSetPinDialog(
-                    onSet = { hard = true },
-                    onCancel = { hard = false; hardToggleRefresh() },
-                )
-            } else hard = on
-        }
-        hardToggleRefresh = {
-            (hardRow.getChildAt(1) as? android.widget.Switch)?.isChecked = hard
-        }
-        root.addView(hardRow)
-
-        val builder = android.app.AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "New alarm" else "Edit alarm")
-            .setView(ScrollView(this).apply { addView(root) })
-            .setPositiveButton("Save") { _, _ ->
-                val alarm = CustomAlarm(
-                    id = existing?.id ?: "a${System.currentTimeMillis()}",
-                    label = labelInput.text.toString().trim().ifBlank { "Alarm" }.take(60),
-                    hhmm = hhmm,
-                    enabled = true,
-                    hard = hard,
-                    days = pickedDays.sorted(),
-                    once = once,
-                    soundUri = soundUri,
-                )
-                store.upsertAlarm(alarm)
-                RoutineAlarmScheduler.scheduleCustom(this, alarm)
-                renderScheduleControls()
-                statusText.text = "${alarm.label} set for ${alarm.hhmm}" +
-                    (if (alarm.hard) ", PIN needed" else "") + "."
-            }
-            .setNegativeButton("Cancel", null)
-        // Discoverable delete (long-press on the row still works too). Goes
-        // through cancelCustom so the schedule + any pending snooze are dropped
-        // and a live ring is stopped — no stale alarm left behind.
-        if (existing != null) {
-            builder.setNeutralButton("Delete") { _, _ ->
-                RoutineAlarmScheduler.cancelCustom(this, existing.id)
-                store.removeAlarm(existing.id)
-                renderScheduleControls()
-                statusText.text = "${existing.label} deleted."
-            }
-        }
-        builder.show()
-    }
-
-        // PIN setup: two matching 4-8 digit entries. Used the first time hard
-        // mode is enabled, and from Settings > System to change it.
-    private fun showSetPinDialog(onSet: (() -> Unit)? = null, onCancel: (() -> Unit)? = null) {
-        val pad = dp(20)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, dp(12), pad, dp(4))
-        }
-        fun pinField(hintText: String) = input(hintText).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        }
-        val p1 = pinField("4-8 digits")
-        val p2 = pinField("Repeat it")
-        root.addView(field("New alarm PIN", p1))
-        root.addView(field("Confirm", p2))
-        root.addView(label(
-            "Pick one you can't type half asleep.",
-            12f, faint, false,
-        ))
-        android.app.AlertDialog.Builder(this)
-            .setTitle(if (store.alarmPinHash == null) "Set alarm PIN" else "Change alarm PIN")
-            .setView(root)
-            .setPositiveButton("Save") { _, _ ->
-                val a = p1.text.toString().trim()
-                val b = p2.text.toString().trim()
-                when {
-                    !a.matches(Regex("\\d{4,8}")) -> { statusText.text = "PIN must be 4-8 digits."; onCancel?.invoke() }
-                    a != b -> { statusText.text = "The PINs are different. Try again."; onCancel?.invoke() }
-                    else -> {
-                        store.setAlarmPin(a)
-                        if (::scheduleBox.isInitialized) renderScheduleControls()
-                        statusText.text = "Alarm PIN saved."
-                        onSet?.invoke()
-                    }
-                }
-            }
-            .setNegativeButton("Cancel") { _, _ -> onCancel?.invoke() }
-            .setOnCancelListener { onCancel?.invoke() }
-            .show()
     }
 
     // Clock picker → PUT the new time to the sync API, marked as a mobile edit
@@ -1822,9 +1597,9 @@ class MainActivity : ComponentActivity() {
     private fun showTimePicker(kind: String, then: () -> Unit = {}) {
         val routine = currentRoutine ?: AdretRoutine(
             id = null, date = java.time.LocalDate.now().toString(),
-            wakeTime = "07:00", sleepTime = "23:30", objective = null, linkedTaskId = null,
+            wakeTime = store.lastWakeTime, sleepTime = store.lastSleepTime, objective = null, linkedTaskId = null,
         )
-        val current = (if (kind == "wake") routine.wakeTime else routine.sleepTime) ?: "07:00"
+        val current = if (kind == "wake") routine.wakeTime ?: "07:00" else routine.sleepTime ?: "23:30"
         val parts = current.split(":")
         val h = parts.getOrNull(0)?.toIntOrNull() ?: 7
         val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
@@ -1918,7 +1693,7 @@ class MainActivity : ComponentActivity() {
 
     // Human-readable ringtone name. getTitle() returns the bare media id
     // ("247") for some content URIs, so try MediaStore's TITLE column first.
-    private fun ringtoneTitle(uri: Uri?): String {
+    internal fun ringtoneTitle(uri: Uri?): String {
         if (uri == null) return "Default alarm"
         runCatching {
             contentResolver.query(uri, arrayOf(android.provider.MediaStore.Audio.Media.TITLE), null, null, null)?.use { c ->
@@ -1996,24 +1771,26 @@ class MainActivity : ComponentActivity() {
         rowsInto(planBox, planned.take(5))
         if (planned.size > 5) planBox.addView(linkText("${planned.size - 5} more in Tasks") { selectTab("tasks") }.apply { setPadding(dp(16), dp(10), 0, 0) })
         val count = planned.size + soonRows.childCount
+        var offered = emptyList<AdretTask>()
         if (count == 0 && tasksLoaded) {
             planBox.addView(label("Nothing due today", 15f, muted, false).apply { setPadding(dp(14), dp(12), 0, dp(12)) })
             // An empty day still has something to pick from.
             val next = open.sortedWith(compareBy({ it.dueAt ?: "9999" }, { it.priority ?: 3 })).take(3)
-            if (next.isNotEmpty()) planBox.addView(label("Up next", 13f, faint, true).apply { setPadding(dp(14), dp(4), 0, dp(2)) })
+            if (next.isNotEmpty()) planBox.addView(label("Up next", 13f, faint, true).apply { setPadding(dp(14), dp(4), 0, dp(6)) })
             rowsInto(planBox, next)
+            offered = next
         }
         if (::planLeftText.isInitialized) planLeftText.text = if (count == 0) "" else "$count"
 
         comingFold?.let { f ->
             f.body.removeAllViews()
             val later = contests.filter { it.second > 86_400_000L }.take(4)
-            val due = open.filter { (it.dueAt?.take(10) ?: "") > today && (it.dueAt?.take(10) ?: "") <= soon }.sortedBy { it.dueAt }
+            val due = open.filter { (it.dueAt?.take(10) ?: "") > today && (it.dueAt?.take(10) ?: "") <= soon && it !in offered }.sortedBy { it.dueAt }
             if (later.isNotEmpty()) f.body.addView(group { later.forEach { addView(contestRow(it.first)) } }.apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(if (due.isEmpty()) 0 else 8) })
             rowsInto(f.body, due.take(6))
             val n = later.size + due.size
             f.view.visibility = if (n == 0) View.GONE else View.VISIBLE
-            f.summary.text = "$n this week"
+            f.summary.text = if (offered.isEmpty()) "$n this week" else "$n more"
         }
     }
 
@@ -2207,18 +1984,18 @@ class MainActivity : ComponentActivity() {
         confetti.burst(at[0] - origin[0] + view.width / 2f, at[1] - origin[1] + view.height / 2f, count, power, colors)
     }
 
-    internal fun addTaskFromText(rawTitle: String, doneMsg: String = "Task added", dueAt: String? = null, list: String? = null): Boolean {
+    internal fun addTaskFromText(rawTitle: String, doneMsg: String = "Task added", list: String? = null, day: (TaskText.Read) -> String? = { it.due }): Boolean {
         if (rawTitle.isBlank()) return false
         val said = TaskText.read(rawTitle)
         val title = said.title
-        val due = said.dueOr(dueAt)
+        val due = day(said)
         runTask("Adding…") {
             val created = client().saveTask(AdretTask(id = null, title = title.take(220), status = "open", dueAt = due, source = "mobile",
                 priority = said.priority, category = list, minutes = said.minutes, recurrence = said.recurrence))
             tasks = listOf(created) + tasks
             TaskReminderScheduler.reconcile(this, tasks)
             renderTasks()
-            statusText.text = if (said.due != null) "Added for ${midLine(dueLabel(due!!))}." else "$doneMsg."
+            statusText.text = if (due != null) "Added for ${midLine(dueLabel(due))}" else doneMsg
         }
         return true
     }
@@ -2383,20 +2160,25 @@ class MainActivity : ComponentActivity() {
             addView(leadRow)
         })
         addView(collapsibleCard("Daily limits", "", false) {
-            val rows = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            addView(toggleRow(
-                "Stop apps at their limit",
-                "",
-                PhoneLimits(this@MainActivity).enabled,
-            ) { on ->
-                PhoneLimits(this@MainActivity).enabled = on
-                ZenWatchService.ensure(this@MainActivity)
+            val limits = PhoneLimits(this@MainActivity)
+            val all = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            addView(all)
+            fun draw() {
+                val rows = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+                all.removeAllViews()
+                all.addView(toggleRow("Stop apps at their limit", "", limits.enabled) { on ->
+                    limits.enabled = on
+                    ZenWatchService.ensure(this@MainActivity)
+                    renderLimits(rows)
+                })
+                all.addView(toggleRow("Solve a puzzle for extra time", "", limits.puzzle) { on -> limits.puzzle = on })
+                all.addView(space(6))
+                all.addView(rows)
                 renderLimits(rows)
-            })
-            addView(toggleRow("Solve a puzzle for extra time", "", PhoneLimits(this@MainActivity).puzzle) { on -> PhoneLimits(this@MainActivity).puzzle = on })
-            addView(space(6))
-            addView(rows)
-            renderLimits(rows)
+            }
+            draw()
+            // The PC may have changed them since.
+            scope.launch { if (limits.follow(rest = 0)) draw() }
         })
         addView(collapsibleCard("Focus", "", false) {
             addView(toggleRow("Block apps during desktop focus", "", store.blockerEnabled) { on ->
@@ -2424,7 +2206,7 @@ class MainActivity : ComponentActivity() {
             })
             addView(toggleRow("Sync in the background", "", store.autoSync) { on -> if (on != store.autoSync) toggleAutoSync() })
             addView(settingRow(if (journal.pinHash == null) "Set a journal PIN" else "Change journal PIN", "") { journalTab.changePin() })
-            addView(settingRow(if (store.alarmPinHash == null) "Set an alarm PIN" else "Change alarm PIN", "") { showSetPinDialog() })
+            addView(settingRow(if (store.alarmPinHash == null) "Set an alarm PIN" else "Change alarm PIN", "") { chooseAlarmPin() })
         })
         addView(heading("Appearance"))
         val chosen = Themes.chosen(this@MainActivity)
@@ -2439,13 +2221,20 @@ class MainActivity : ComponentActivity() {
         lateinit var view: LinearLayout
         view = settingRow("Scenery", scenery(), 16f, "spark") { openScenePicker { (view.getChildAt(view.childCount - 1) as TextView).text = scenery(); renderScene() } }
         addView(view)
+        fun weather() = when (Weather.mode(this@MainActivity)) { "here" -> "This phone"; "city" -> Weather.city(this@MainActivity); else -> "Off" }
+        lateinit var sky: LinearLayout
+        sky = settingRow("Weather", weather(), 16f, "sun") { openWeather { (sky.getChildAt(sky.childCount - 1) as TextView).text = weather() } }
+        addView(sky)
+        lateinit var fit: LinearLayout
+        fit = settingRow("Fitness", fitnessState(), 16f, "foot") { val shown = { (fit.getChildAt(fit.childCount - 1) as TextView).text = fitnessState() }; if (Fitness.allowed(this@MainActivity) || Fitness.any(this@MainActivity)) openFitness(shown) else connectFitness(shown) }
+        if (Fitness.available(this@MainActivity) || Fitness.any(this@MainActivity)) addView(fit)
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
         addView(label("${getString(R.string.app_name)} ${version.orEmpty()} · Made by Yashasvi", 12f, faint, false).apply { setPadding(dp(4), dp(4), 0, dp(12)) })
     }
 
     private fun heading(text: String) = label(text, 13.5f, muted, true).apply { setPadding(dp(4), dp(12), 0, dp(8)) }
 
-    private fun settingRow(title: String, value: String, size: Float = 14f, icon: String? = null, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
+    private fun settingRow(title: String, value: String, size: Float = 14f, icon: String? = null, tone: Int = accent, onClick: () -> Unit): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(52)
@@ -2454,7 +2243,7 @@ class MainActivity : ComponentActivity() {
         addView(label(title, size, textColor, size > 14f).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        addView(label(value, 14f, accent, true))
+        addView(label(value, 14f, tone, tone == accent))
         role()
         setOnClickListener { hapticTap(this); onClick() }
     }
@@ -2504,14 +2293,7 @@ class MainActivity : ComponentActivity() {
                 contentDescription = "${g.label}. $detail. Limit ${PhoneLimits.describe(now)}. Double tap to change."
                 if (limits.enabled) setOnClickListener {
                     hapticTap(this)
-                    val picks = PhoneLimits.CHOICES
-                    android.app.AlertDialog.Builder(this@MainActivity)
-                        .setTitle(g.label + " a day")
-                        .setSingleChoiceItems(picks.map { PhoneLimits.describe(it) }.toTypedArray(), picks.indexOf(next ?: now)) { d, i ->
-                            limits.setLimit(g.key, picks[i])
-                            d.dismiss()
-                            renderLimits(box)
-                        }.show()
+                    menu(this, PhoneLimits.CHOICES.map { m -> Pick(PhoneLimits.describe(m), on = m == (next ?: now)) { limits.setLimit(g.key, m); renderLimits(box) } })
                 }
                 addView(tile(when (g.key) { "games" -> "pad"; "social" -> "chat"; else -> "video" }))
                 addView(LinearLayout(this@MainActivity).apply {
@@ -2524,7 +2306,7 @@ class MainActivity : ComponentActivity() {
                         addView(thinBar(spent.toFloat() / now, if (spent >= now) red else accent))
                     }
                 })
-                addView(label(PhoneLimits.describe(now), 14f, accent, true).apply { setPadding(dp(16), 0, 0, 0) })
+                addView(label(PhoneLimits.describe(now), 14f, accent, true).apply { setPadding(dp(16), 0, 0, 0); minWidth = dp(92); gravity = Gravity.END })
             })
         }
     }
@@ -2805,7 +2587,9 @@ class MainActivity : ComponentActivity() {
     private fun pingHealth(verbose: Boolean = false) {
         scope.launch {
             val ok = try { client().health().optBoolean("ok", false) } catch (_: Throwable) { false }
+            val back = ok && offline
             setStatusDot(ok)
+            if (back) refreshFromServer()
             if (verbose) statusText.text = if (ok) "Connected." else "Cannot reach your desktop."
             if (ok && !unlinked) {
                 try {
@@ -2837,25 +2621,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    internal fun showLanCodeDialog() {
-        val codeField = input("6-digit code").apply { inputType = InputType.TYPE_CLASS_NUMBER }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-            addView(field("On your PC: Settings, Phone", codeField))
-        }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Link your PC")
-            .setView(root)
-            .setPositiveButton("Link") { _, _ ->
-                val code = codeField.text.toString().trim()
-                linkPc {
-                    lanLink.linkWithCode(code, store.deviceName)
-                    lanLink.serverOfPc()?.let { (base, once) -> runCatching { joinServer(base, once) } }
-                }
+    internal fun showLanCodeDialog() = journalTab.ask(
+        "Link your PC", "6 digit code", "Link", digits = true, note = "On your PC open Settings, Phone, and press Show code.",
+        secret = false, busy = "Looking for your PC…",
+    ) { code ->
+        try {
+            withContext(Dispatchers.IO) {
+                lanLink.linkWithCode(code, store.deviceName)
+                lanLink.serverOfPc()?.let { (base, once) -> runCatching { joinServer(base, once) } }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            firstRun?.linked()
+            pcLinked()
+            null
+        } catch (stop: kotlinx.coroutines.CancellationException) { throw stop }
+        catch (e: Exception) { friendly(e) }
     }
 
     internal fun client(): AdretApiClient {
@@ -2939,6 +2718,8 @@ class MainActivity : ComponentActivity() {
         return when {
             answered == 401 || answered == 403 -> "This phone is no longer paired. Pair it again in Settings."
             answered == 404 -> "That is already gone. Pull down to refresh."
+            // A refusal comes with its reason.
+            answered == 409 -> runCatching { JSONObject(text.substring(text.indexOf('{'))).getString("detail") }.getOrNull()?.ifBlank { null } ?: "That did not work. Try again."
             answered != null || error is java.io.IOException || error is org.json.JSONException -> "Your PC can't be reached. Try again in a minute."
             else -> text.ifBlank { "That did not work. Try again." }
         }
@@ -3018,7 +2799,7 @@ class MainActivity : ComponentActivity() {
         if (!::readinessBox.isInitialized) return
         readinessBox.removeAllViews()
         fun row(title: String, ok: Boolean, fix: () -> Unit) {
-            readinessBox.addView(settingRow(title, if (ok) "On" else "Allow", onClick = fix))
+            readinessBox.addView(settingRow(title, if (ok) "On" else "Allow", tone = if (ok) muted else accent, onClick = fix))
         }
         fun open(action: String, own: Boolean = true) = openSettings(action, own)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -3129,7 +2910,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun hapticPress(view: View? = null) {
+    internal fun hapticPress(view: View? = null) {
         val target = view ?: if (::contentFrame.isInitialized) contentFrame else null
         target?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
@@ -3296,6 +3077,7 @@ class MainActivity : ComponentActivity() {
     internal fun input(hintText: String): EditText {
         return EditText(this).apply {
             hint = hintText
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setHintTextColor(faint)
             setTextColor(textColor)
             setSingleLine(true)
@@ -3328,6 +3110,7 @@ class MainActivity : ComponentActivity() {
     private fun dot(color: Int): GradientDrawable =
         GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
+    private val offline get() = ::offlineText.isInitialized && offlineText.visibility == View.VISIBLE
     private fun setStatusDot(ok: Boolean) {
         if (::offlineText.isInitialized) offlineText.visibility = if (ok || unlinked) View.GONE else View.VISIBLE
     }
@@ -3393,7 +3176,7 @@ class MainActivity : ComponentActivity() {
             tag = initially
             layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).also { it.marginStart = dp(8) }
         }
-        val view = LinearLayout(this).apply {
+        val view = LinearLayout(this).apply view@{
             orientation = LinearLayout.VERTICAL
             layoutParams = sectionSpace()
             addView(LinearLayout(this@MainActivity).apply {
@@ -3415,11 +3198,23 @@ class MainActivity : ComponentActivity() {
                     Motion.expand(body, now)
                     arrow.animate().rotation(if (now) 180f else 0f).setDuration(240).setInterpolator(Motion.ease).start()
                     if (onToggle == null) prefs.edit().putBoolean(key, now).apply() else onToggle(now)
+                    if (now) postDelayed({ reveal(this@view) }, if (Motion.on) 320L else 0L)
                 }
             })
             addView(body)
         }
         return Fold(view, body, summary)
+    }
+
+    /** Moves the page up as far as needed to see all of a part that was just opened, never past its title. */
+    private fun reveal(part: View) {
+        var up = part.parent
+        while (up != null && up !is ScrollView) up = up.parent
+        val page = up as? ScrollView ?: return
+        val at = android.graphics.Rect(0, 0, part.width, part.height)
+        page.offsetDescendantRectToMyCoords(part, at)
+        val hidden = at.bottom - (page.scrollY + page.height - (navBar?.height ?: 0) - dp(20))
+        if (hidden > 0) page.smoothScrollBy(0, minOf(hidden, at.top - page.scrollY - dp(8)).coerceAtLeast(0))
     }
 
     /** One tappable row that is a card of its own. What it opens is the next card, not more of this one. */

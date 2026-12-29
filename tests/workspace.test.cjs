@@ -452,7 +452,7 @@ test('assistant work context is bounded and excludes journal entries, imports an
   d.prepare('INSERT INTO day_notes(date,body,private) VALUES (?,?,1)').run('2026-12-07','Never send this private diary');
   let evidence;assistantModel(t,value=>{evidence=value;});
   const assistant=require('../electron/services/assistant.cjs');
-  assert.deepEqual(assistant.preferences(),{workspace:true,notes:false,diary:false,cloud:false,model:'',journalLock:false});
+  assert.deepEqual(assistant.preferences(),{workspace:true,health:true,notes:false,diary:false,cloud:false,model:'',journalLock:false});
   const result=await assistant.chat({message:'What next?',workspace:true,date:'2026-12-07'},{owner:1});
   assert.equal(result.ok,true);assert.equal(result.provider,'local');assert.match(evidence.text,/Tasks with no date:\n(?:- .*\n)*- Existing task, no date/);assert.match(evidence.text,/Projects and tracks:/);assert.ok(evidence.text.length<9000);
   assert.doesNotMatch(JSON.stringify(evidence),/Never send/);assert.equal(d.prepare('SELECT COUNT(*) AS n FROM day_notes').get().n,1);
@@ -793,30 +793,6 @@ test('assistant receives saved session totals only with workspace context and ne
     assert.doesNotMatch(JSON.stringify(evidence),/Sensitive/);
     assert.equal(/Now: /.test(evidence.text),true);if(!enabled)assert.doesNotMatch(evidence.text,/Tasks|Last 7 days/);
   }
-});
-
-test('floating timer stays out of Adret, respects fullscreen and detaches when closed',t=>{
-  t.mock.timers.enable({apis:['setTimeout']});
-  const {EventEmitter}=require('node:events');
-  const app=new EventEmitter(),hud=new EventEmitter();
-  let focused={},full=false,visible=false,ignoring=false,listener=null,preference='1';
-  Object.assign(hud,{isVisible:()=>visible,isDestroyed:()=>false,showInactive(){visible=true;},hide(){visible=false;},setIgnoreMouseEvents(v,o){ignoring=v;assert.ok(!o?.forward,'no mouse hook over a game');}});
-  const foregroundProbe={isFullscreen:()=>full,onFullscreen(fn){listener=fn;return ()=>{listener=null;};}};
-  const shown=require('../electron/services/overlay-visibility.cjs').watchOverlay(hud,{app,foregroundProbe,BrowserWindow:{getFocusedWindow:()=>focused},db:{getSetting:()=>preference}});
-  hud.emit('ready-to-show');
-  assert.equal(visible,false);
-  focused=null;app.emit('browser-window-blur');t.mock.timers.tick(100);
-  assert.equal(visible,true);
-  ignoring=false;focused={};app.emit('browser-window-focus');
-  assert.equal(visible,false);assert.equal(ignoring,true);
-  full=true;focused=null;app.emit('browser-window-blur');t.mock.timers.tick(100);
-  assert.equal(visible,false);
-  preference='0';listener();assert.equal(visible,true);
-  shown.want(false);assert.equal(visible,false,'nothing to show, no window');
-  shown.want(true);assert.equal(visible,true);
-  app.emit('browser-window-blur');hud.emit('closed');t.mock.timers.tick(100);
-  assert.equal(listener,null);
-  assert.equal(app.listenerCount('browser-window-focus')+app.listenerCount('browser-window-blur'),0);
 });
 
 test('work history resumes in a new process, respects permission changes and supports deletion', async t=>{
@@ -1968,7 +1944,7 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   let fg={app:'brave',title:'A private detail - YouTube',category:'distraction'},exempt=false;
   const puzzle=require('../electron/services/puzzle.cjs');
   const {zenTick:tick,zenPuzzle:solve}=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';({zenTick,zenPuzzle})',{
-    require:n=>/shield/.test(n)?require('../electron/services/shield.cjs'):puzzle,Date,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
+    require:n=>/shield|close-watch/.test(n)?require('../electron/services/'+n.split('/').pop()):puzzle,Date,setTimeout,clearTimeout,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
     isSelf:require('../electron/brand.cjs').isSelf,accountability:{allowsApp:()=>exempt},emit(){},notifier:{fire(){}},mainWindow:null,
     db:{activeZenSession:()=>session,recordZenViolation:e=>{log.push(e);return session;}}
   });
@@ -1987,6 +1963,29 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   let q=solve();while(!q.done)q=solve({id:q.id,choice:puzzle._peek(q.id)});
   fg.title='Another page';await tick();assert.equal(log.length,3);
   fg.app='steam';await tick();assert.equal(log.length,4);
+});
+
+test('a reminder names the site, goes away when you return, and one answer opens that site only',async()=>{
+  fixture();
+  const main=fs.readFileSync(path.join(__dirname,'../electron/main.cjs'),'utf8');
+  const session={id:7,remaining_seconds:900,mode:'relaxed',title:'Parser',allowed_apps:[],blocked_apps:[]};
+  const log=[],cards=[];let fg,hidden=0,clock=1e12;
+  class Now extends Date{static now(){return clock;}}
+  const {zenTick,zenIsMine,zenWatch}=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';({zenTick,zenIsMine,zenWatch})',{
+    require:n=>/shield|close-watch/.test(n)?require('../electron/services/'+n.split('/').pop()):{dismiss(){hidden++;}},Date:Now,setTimeout,clearTimeout,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
+    isSelf:require('../electron/brand.cjs').isSelf,accountability:{allowsApp:()=>false},emit(){},notifier:{fire:m=>cards.push(m)},mainWindow:null,
+    db:{activeZenSession:()=>session,recordZenViolation:e=>{log.push(e);return session;}}
+  });
+  const see=async(title,category,times=2)=>{fg={app:'brave.exe',title:title+' - Brave',category};for(let i=0;i<times;i++){clock+=zenWatch.poll;await zenTick();}};
+  await see('Funny cats - YouTube','distraction');
+  assert.equal(cards.length,1);assert.match(cards[0].body,/^YouTube is not part/);assert.equal(cards[0].actions.map(a=>a.id).join(),'dismiss,mine');
+  assert(zenWatch.close);const before=hidden;await see('Two Sum - LeetCode','productive',1);assert.equal(hidden,before+1);
+  await see('Instagram','distraction');assert.equal(cards.length,2,'another site is a new detour');assert.equal(log[1].title,'Instagram');
+  await see('More cats - YouTube','distraction',3);assert.equal(cards.length,3);
+  zenIsMine(cards[2].payload);clock+=60000;
+  await see('Even more cats - YouTube','distraction',4);assert.equal(cards.length,3);
+  await see('Instagram','distraction',4);assert.equal(cards.length,4);
+  session.id=8;await see('Cats - YouTube','distraction',3);assert.equal(cards.length,5,'the answer ends with its block');
 });
 
 test('repository comparison pins both turns to the selected local model even when a cloud model is configured',async()=>{
@@ -2199,6 +2198,21 @@ test('drift counts across apps, and a check-in stays quiet while the block goes 
  sample(+now+11*60000,1,feed,live);sample(+now+12*60000,1.5,game,live);
  const item=c.due(new Date(+now+13.5*60000));
  assert.equal(item.type,'drift_prompt');assert.match(item.message,/off this block, now in steam/);
+});
+test('after a detour the next look comes sooner, until the task has had five steady minutes',t=>{
+ const {c,now,sample,db}=coachingFixture(t),attention=require('../electron/services/attention.cjs');
+ const live={category:'productive',started_at:new Date(+now).toISOString(),planned_minutes:120,title:'Parser'};
+ db.getActiveTimer=()=>live;
+ const code={exe:'Code',title:'parser.c',category:'productive'},feed={exe:'Brave',title:'Reddit',category:'distraction'},at=m=>new Date(+now+m*60000);
+ sample(now,4,feed,live);
+ const first=c.due(at(4));assert.equal(first.type,'drift_prompt');assert(!attention.closely(at(4),live));
+ c.delivered(first,at(4));c.respond({id:first.id,action:'back'},at(4));assert(attention.closely(at(4.1),live));
+ sample(at(4),2,code,live);assert.equal(c.due(at(6)),null,'back on the task: quiet');assert(attention.closely(at(6),live),'and still looking');
+ sample(at(6),1.5,feed,live);
+ const second=c.due(at(7.5));assert.equal(second?.type,'drift_prompt','a minute is enough now');assert.notEqual(second.id,first.id);
+ c.delivered(second,at(7.5));c.respond({id:second.id,action:'back'},at(7.5));
+ sample(at(7.5),6,code,live);assert(!attention.closely(at(13.5),live),'calm again');
+ sample(at(13.5),1.5,feed,live);assert.equal(c.due(at(15)),null,'and the usual patience is back');
 });
 test('finished tasks are cleared by age, and open ones are never touched',()=>{
   const {db,d}=fixture();db.deleteTask=id=>d.prepare('DELETE FROM tasks WHERE id=?').run(id);

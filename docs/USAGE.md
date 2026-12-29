@@ -2,7 +2,7 @@
 
 How each part works, and how to set up the optional ones. For an overview see the [README](../README.md).
 
-**Use it:** [Today](#today) · [Planner](#planner) · [Time & focus](#time--focus) · [Notes](#notes) · [Journal](#journal) · [Assistant](#assistant) · [Practice](#practice) · [Progress](#progress) · [Network](#network) · [Search or add](#search-or-add) · [Tray and notifications](#tray-and-notifications)
+**Use it:** [Today](#today) · [Planner](#planner) · [Time & focus](#time--focus) · [Notes](#notes) · [Journal](#journal) · [Fitness](#fitness) · [Assistant](#assistant) · [Practice](#practice) · [Progress](#progress) · [Network](#network) · [Search or add](#search-or-add) · [Tray and notifications](#tray-and-notifications)
 
 **Set it up:** [Local AI](#local-ai) · [Obsidian](#obsidian) · [Phone](#phone) · [Answer Lens](#answer-lens) · [Plugins](#plugins) · [Privacy](#privacy) · [For developers](#for-developers)
 
@@ -16,6 +16,7 @@ How each part works, and how to set up the optional ones. For an overview see th
 - **Recap** under the timer's Options writes a short summary of each focus block when it ends. It looks at the screen once a minute, never at private windows, and is off until you turn it on. **Time & focus > Session history** keeps them: open one to see its pictures, the apps in front and the whole text.
 - Steps skipped at the first start wait on Today under **Finish setting up**.
 - The **picture** follows the time of day and moves along with your points. It fits the day: a contest, something due, a day off, the season or a holiday. Double-click the picture to look through them. **Settings > Appearance > Scenery** picks one, sets one per weekday, adds your own days such as a birthday, and changes the weather.
+- **Weather**: turn it on in **Settings > Appearance > Scenery**, for where this PC is or for a city you type. Today then shows the temperature, and the picture follows the real sky, sunrise and sunset. Click it for the next hours, rain, UV and air quality. It is a forecast for an area of about 10 km, not a measurement at your window, so a shower nearby can show up or be missed. The phone has its own place, under **Settings > Weather**.
 - **Projects** holds each project with its next step and due date. **Learning** holds tracks: a checklist, notes, a timer and a quiz for each topic. Press the track's name to change track. Your own tracks come first, and **Library** opens the ready-made ones. **Manage tracks** in the same menu sets the order, weekdays and minutes of each track, parks or finishes one, and hides parts of the library. **Find** searches a track and shows finished items. Menus on projects, tracks and tasks delete finished ones. Time you spent stays in your history.
 
 ## Planner
@@ -30,10 +31,12 @@ LeetCode and Codeforces contests are added for you with a **Register** link. Rou
 
 - **Timer** and **Session history**: what you timed today and before. **Add past time** logs work you did without a timer. Use the arrows or pick a date to see any saved day. Sessions are a row of cards: rest the mouse on one to open it, or click to keep it open. **Where focus went** below shows what took the most time, with **Start again** on each.
 - **App activity**: active time by hour, app and topic. See a day, a week, a month, three months or a year, and step back as far as Adret has been running. After a few minutes without input, time counts as idle. **Settings > Activity > App categories** sets which apps count as work.
-- **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Adret covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day, each after a short puzzle you can turn off.
-- **Protection** applies to every focus timer. *Off* blocks nothing, *Remind* sends a notification, *Block* covers the app, and *Lock* also keeps the timer from being stopped. **Emergency stop** ends a locked timer.
+- **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Adret covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day, each after a short puzzle you can turn off. The PC and a linked phone share one set of limits, and each counts its own minutes.
+- **Protection** applies to every focus timer. *Off* blocks nothing, *Remind* sends a notification, *Block* covers the app, and *Lock* also keeps the timer from being stopped. **Emergency stop** ends a locked timer, twice a day.
   - **Block distractions** covers social feeds, video, games and anything you add. **Allow only my apps** blocks everything else. Study videos and coursework stay open.
   - Adret checks the app in front every two seconds, by program name and window title. AI does not decide what is blocked.
+  - After a distraction it checks every second and reminds you sooner, also once you are back. Five steady minutes on the task end that.
+  - In a browser it judges the site, not the browser. Blocking YouTube leaves your other tabs open, and a puzzle opens that one site for five minutes. With *Remind*, **It's for this** keeps a site open until the block ends.
   - The **Distractions** menu on the timer changes this for one block.
 - **Reminders**: your own reminders, contests, and when Adret may speak up.
 - **Check-ins**: if you stay in another app during a focus block, Adret asks whether you are still on it, on top of that app. While you are using Adret itself, the question appears inside it instead. On task, nothing appears. The phone asks the same with a notification.
@@ -58,11 +61,48 @@ The microphone records a voice note, and the **⋯** menu attaches files (25 MB 
 
 **Set a passcode** locks the journal. You can still add an entry without unlocking it. An open journal locks again after 15 minutes without use. Keep the recovery code: without it a forgotten passcode cannot be undone. The journal is never written to your Obsidian vault.
 
+## Fitness
+
+The rings are your last seven days, and a full ring is a day that reached the step goal. Click one to open that day, or the goal to change it. When today has no numbers yet, the newest day with some opens.
+
+- **The rest of today** fits a focus block, a walk and a bedtime around your classes, events, daylight and rain. After a short night it asks for less. **Start** begins the timer.
+- Each tile shows the day's value, what is usual for you, and the last two weeks. Click a tile to see where the value lies and what it means, with the source. A value that was not measured shows the last known one with its date.
+- **Through the day** puts sleep, classes, work, steps, pulse and stress on one line of hours. Point at it to read any moment.
+- A sleep under three hours that began in the daytime counts as a nap and stays out of your nights.
+
+**Trends** shows one measure at a time: steps, sleep, pulse, stress or work.
+
+- Every square is a day, and a stronger colour means more. Point at one to read it, click it to open that day. The arrow keys work too.
+- A step goal you rarely reach would make all squares look alike, so your days are then held against each other. A measure with few days shows only those.
+- **Your usual week** has the same squares for every hour of the week, so you see when your pulse, stress or steps are highest. It starts as **Your usual day** until every weekday has enough hours.
+- **By what you do** compares pulse and stress asleep, in class, at work, on the move and in your free time. Classes come from the [timetable](#planner). Adret remembers a timetable when you replace it, but knows nothing of the ones before it was installed.
+- Below that is what holds up over many days, such as "In class: 7 higher". Adret learns it on this PC from your own days and only says what stays true when it is checked against chance. Two weeks of readings are the least it needs. It makes no predictions: most of what moves a pulse is not something a watch can see.
+- **Compare** lines everything up for 30 days, 3 months, a year or longer, and says what goes with what.
+- **Ask about it** takes the question to the [Assistant](#assistant).
+
+**Alerts** chooses what Adret may tell you: a walk that still fits before your next class, time for bed, a resting pulse above your usual, or a high pulse, high stress or low oxygen reading. Each limit shows how often it would have spoken up in the last 30 days. Alerts wait while you focus, except for pulse and oxygen, and stop at night. The PC and the phone share these switches and never say the same thing twice. A watch is not a medical device: feel unwell, see a doctor.
+
+Open **Devices** and choose your watch. One that is near is recognised by its name.
+
+- **Through the phone** works with any watch whose app saves to Health Connect, on Android 14 or newer: Mi Fitness, Samsung Health, Garmin Connect, Google Health (Fitbit, Pixel Watch), Zepp (Amazfit), CMF, Oura, Whoop, Withings and more. Turn on Health Connect in that app, then open **Settings > Fitness** in Adret on the phone. The phone sends the days to the PC and shows what the PC read. **Older days > Bring in** also fetches what Health Connect has from before.
+- **Straight to this PC** is for Xiaomi and Redmi watches, once an hour over Bluetooth while they are near. Pairing in Windows is not needed. The watch answers only to someone who knows its key, which Mi Fitness has. Plug the phone in with [USB debugging](https://developer.android.com/studio/debug/dev-options) on and press **Connect**: Adret reads the key from the Mi Fitness log and tries it on the watch.
+  - No key found? Open Mi Fitness, let it sync the watch and try again, or paste the key yourself. [Gadgetbridge explains the other ways to get it](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/).
+  - Removing the watch from Mi Fitness or resetting it makes a new key.
+  - A watch talks to one device at a time, and that is usually the phone. With **Pause Bluetooth on the phone meanwhile** ticked, Adret turns Bluetooth off on the plugged-in phone, reads the watch and turns it on again. Earphones drop out for that time. Some phones, such as OnePlus, do not allow that over the cable and show a question to tap instead. Without the cable, turn it off by hand, and on again afterwards.
+  - The hourly reading never touches the phone, so it only works while the watch is free. The time beside the tabs says how old its days are. Click it to read the watch now.
+  - **The watch measures** and **The watch buzzes for** are the watch's own settings. Something that is off there, such as stress or blood oxygen through the day, never reaches Adret, so the page says so once and can turn it on. Measuring more uses more of the watch's battery.
+  - Days are only read, and the watch's own app still gets everything. Bands use another kind of connection, so take the phone for them. It is tested with a Redmi Watch 5 Lite. Other Xiaomi and Redmi watches speak the same language but are untried, so take the phone if one does not answer.
+- **Older days** reads the export of your Xiaomi account, which goes back to the first day of the watch. On the [Xiaomi account page](https://account.xiaomi.com/) choose **Privacy > Manage your data > Mi Fitness > Download**. The mail that follows has a link and a password. Choose the zip in Adret and type the password there. It is read on this PC.
+  - For any other watch or app choose **Another app** and a CSV with one row for each day. The first row names the columns. Only `date` (2026-03-05) is needed, the rest can be any of `steps`, `km`, `miles`, `calories`, `asleep`, `awake at`, `sleep`, `deep`, `light`, `rem`, `awake`, `resting pulse`, `lowest pulse`, `highest pulse`, `average pulse`, `oxygen`, `stress` and `hrv`. Sleep needs `asleep` and `awake at`. A table fills gaps and never replaces what Xiaomi's export says.
+- **Heart rate sensor** shows the live pulse of a chest strap, or of a watch that shares it.
+
 ## Assistant
 
 Ask a question or say what to do, such as "remind me at six" or "start 45 minutes on the compiler assignment". The button beside **Actions** shows what it can read and lets you change the day, notes or model.
 
-Questions about your tasks, dates and courses are answered from what is saved, without a model. A change always shows a card first, and nothing happens until you confirm it.
+Questions about your tasks, dates and courses are answered from what is saved, without a model. So are questions about your [fitness](#fitness), such as "when am I most stressed", "steps in May against June" or "how did I sleep last night". For anything open, such as "how can I sleep better", the numbers go to the model on this PC and never to a cloud model. **Settings > Assistant > Fitness** turns that off.
+
+A change always shows a card first, and nothing happens until you confirm it.
 
 ## Practice
 
@@ -183,6 +223,7 @@ While the PC is in reach, nearby or through your server, the phone also opens:
 - **Journal on your PC**: read and edit past days after you enter the journal passcode. One **Unlock** opens these and what you wrote on the phone. It locks again when you leave the app.
 - **Your days**: focus sessions of any day, time you did not track, and tasks left open. **Add past time** logs work you forgot to time.
 - **Protection on your PC**: what a focus block blocks there.
+- **Fitness**: today's plan from your PC, what stands out, and four months of steps, sleep, pulse, stress or work as squares. Slide over them to read a day, tap one to open it. Without a PC it shows what Health Connect has. Alerts come here too when Adret may read in the background.
 
 When the PC is off, the phone says so and keeps showing the last list of notes and days.
 
@@ -208,6 +249,7 @@ Everything is stored in `Documents\Adret\adret.sqlite`. If you used the app unde
 
 - **That file is not encrypted.** Journal entries, voice notes, notes, tasks, app activity and screen recaps can be read by any program or person with access to your Windows account. The journal passcode locks the page in Adret, not the file. Backups are plain copies too.
 - Assistant chats, **About you** and your Gemini key are encrypted with your Windows account.
+- Fitness data stays in that file and on your phone. The key of a watch is encrypted with your Windows account.
 - App activity is kept until you clear it in Settings. It holds the app, the times and the window title, which can name the page or file you had open. Titles of private windows, mail, chats, banking and sign-in pages are left out from version 1.40 on. Rows from earlier versions may still have them.
 - Your sync server receives data over HTTPS and stores it unencrypted. When the phone reaches the PC through it, those requests and answers are encrypted between the two. The server passes them on, cannot read them and does not store them. A phone that was linked through the server only, without a code from the PC, relies on the server being honest the first time.
 - The nearby link is not encrypted, so use it on networks you trust. Journal pages you open on the phone are the exception: they are encrypted on the way, which stops someone listening but not someone who can change the traffic.
@@ -223,7 +265,7 @@ Adret contacts these services, and only for the reason shown:
 | LeetCode | After you sign in | Your session with LeetCode |
 | LeetCode, Codeforces, CodeChef | After you enter a username or add a person | That username |
 | GitHub | When you look up people or repositories | Names, searches, and your token if you add one |
-| Open-Meteo | After you set a city | The city |
+| Open-Meteo | After you turn on the weather, twice an hour | Your place rounded to about 10 km, or the city you typed |
 | Spotify | After you connect it | Playback requests |
 | Gemini | After you add a key and choose it | The question, screenshot or text you use it for |
 | Your college's site, such as SRM Academia | After you turn on its plugin and sign in | Your session with that site |

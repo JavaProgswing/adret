@@ -226,7 +226,7 @@ internal fun MainActivity.openTaskSheet(first: AdretTask) {
                 setPadding(0, dp(10), 0, dp(10))
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 setSingleLine(true)
-                imeOptions = EditorInfo.IME_ACTION_NEXT
+                imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
                 fun keep() { if (text.isNotBlank()) { add(Step(text.toString().trim(), false)); setText("") } }
                 setOnEditorActionListener { _, _, _ -> keep(); true }
@@ -398,19 +398,20 @@ private fun Context.pickDay(from: String?, use: (LocalDate) -> Unit) {
 }
 
 /** Under an input: what Adret understood from the words, while they are typed. */
-internal fun MainActivity.meaningOf(field: EditText): TextView = label("", 12.5f, accent, false).apply {
+/** What was understood from the words. `day` is off where a button shows it already. */
+internal fun MainActivity.meaningOf(field: EditText, day: Boolean = true): TextView = label("", 12.5f, accent, false).apply {
     visibility = View.GONE
     setPadding(dp(2), dp(8), 0, 0)
     field.onText { typed ->
-        val means = meaning(TaskText.read(typed))
+        val means = meaning(TaskText.read(typed), day)
         val show = typed.isNotBlank() && means.isNotBlank()
         if (show) text = means
         if (show != (visibility == View.VISIBLE)) visibility = if (show) View.VISIBLE else View.GONE
     }
 }
 
-internal fun MainActivity.meaning(read: TaskText.Read): String = listOfNotNull(
-    read.due?.let { dueLabel(it) }, read.priority?.let { PRIORITY.getValue(it) + " priority" }, read.minutes?.let { length(it) },
+internal fun MainActivity.meaning(read: TaskText.Read, day: Boolean = true): String = listOfNotNull(
+    read.due?.takeIf { day }?.let { dueLabel(it) }, read.priority?.let { PRIORITY.getValue(it) + " priority" }, read.minutes?.let { length(it) },
     read.recurrence?.let { if (it.startsWith("weekly:")) "Every " + repeatLabel(it) else repeatLabel(it) },
 ).joinToString("  ·  ")
 
@@ -418,7 +419,10 @@ internal fun MainActivity.meaning(read: TaskText.Read): String = listOfNotNull(
 internal fun MainActivity.renderTip(box: LinearLayout) {
     val hidden = getSharedPreferences("tips", Context.MODE_PRIVATE)
     val old = System.currentTimeMillis() - 3 * 86_400_000L
+    val busy = FocusDesk.live(this) != null || focus.running
     val tip = currentRoutine?.tips.orEmpty().firstOrNull { t ->
+        // Nothing to start while a block runs.
+        !(busy && t.startTitle != null) &&
         // What was changed here since the PC wrote this is no longer what it talks about.
         hidden.getLong(t.id, 0L) < old && t.changes.none { it.first in touched } && t.open !in touched && t.changes.all { (id, _) -> tasks.any { it.id == id && it.status != "done" } } && (t.open == null || tasks.any { it.id == t.open && it.status != "done" })
     }

@@ -69,7 +69,7 @@ internal fun MainActivity.stats(vararg items: Pair<String, String>): LinearLayou
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(8), dp(12))
             background = rounded(panel, dp(18), edge)
-            addView(label(value, 20f, textColor, true).apply { maxLines = 1; includeFontPadding = false }.fits(1.25f))
+            addView(label(value, 20f, textColor, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false }.fits(1.25f))
             addView(label(name, 13f, muted, false).apply { maxLines = 1; setPadding(0, dp(3), 0, 0) }.fits(1.25f))
             oneVoice(this); contentDescription = "$name: $value"
         }, LinearLayout.LayoutParams(0, MATCH, 1f).also { if (i > 0) it.marginStart = dp(8) })

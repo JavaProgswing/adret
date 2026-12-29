@@ -100,11 +100,12 @@ private fun MainActivity.boxRow(b: Box, onTick: ((Box) -> Unit)?): View = Linear
     background = rippleRounded(Color.TRANSPARENT, dp(10), Color.TRANSPARENT)
     val ring = CheckRing(context, faint, green, bg, 0f, b.done)
     addView(ring, LinearLayout.LayoutParams(dp(21), dp(21)).also { it.marginEnd = dp(13) })
+    val words = SpannableStringBuilder().also { inline(it, b.text) }
     addView(label("", 15f, if (b.done) faint else textColor, false).apply {
-        text = SpannableStringBuilder().also { inline(it, b.text) }
+        text = words
         if (b.done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    contentDescription = b.text
+    contentDescription = words.toString()
     role(android.widget.CheckBox::class.java.name, checked = b.done)
     if (onTick != null) setOnClickListener {
         hapticConfirm(this)

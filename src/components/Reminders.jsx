@@ -15,7 +15,7 @@ const prefGroups=[
  ['Tasks',[['personal','My reminders'],['deadline','Task deadlines'],['project','Project deadlines'],['followup','Network follow-ups']]],
  ['Study',[['class','Classes'],['practice','Practice reviews'],['contest','Coding contests']]],
  ['Focus',[['timer','Timers'],['accountability','Work and focus checks'],['limits','Daily app limits']]],
- ['Every day',[['morning','Morning brief'],['evening','Evening review'],['journal','Journal'],['streak','Habit streaks']]]
+ ['Every day',[['morning','Morning brief'],['evening','Evening review'],['journal','Journal'],['streak','Habit streaks'],['health','Health']]]
 ];
 export function NotificationSettings({onChanged}){
   const [status,set]=useState(null),[busy,wait]=useState(false),[msg,tell]=useState('');

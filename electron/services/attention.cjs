@@ -1,6 +1,7 @@
 // Local foreground samples. A timer, an open window and active input are different measures.
 const db=require('./db.cjs');
 const {isSelf}=require('../brand.cjs');
+const pages=require('./pages.cjs');
 const ready=new WeakSet();
 let previous=null, checkedAt=0,checking=false,lastCheck='',revision=0;
 function connection(){
@@ -45,15 +46,19 @@ function topic(fg){
   if(/^(chatgpt|claude|codex|copilot)$/.test(app))return 'AI tools';
   if(/^(code|cursor|idea64|pycharm64|studio64|webstorm64|devenv|windsurf)$/.test(app))return 'Development';
   if(/^(windowsterminal|powershell|pwsh|cmd|wsl)$/.test(app))return 'Terminal';
-  if(/\b(youtube shorts|shorts - youtube|instagram|tiktok|facebook|snapchat)\b/i.test(raw))return 'Social feeds';
   if(/youtube music|spotify/i.test(raw)||app==='spotify')return 'Music';
+  // In a browser the site decides. "How Instagram scaled" on a tech blog is not a feed.
+  const web=pages.isBrowser(app),at=web?pages.site(raw):null;
+  if(at?.name==='YouTube')return pages.study(raw)?'Study video':'YouTube';
+  if(at?.name==='Reddit')return 'Reddit';
+  if(at&&at.group!=='other')return {social:'Social feeds',games:'Games'}[at.group]||'Streaming';
+  if(!web&&/\b(youtube shorts|shorts - youtube|instagram|tiktok|facebook|snapchat)\b/i.test(raw))return 'Social feeds';
   if(/\b(coursera|udemy|edx|moodle|google classroom|khan academy|swayam|nptel)\b/i.test(raw))return 'Coursework';
   if(/\b(arxiv|google scholar|ieee xplore|researchgate|semantic scholar)\b/i.test(raw))return 'Research';
   if(/^(steam|steamwebhelper|epicgameslauncher|valorant|minecraft|riotclientservices)$/.test(app))return 'Games';
 
-  if(/youtube|youtu\.be/i.test(raw)&&/lecture|course|tutorial|lesson|programming|coding|leetcode|codeforces|dbms|dsa|operating system|computer network|compiler|calculus|linear algebra|cs50|khan academy|nptel|gate cse/i.test(raw))return 'Study video';
   const site=[[/leetcode/i,'LeetCode'],[/codeforces/i,'Codeforces'],[/codechef/i,'CodeChef'],[/github/i,'GitHub'],[/stack ?overflow/i,'Stack Overflow'],
-    [/docs\.|documentation|mdn/i,'Documentation'],[/lecture|tutorial|course|nptel|assignment/i,'Coursework'],[/youtube/i,'YouTube'],[/reddit/i,'Reddit'],[/netflix|prime video|hotstar|disney\+|crunchyroll|jiocinema|sonyliv|zee5/i,'Streaming'],
+    [/docs\.|documentation|mdn/i,'Documentation'],[/lecture|tutorial|course|nptel|assignment/i,'Coursework'],...(web?[]:[[/youtube/i,'YouTube'],[/reddit/i,'Reddit'],[/netflix|prime video|hotstar|disney\+|crunchyroll|jiocinema|sonyliv|zee5/i,'Streaming']]),
     [/chatgpt|claude|gemini/i,'AI tools'],[/google search|bing search/i,'Search'],[/visual studio|intellij|pycharm|vscode/i,'Development']].find(([re])=>re.test(raw));
   return site?.[1]||'Other activity';
 }
@@ -335,13 +340,27 @@ function onTask(from,to,timer){
   const active=rows.reduce((n,r)=>n+r.active,0),off=rows.filter(r=>strayed(r,timer)).reduce((n,r)=>n+r.active,0);
   return {active,off,share:active?off/active:0};
 }
+// A flagged detour keeps the closer look on until the task has had a few steady minutes, even right after switching back.
+const CLOSE={calm:5*60000,drift:60000,again:2*60000};
+const lastDrift=timer=>timer&&connection().prepare("SELECT at FROM accountability_events WHERE type='drift_prompt' AND json_extract(data,'$.started_at')=? ORDER BY at DESC LIMIT 1").get(timer.started_at)?.at;
+function closely(now,timer){
+  const at=timer?.category==='productive'&&options().tracking&&options().drift?Date.parse(lastDrift(timer)):NaN;
+  if(!Number.isFinite(at)||at>+now)return false;
+  let steady=0;
+  for(const r of spans(at,+now)){
+    if(strayed(r,timer))steady=0;else steady+=r.active;
+    if(steady>=CLOSE.calm)return false;
+  }
+  return true;
+}
 function reminder(now,timer){
   const prefs=options();
   if(!prefs.tracking||['rest','leisure'].includes(timer?.category)||(!prefs.rest&&!prefs.drift))return;
   const ms=+now;
   if(timer&&Date.parse(timer.started_at)+(Number(timer.planned_minutes)+Number(timer.extended_minutes||0))*60000<=ms)return;
   const restAfter=Math.max(10,Math.min(240,Number(db.getSetting('activity.nudgeAfterMin'))||45))*60000;
-  const driftAfter=Math.max(2,Math.min(120,Number(db.getSetting('activity.distractionNudgeMin'))||3))*60000;
+  const close=closely(now,timer),flagged=close?Date.parse(lastDrift(timer)):0;
+  const driftAfter=close?CLOSE.drift:Math.max(2,Math.min(120,Number(db.getSetting('activity.distractionNudgeMin'))||3))*60000;
   const rows=spans(ms-Math.max(restAfter,driftAfter)*1.5-120000,ms).reverse();
   if(!rows.length||rows[0].end_ms<ms-75000||rows[0].idle||['rest','leisure'].includes(rows[0].mode))return;
   let continuous=0,drift=0,until=ms;
@@ -356,14 +375,14 @@ function reminder(now,timer){
   if(timer){
     let steady=0;
     for(const r of rows){
-      if(r.start_ms<Date.parse(timer.started_at)||steady>=5*60000||ms-r.end_ms>driftAfter*2+5*60000)break;
+      if(r.start_ms<Date.parse(timer.started_at)||r.start_ms<flagged||steady>=5*60000||ms-r.end_ms>driftAfter*2+5*60000)break;
       if(strayed(r,timer)){drift+=r.active;steady=0;away.add(r.app);}else steady+=r.active;
     }
   }
   const last=connection().prepare("SELECT at FROM accountability_events WHERE type IN ('rest_prompt','drift_prompt') ORDER BY at DESC LIMIT 1").get();
   const since=last?ms-Date.parse(last.at):Infinity;
-  if(since<5*60000)return;
-  const item=(type,title,message)=>({type,title,message,id:type+':'+Math.floor(ms/300000),data:{started_at:timer?.started_at||null,title}});
+  if(since<(close?CLOSE.again:5*60000))return;
+  const item=(type,title,message)=>({type,title,message,id:type+':'+Math.floor(ms/60000),data:{started_at:timer?.started_at||null,title}});
   // With protection on, feeds and games are already handled. Only the screen check adds something.
   const shielded=!!db.activeZenSession?.();
   if(prefs.drift&&timer&&rows[0].mode==='productive'&&rows[0].topic!=='Window title hidden'){
@@ -377,7 +396,7 @@ function reminder(now,timer){
       return prompt;
     }
   }
-  if(prefs.rest&&continuous>=restAfter&&since>=Math.min(restAfter,20*60000))
+  if(prefs.rest&&since>=5*60000&&continuous>=restAfter&&since>=Math.min(restAfter,20*60000))
     return item('rest_prompt','Time for a break?',Math.floor(continuous/60000)+' active minutes since your last pause.');
 }
-module.exports={titleHidden:sensitive,onTask,between,during,purpose,mix,confirmRelevant,options,configure,sample,breakdown,spans,summarize,reviews,markArea,markPractice,reminder,checkWindow,reset,eligible,topic};
+module.exports={titleHidden:sensitive,onTask,between,during,purpose,mix,confirmRelevant,options,configure,sample,breakdown,spans,summarize,reviews,markArea,markPractice,reminder,closely,checkWindow,reset,eligible,topic};

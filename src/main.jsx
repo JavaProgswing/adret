@@ -32,6 +32,7 @@ import "./styles/stack.css";
 import "./styles/controls.css";
 import "./styles/pages.css";
 import "./styles/motion.css";
+import "./styles/fitness.css";
 
 // The focus HUD runs in its own transparent BrowserWindow loaded at
 // index.html#overlay. Render the tiny <Overlay> there instead of the full app,

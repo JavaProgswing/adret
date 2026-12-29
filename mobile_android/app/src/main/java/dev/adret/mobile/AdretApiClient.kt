@@ -116,6 +116,8 @@ data class FocusState(
     // mobile blocker enforces the block.
     val intensity: String,
     val endsAt: String?,
+    /** When the PC's daily limits last changed. 0 when the answer came from somewhere that does not know. */
+    val limitsAt: Long = 0L,
 ) {
     // `mode` is the discriminator the desktop has ALWAYS set correctly
     // (a plain timer publishes mode="timer"; Zen publishes its mode —
@@ -270,6 +272,7 @@ class AdretApiClient(
             mode = json.str("mode"),
             intensity = json.str("intensity") ?: "strict",
             endsAt = json.str("ends_at"),
+            limitsAt = json.optLong("limits_at"),
         )
     }
 

@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Persistent mobile focus guard. Runs as a foreground service the whole time
 // the blocker is enabled (there is no push channel in this self-hosted setup,
@@ -43,6 +44,7 @@ class ZenWatchService : Service() {
     private lateinit var limits: PhoneLimits
 
     private var focusActive = false
+        set(on) { field = on; focusing = on }
     private var endsAt: Long = 0
     private var startsAt: Long = 0
     private var title: String = "Focus"
@@ -93,6 +95,8 @@ class ZenWatchService : Service() {
         store = AdretStore(this)
         limits = PhoneLimits(this)
         WellbeingReader.categoryOverrides = store.categoryOverrides // honour user overrides
+        // The phone may have closed the app in the middle of a block and taken its clock along.
+        FocusDesk.restore(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -109,7 +113,6 @@ class ZenWatchService : Service() {
             val minutes = intent.getIntExtra("minutes", 0)
             excused[pkg] = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else Long.MAX_VALUE
             clearNudge()
-            return START_STICKY
         }
         handler.removeCallbacks(watcher); handler.post(watcher)
         handler.removeCallbacks(poller); handler.post(poller) // poll immediately
@@ -504,9 +507,12 @@ class ZenWatchService : Service() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+
     private fun refreshFocus() {
         // A block timed here needs no connection to be guarded.
         val own = FocusDesk.live(this)
+        // The end alarm was lost with the app, so the block is closed here.
+        if (own != null && System.currentTimeMillis() - own.endsAt > 3_000) { FocusDesk.restore(this); return }
         if (own != null) {
             val wasActive = focusActive
             focusActive = !own.isBreak
@@ -525,10 +531,12 @@ class ZenWatchService : Service() {
                 AdretApiClient.forStore(applicationContext, store).focus()
             } catch (_: Throwable) { return@launch } // offline: keep last known state
             showPc(state)
+            if (limits.follow(state.limitsAt)) { hideBlockOverlay(); updateNotification() }
             if (FocusDesk.live(this@ZenWatchService) != null) return@launch
 
             val wasActive = focusActive
-            if (state.active) {
+            // A phone block is over once this phone has none, even when the server has not heard yet.
+            if (state.active && state.mode != "phone") {
                 focusActive = true
                 title = state.title ?: "Focus"
                 // mode-derived: a plain focus timer (mode="timer") enforces as
@@ -584,7 +592,7 @@ class ZenWatchService : Service() {
     }
 
     // The PC's block, with buttons when the PC can hear them.
-    private var pcShown = false
+    private var pcShown = true // one may be left from before a restart
     private suspend fun showPc(state: FocusState) {
         val running = state.active && state.mode != "phone"
         if (!running && !pcShown) return
@@ -601,7 +609,7 @@ class ZenWatchService : Service() {
 
     private fun baseBuilder(channel: String): Notification.Builder {
         val open = PendingIntent.getActivity(
-            this, 7401, Intent(this, MainActivity::class.java),
+            this, 7401, MainActivity.opened(this),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -622,6 +630,9 @@ class ZenWatchService : Service() {
     }
 
     companion object {
+        /** A block runs, here or on the PC. */
+        @Volatile internal var focusing = false
+            private set
         // v2: recreated at IMPORTANCE_MIN. A channel's importance can't be
         // lowered after creation, so the quieter guard needs a fresh id.
         private const val ACTION_EXCUSE = "dev.adret.EXCUSE"

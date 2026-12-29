@@ -135,14 +135,14 @@ class JournalTab(private val a: MainActivity) {
                     setPadding(dp(14), 0, dp(16), 0)
                     background = rippleRounded(panel2, dp(14), Color.TRANSPARENT)
                     addView(ImageView(context).apply { setImageResource(icon); imageTintList = android.content.res.ColorStateList.valueOf(accent) }, LinearLayout.LayoutParams(dp(18), dp(18)).also { it.marginEnd = dp(8) })
-                    addView(label(name, 14f, textColor, true).apply { maxLines = 1 }.fits(1.3f))
+                    addView(label(name, 14f, textColor, true).apply { maxLines = 1 }.fits(1.15f))
                     role(); contentDescription = name
                     setOnClickListener { hapticTap(this); run() }
                 }
                 addView(pick("Write", R.drawable.ic_kind_pen) { writeJournal(text) }, LinearLayout.LayoutParams(WRAP, WRAP).also { it.marginEnd = dp(8) })
                 addView(pick("Record", R.drawable.ic_mic) { writeJournal(text, record = true) })
                 addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                addView(linkText("Another", muted) { ask++; draw() }.apply { setPadding(dp(8), dp(12), 0, dp(12)) })
+                addView(linkText("Another", muted) { ask++; draw() }.apply { setPadding(dp(8), dp(12), 0, dp(12)); maxLines = 1 }.fits(1.15f))
             })
             addView(space(8))
         }
@@ -295,11 +295,15 @@ class JournalTab(private val a: MainActivity) {
 
     // ── the lock ─────────────────────────────────────────────────────────────
     /** One field and one button. `check` says what is wrong, or null when it is done with the sheet. */
-    private fun ask(title: String, hint: String, button: String, digits: Boolean, note: String = "", other: Pair<String, () -> Unit>? = null, check: suspend (String) -> String?): Unit = with(a) {
-        val sheet = openSheet(title)
+    internal fun ask(
+        title: String, hint: String, button: String, digits: Boolean, note: String = "", other: Pair<String, () -> Unit>? = null,
+        secret: Boolean = true, busy: String = "", gaveUp: () -> Unit = {}, check: suspend (String) -> String?,
+    ): Unit = with(a) {
+        var right = false
+        val sheet = openSheet(title) { if (!right) gaveUp() }
         sheet.head.addView(label(title, 17f, textColor, true).apply { setPadding(0, dp(4), 0, dp(12)) })
         val field = input(hint).apply {
-            inputType = if (digits) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            inputType = if (!secret) (if (digits) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT) else if (digits) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
         val under = label(note, 13f, muted, false).apply { setPadding(0, dp(8), 0, 0); visibility = if (note.isEmpty()) View.GONE else View.VISIBLE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -308,11 +312,12 @@ class JournalTab(private val a: MainActivity) {
             val code = field.text.toString().trim()
             if (code.isEmpty() || !go.isEnabled) return
             go.isEnabled = false
+            if (busy.isNotEmpty()) { under.text = busy; under.setTextColor(muted); under.visibility = View.VISIBLE }
             scope.launch {
                 val wrong = check(code)
                 go.isEnabled = true
-                if (wrong == null) { hapticConfirm(); sheet.close() }
-                else { field.setText(""); under.text = wrong; under.setTextColor(red); under.visibility = View.VISIBLE }
+                if (wrong == null) { right = true; hapticConfirm(); sheet.close() }
+                else { if (secret) field.setText(""); under.text = wrong; under.setTextColor(red); under.visibility = View.VISIBLE }
             }
         }
         go = actionButton(button) { submit() }

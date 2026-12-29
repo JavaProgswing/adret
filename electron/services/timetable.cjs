@@ -218,8 +218,17 @@ function importFromImageRows(rows){
   })();
 }
 
+/** The classes of any date: as planned now, or by the `rows` of an earlier timetable. */
+function on(iso,rows){
+  if(personal.breaksOn(iso).length)return [];
+  const order=dayOrderFor(iso);
+  if(!rows)return applyOverrides(iso,forDate(order,iso));
+  const weekday=5+(new Date(iso+'T12:00:00').getDay()||7);
+  return rows.filter(c=>c.day_order===order||c.day_order===weekday).sort((a,b)=>a.start_time.localeCompare(b.start_time));
+}
 module.exports = {
   today,
+  on,
   upcoming,
   dayOrderFor,
   parseFromImages,

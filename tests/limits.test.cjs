@@ -90,3 +90,15 @@ test('extra minutes on the block screen are earned with a puzzle',()=>{
   limits.save({puzzle:false});assert.equal(limits.state().puzzle,false);
   screen._show({group:'social',extensions:1});assert.equal(screen.solve().done,true);assert.equal(extra(),20);
 });
+test('the PC and the phone share one set of limits, and the later change wins',()=>{
+  const {limits,settings}=fixture(),now=new Date(2026,11,26,18,0).getTime();let heard=0;const changed=()=>heard++;
+  assert.equal(limits.config(now).at,0,'nothing chosen yet');
+  limits.save({enabled:false},now);
+  let r=limits.trade({at:now-1000,enabled:true,limits:{games:10}},{now,changed});
+  assert.equal(r.enabled,false,'an older phone takes what the PC has');assert.equal(r.at,now);assert.equal(heard,0);
+  r=limits.trade({at:now+2000,enabled:true,puzzle:false,limits:{games:20,social:null,video:7,other:5},next:{from:'2026-12-27',limits:{games:60}}},{now:now+3000,changed});
+  assert.equal(r.enabled,true);assert.equal(r.puzzle,false);assert.equal(r.limits.games,20);assert.equal(r.limits.social,null);assert.equal(r.limits.video,45,'only listed lengths are taken');
+  assert.equal(r.limits.other,undefined);assert.equal(r.next.limits.games,60);assert.equal(heard,1);assert.equal(limits.config(new Date(2026,11,27,9).getTime()).limits.games,60,'a raise still waits for the next day');
+  limits.trade({at:now+9e9,enabled:false},{now:now+4000,changed});assert.equal(limits.config(now).enabled,true,'a clock far ahead is not believed');
+  settings['limits.config']=JSON.stringify({limits:{games:30}});assert.equal(limits.config(now).at,1,'older settings count as chosen');
+});

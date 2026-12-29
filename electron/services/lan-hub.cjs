@@ -368,12 +368,14 @@ const routes = [
     const { days } = wellbeing.writeMobileUsage(Array.isArray(body) ? body : []);
     return { ok: true, ids: [], days: days.length };
   }],
-  ["GET", /^\/focus$/, true, () => focusState()],
+  // The phone asks this often, so it also hears here that the daily limits changed.
+  ["GET", /^\/focus$/, true, () => ({ ...focusState(), limits_at: require("./limits.cjs").config().at })],
   ["POST", /^\/focus\/stop$/, true, () => {
+    const answer = hooks.onFocusStop?.();
+    if (answer?.ok === false) throw httpError(409, answer.error);
     const at = nowIso();
     const f = readJson(routine.KEY_FOCUS_LAST, {});
     db.setSetting(routine.KEY_FOCUS_LAST, JSON.stringify({ ...f, active: false, stop_requested_at: at, updated_at: at }));
-    hooks.onFocusStop?.();
     return { ok: true, stopped_at: at };
   }],
   // Run the PC's own timer from the phone: state, start, extend, break, resume, stop.

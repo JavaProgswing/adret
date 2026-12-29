@@ -58,7 +58,7 @@ function revealSetting(find) {
 export default function Settings({ go }) {
   const [tab, setTab] = useState(() => {
     // [sentinel] the listening indicator deep-links here.
-    try { const t = sessionStorage.getItem("adret.settings.tab"); sessionStorage.removeItem("adret.settings.tab"); if (t) return MOVED[t]||t; } catch { /* ignore */ }
+    try { const t = sessionStorage.getItem("adret.settings.tab"); sessionStorage.removeItem("adret.settings.tab"); const to = MOVED[t]||t; if (to === 'advanced' || TABS.some(x => x.key === to)) return to; } catch { /* ignore */ }
     return "general";
   });
   const [query, setQuery] = useState("");
@@ -1385,8 +1385,8 @@ function ContrastCard({ all, setAll, save }) {
   const v = all["ui.contrast"] === "high";
   let hidden = [];
   try { hidden = JSON.parse(all["ui.nav.hidden"] || "[]"); } catch { /* keep every page */ }
-  async function showNetwork(on) {
-    const value = JSON.stringify(on ? hidden.filter((id) => id !== "network") : [...hidden, "network"]);
+  async function show(page, on) {
+    const value = JSON.stringify(on ? hidden.filter((id) => id !== page) : [...hidden, page]);
     setAll({ ...all, "ui.nav.hidden": value });
     await save("ui.nav.hidden", value);
     window.dispatchEvent(new Event("adret:modules-changed"));
@@ -1405,7 +1405,8 @@ function ContrastCard({ all, setAll, save }) {
         checked={v}
         onChange={set}
       />
-      <ToggleRow label="Show Network in the sidebar" checked={!hidden.includes("network")} onChange={showNetwork} />
+      <ToggleRow label="Show Network in the sidebar" checked={!hidden.includes("network")} onChange={(on) => show("network", on)} />
+      <ToggleRow label="Show Fitness in the sidebar" checked={!hidden.includes("fitness")} onChange={(on) => show("fitness", on)} />
     </div>
   );
 }

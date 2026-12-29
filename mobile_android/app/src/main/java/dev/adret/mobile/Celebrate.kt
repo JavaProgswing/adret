@@ -129,14 +129,28 @@ class ConfettiView(context: Context) : View(context) {
 }
 
 // Short "cheer" cards that slide up above the nav bar and read the moment.
-class Cheers(private val host: FrameLayout, private val panel: Int, private val ink: Int, private val inkMuted: Int) {
+class Cheers(private val host: FrameLayout, private val panel: Int, private val ink: Int, private val inkMuted: Int, private val shown: () -> Unit = {}) {
     private val ctx = host.context
     private val density = ctx.resources.displayMetrics.density
     private var current: View? = null
+    /** How far up a card sits. It moves when the keyboard comes or goes, and the cards with it. */
     var bottomOffsetPx = 0
+        set(value) {
+            if (field == value) return
+            val by = value - field
+            field = value
+            (listOfNotNull(current) + riders.filter { it.parent === host }).forEach { v ->
+                v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).also { it.bottomMargin += by }
+            }
+        }
+    private val riders = ArrayList<View>()
+
+    /** Another card that floats at the same height. */
+    fun rides(view: View) { riders.removeAll { it.parent !== host }; riders += view }
 
     fun show(title: String, emoji: String = "", sub: String = "", tone: Int = Color.parseColor("#8B7CF6"), undo: (() -> Unit)? = null) {
         current?.let { host.removeView(it) }
+        shown()
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

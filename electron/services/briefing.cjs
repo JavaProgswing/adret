@@ -191,6 +191,7 @@ async function morningContext() {
     streak: (() => { try { return db.streakStatus().streak; } catch { return 0; } })(),
     level: pts?.level?.level ?? null,
     notes,
+    night: (() => { try { return require("./health-alerts.cjs").night(); } catch { return ""; } })(),
   };
 }
 
@@ -248,6 +249,8 @@ function morningPrompt(ctx, w, { includeNotes }) {
   if (ctx.soon.length) L.push(`Coming up in the next days:\n- ${ctx.soon.join("\n- ")}`);
   if (ctx.yesterdayOneThing) L.push(`Last night the user chose this as the one thing for today: "${ctx.yesterdayOneThing}".`);
   L.push(`Task streak: ${ctx.streak} day(s).`);
+  // Notes and health stay on this PC.
+  if (includeNotes && ctx.night) L.push(`Last night: ${ctx.night}. Plan a lighter day if it was short.`);
   if (includeNotes && ctx.notes.length) {
     L.push(`Relevant notes the user already wrote:\n${ctx.notes.map((n) => `- "${n.title}" (for ${n.forTask}): ${n.snippet}`).join("\n")}`);
   }

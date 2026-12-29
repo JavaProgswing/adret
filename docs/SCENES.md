@@ -166,7 +166,7 @@ Use one of these, so the picture shows how far you are:
 | `on` with a year | `{'2027-03-22':'Holi'}` | for a festival whose date moves |
 | `night` | `1` | keeps the sky dark all day |
 | `noMoon` | `1` | leaves out the moon, when you draw your own |
-| `weather` | `'snow'` | its usual weather. `'none'` keeps it dry |
+| `weather` | `'snow'` | its usual weather. `'none'` keeps it dry. Without it, the scene follows the real sky when the weather is on |
 
 Words for `fits`:
 

@@ -3259,7 +3259,7 @@ module.exports = {
   cpLeaderboard,
   addTimeEntry,
   listTimeEntriesOn,
-  activityTotalsOn,
+  activityTotalsOn, activityMinutes,
   activityTrend,
   weekWorkSummary,
   prepareSetup,

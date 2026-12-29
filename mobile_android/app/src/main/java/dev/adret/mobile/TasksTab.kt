@@ -130,31 +130,36 @@ class TasksTab(private val a: MainActivity) {
     fun quickAdd(day: String? = null): Unit = with(a) {
         due = day
         var into = only
+        // The day read from the words shows on the button, unless one was picked there afterwards.
+        var said = TaskText.read("")
+        var chosen = false
+        fun on() = if (chosen) due?.let { it.take(10) + said.due.orEmpty().drop(10) } else said.dueOr(due)
         val sheet = openSheet("New task")
         val field = input("What needs doing?").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            imeOptions = EditorInfo.IME_ACTION_DONE
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
             background = null; onFocusChangeListener = null
             setPadding(dp(2), dp(8), 0, dp(8))
         }
         fun save() {
-            if (addTaskFromText(field.text.toString().trim(), if (due == null) "Task added" else "Added for ${midLine(dayName(LocalDate.parse(due)))}", due, into)) sheet.close()
+            if (addTaskFromText(field.text.toString().trim(), list = into) { on() }) sheet.close()
         }
         field.setOnEditorActionListener { _, id, key -> if (id == EditorInfo.IME_ACTION_DONE || key?.action == android.view.KeyEvent.ACTION_DOWN) { save(); true } else false }
         sheet.body.addView(field, LinearLayout.LayoutParams(MATCH, WRAP))
-        sheet.body.addView(meaningOf(field))
+        sheet.body.addView(meaningOf(field, day = false))
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
         fun drawRow() {
             row.removeAllViews()
             val today = LocalDate.now()
-            row.addView(chooser(due?.let { dayName(LocalDate.parse(it)) } ?: "No date") { at ->
-                fun use(d: LocalDate?) { due = d?.toString(); drawRow() }
-                menu(at, listOf(Pick("Today", on = due == "$today") { use(today) }, Pick("Tomorrow", on = due == "${today.plusDays(1)}") { use(today.plusDays(1)) },
+            val now = on()
+            row.addView(chooser(now?.let { dueLabel(it) } ?: "No date") { at ->
+                fun use(d: LocalDate?) { due = d?.toString(); chosen = true; drawRow() }
+                menu(at, listOf(Pick("Today", on = now?.take(10) == "$today") { use(today) }, Pick("Tomorrow", on = now?.take(10) == "${today.plusDays(1)}") { use(today.plusDays(1)) },
                     Pick("Pick a day") { DatePickerDialog(this, { _, y, m, d -> use(LocalDate.of(y, m + 1, d)) }, today.year, today.monthValue - 1, today.dayOfMonth).show() },
-                    Pick("No date", on = due == null) { use(null) }))
+                    Pick("No date", on = now == null) { use(null) }))
             })
-            row.addView(chooser(into ?: "List", into?.let { listInk(it) }) { at -> menu(at, listNames().map { n -> Pick(n, on = n == into, dot = listInk(n)) { into = n; drawRow() } }) })
+            row.addView(chooser(into ?: "List", into?.let { listDot(it) }) { at -> menu(at, listNames().map { n -> Pick(n, on = n == into, dot = listDot(n)) { into = n; drawRow() } }) })
             row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
             row.addView(ImageView(this).apply {
                 setImageResource(R.drawable.ic_mic); imageTintList = ColorStateList.valueOf(muted); contentDescription = "Dictate"
@@ -163,6 +168,13 @@ class TasksTab(private val a: MainActivity) {
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         drawRow()
+        field.onText { typed ->
+            val was = on()
+            val next = TaskText.read(typed)
+            if (next.due != said.due) chosen = false
+            said = next
+            if (on() != was) drawRow()
+        }
         sheet.body.addView(row)
         sheet.foot.addView(wideButton("Add task") { save() }.also { (it.layoutParams as LinearLayout.LayoutParams).setMargins(0, dp(6), 0, dp(12)) })
         sheet.show()
@@ -183,9 +195,9 @@ class TasksTab(private val a: MainActivity) {
         bar?.let { row ->
             row.removeAllViews()
             fun choose(name: String?, finished: Boolean = false) { only = name; showDone = finished; clearPicks(); draw() }
-            row.addView(chooser(if (showDone) "Done" else only ?: "All tasks", only?.let { listInk(it) }) { at ->
+            row.addView(chooser(if (showDone) "Done" else only ?: "All tasks", only?.let { listDot(it) }) { at ->
                 menu(at, listOf(Pick("All tasks", "${open.size}", on = !showDone && only == null) { choose(null) }) +
-                    names.map { (name, n) -> Pick(name, "$n", on = name == only, dot = listInk(name)) { choose(name) } } +
+                    names.map { (name, n) -> Pick(name, "$n", on = name == only, dot = listDot(name)) { choose(name) } } +
                     Pick("Done", "${done.size}", on = showDone, line = true) { choose(null, true) })
             })
             val finished = done.count { it.doneDay() == LocalDate.now() }
@@ -288,7 +300,10 @@ class TasksTab(private val a: MainActivity) {
                 addView(act(R.drawable.ic_delete, "Delete", red) { apply("Deleted", red) { it.copy(status = "deleted") } })
             })
         }
+        // One card at a time down there.
+        hideDone(); cheers.clear()
         ViewGroupLess.bottom(stage, view, cheers.bottomOffsetPx + dp(10), dp(12))
+        cheers.rides(view)
         pickBar = view
         if (was == null && Motion.on) { view.translationY = dp(90).toFloat(); view.alpha = 0f; view.animate().translationY(0f).alpha(1f).setDuration(260).setInterpolator(Motion.ease).start() }
     }
@@ -296,7 +311,8 @@ class TasksTab(private val a: MainActivity) {
 
 internal object ViewGroupLess {
     fun bottom(host: FrameLayout, view: View, up: Int, side: Int) {
-        host.addView(view, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).also { it.setMargins(side, 0, side, up) })
+        val spare = ((host.width - MainActivity.WIDEST * host.resources.displayMetrics.density) / 2).toInt().coerceAtLeast(0)
+        host.addView(view, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).also { it.setMargins(side + spare, 0, side + spare, up) })
     }
 }
 
@@ -372,7 +388,7 @@ internal fun MainActivity.taskRow(t: AdretTask, list: Boolean = true, day: Boole
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(56)
-        setPadding(0, dp(4), 0, dp(4))
+        setPadding(0, dp(6), dp(10), dp(6))
         background = rippleRounded(if (chosen) accentSoft else Color.TRANSPARENT, dp(12), Color.TRANSPARENT)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -541,11 +557,12 @@ private fun MainActivity.showDone(t: AdretTask, done: AdretTask, left: Int) {
             } else if (again == null) link("Follow up") {
                 createTask(AdretTask(null, "Follow up: ${t.title}".take(220), "open", "${today.plusDays(1)}", "mobile", priority = t.priority, category = t.category)) { openTaskSheet(it) }
             }
-            if (next != null) link("Start “${next.title.take(22).trim()}${if (next.title.length > 22) "…" else ""}”") { startFocusOn(next.title, next.minutes ?: 25, next.id) }
+            if (next != null && !focus.running) link("Start “${next.title.take(22).trim()}${if (next.title.length > 22) "…" else ""}”") { startFocusOn(next.title, next.minutes ?: 25, next.id) }
         })
     }
     doneCard = card
     ViewGroupLess.bottom(stage, card, cheers.bottomOffsetPx + dp(10), dp(12))
+    cheers.rides(card)
     if (Motion.on) { card.translationY = dp(90).toFloat(); card.alpha = 0f; card.animate().translationY(0f).alpha(1f).setDuration(360).setInterpolator(OvershootInterpolator(1.1f)).start() }
     stay(readingTime(this, 8_000, true))
 }
@@ -578,8 +595,10 @@ internal fun MainActivity.logTime(title: String, minutes: Int, end: Long = Syste
 
 /** The colour someone gave a list, if any. */
 internal fun MainActivity.listInk(name: String): Int? = listHue(name)?.let { Kinds.ink(it, paper) }
+/** A list without a colour of its own has a grey dot. */
+internal fun MainActivity.listDot(name: String): Int = listInk(name) ?: faint
 
 /** Tasks as one group. The rings sit a little closer to the edge, as their touch area is wider than they are. */
 internal fun MainActivity.rowsInto(box: LinearLayout, tasks: List<AdretTask>, list: Boolean = true, day: Boolean = true) {
-    if (tasks.isNotEmpty()) box.addView(group(0) { setPadding(dp(4), 0, dp(14), 0); tasks.forEach { addView(taskRow(it, list, day)) } })
+    if (tasks.isNotEmpty()) box.addView(group(0) { setPadding(dp(4), 0, dp(4), 0); tasks.forEach { addView(taskRow(it, list, day)) } })
 }

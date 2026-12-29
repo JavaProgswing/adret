@@ -26,7 +26,7 @@ const LOOKS={ // kind: [picture, page a click opens, switch in Settings that con
   'work-pace':['chart','focus-activity','accountability'],'planner-nudge':['bulb','plan','accountability'],'planner-auto':['bulb','plan','accountability'],
   journal:['pen','journal'],personal:['bell',null],practice:['dsa','practice'],project:['cube','today'],workspace:['cube','today'],
   followup:['net','network'],limits:['shield','focus-shield'],'timer-guard':['shield','focus','timer'],contest:['medal','practice'],
-  sentinel:['shield','settings'],
+  sentinel:['shield','settings'],health:['heart','fitness'],
 };
 const look=kind=>LOOKS[kind]||LOOKS[kind?.startsWith('timer-')?'timer':'']||['bell',null];
 const switchOf=(kind,payload)=>kind==='brief'?(payload?.kind==='evening'?'evening':'morning'):look(kind)[2]||(kind?.startsWith('timer-')?'timer':kind);
@@ -34,12 +34,16 @@ function picture(kind,payload){
   let name=look(kind)[0];
   if(kind==='brief')name=payload?.kind==='evening'?'moon':'sun';
   if(kind==='contest')name=['codeforces','leetcode'].find(s=>String(payload?.url).includes(s))||name;
+  if(kind==='health')name={move:'foot',bed:'moon',stress:'wind',oxygen:'drop'}[payload?.about]||name;
   return path.join(__dirname,'..','assets','alerts',name+'.png');
 }
 const pausedUntil=()=>{const t=+db.getSetting('notifications.pausedUntil')||0;return t>Date.now()?t:0;};
 // Set by main.cjs: true while the timer is already on screen, in Adret or in the overlay.
 let _timerSeen=()=>false;
 const watchTimer=fn=>{_timerSeen=fn;};
+// Set by main.cjs: true while a film, a game or a talk fills the screen.
+let _screenTaken=()=>false;
+const watchScreen=fn=>{_screenTaken=fn;};
 function dispatch({title,body,kind,payload,actions,tag,ring,time},result){
   const allowed=()=>kind==='test'||(_enabled&&!pausedUntil()&&_kindEnabled(switchOf(kind,payload)));
   if(!allowed()||!available())return false;
@@ -90,7 +94,7 @@ const KEY_EVENING_HOUR = 'notifications.eveningHour';
 // Per-kind toggle keys: notifications.kind.{class,deadline,timer,morning,evening,streak}
 function KEY_KIND(k) { return `notifications.kind.${k}`; }
 
-const ALL_KINDS = ['class', 'deadline', 'timer', 'morning', 'evening', 'streak', 'accountability', 'journal', 'personal', 'practice', 'project', 'followup', 'limits', 'contest'];
+const ALL_KINDS = ['class', 'deadline', 'timer', 'morning', 'evening', 'streak', 'accountability', 'journal', 'personal', 'practice', 'project', 'followup', 'limits', 'contest', 'health'];
 
 function _kindEnabled(k) {
   const v = db.getSetting(KEY_KIND(k));
@@ -363,7 +367,19 @@ function tick() {
   if (_kindEnabled('journal')) { try { _checkJournal(now); } catch (e) { console.warn('[notifier.journal]', e.message); } }
   if (_kindEnabled('contest')) { try { _checkContests(now); } catch (e) { console.warn('[notifier.contests]', e.message); } }
   try { _checkWorkspace(now); } catch (e) { console.warn('[notifier.workspace]', e.message); }
+  if (_kindEnabled('health')) { try { _checkHealth(now); } catch (e) { console.warn('[notifier.health]', e.message); } }
   _gcSeenKeys(now.getTime());
+}
+
+// ── Health ──
+let _healthAt = 0;
+function _checkHealth(now) {
+  // The numbers change every few minutes at most.
+  if (now - _healthAt < 60_000) return;
+  _healthAt = +now;
+  const health = require('./health-alerts.cjs'), timer = db.getActiveTimer?.();
+  const item = health.check(now, { classes: timetable.today()?.classes || [], focusing: _screenTaken() || !!timer && !['rest', 'leisure'].includes(timer.category) });
+  if (item) withReceipt({ title: item.title, body: item.body, kind: 'health', actions: item.actions, payload: { about: item.key, minutes: item.minutes } }, () => health.said({ [item.key]: +now }));
 }
 
 // ── Accountability ──────────────────────────────────────────────────────
@@ -540,7 +556,7 @@ function attach(NotificationClass,popup=null) { _Notification = NotificationClas
 function onClick(handler) { _onClickHandlers.push(handler); }
 
 module.exports = {
-  watchTimer,timerDone,pause,briefing,routeFor:kind=>look(kind)[1],
+  watchTimer,watchScreen,timerDone,pause,briefing,routeFor:kind=>look(kind)[1],
   inbox:()=>({items:reminders.inbox(),enabled:_enabled&&_kindEnabled('personal')&&available()}),
   change(input){reminders.change(input);return this.inbox();},
   setPrivate(on){db.setSetting('notifications.private',on?'1':'0');return getStatus();},

@@ -44,7 +44,8 @@ public class AdretProbe {
 "@
 Add-Type -TypeDefinition $sig -Language CSharp
 $names = @{}
-$shell = @('Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd')
+# The desktop, Start, search, the notification list and task switching cover the screen without being full-screen apps.
+$shell = @('Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Windows.UI.Core.CoreWindow', 'XamlExplorerHostIslandWindow', 'MultitaskingViewFrame', 'ForegroundStaging')
 $i = 0
 while ($true) {
   $i++

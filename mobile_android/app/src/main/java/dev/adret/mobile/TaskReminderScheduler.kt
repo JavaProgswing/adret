@@ -95,7 +95,7 @@ object TaskReminderScheduler {
         if (onTime) {
             // This phone widens other exact alarms to an hour, which can miss a contest start.
             val show = PendingIntent.getActivity(
-                context, 17_999, Intent(context, MainActivity::class.java),
+                context, 17_999, MainActivity.opened(context),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pending)
@@ -180,8 +180,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ) else PendingIntent.getActivity(
             context, id.hashCode(),
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_TAB, "tasks")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            MainActivity.opened(context, "tasks"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val dueText = dueAt?.let { raw -> runCatching {

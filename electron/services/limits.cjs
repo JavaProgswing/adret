@@ -2,6 +2,7 @@
 // Counts foreground time per group, warns five minutes before the limit and then
 // covers the screen. Lowering a limit applies at once; raising one starts tomorrow.
 const db=require('./db.cjs');
+const pages=require('./pages.cjs');
 const GROUPS=[
   {key:'games',label:'Games',limit:45},
   {key:'social',label:'Reels & social feeds',limit:30},
@@ -10,7 +11,6 @@ const GROUPS=[
 ];
 const CHOICES=[0,10,15,20,30,45,60,90,120,180];
 const EXTRA_MIN=10,EXTRA_MAX=2,WARN_MIN=5,TICK_MS=5000;
-const BROWSER=/^(brave|chrome|firefox|msedge|opera|opera_gx|vivaldi|arc|zen|chromium|librewolf)$/;
 const ready=new WeakSet();
 function connection(){
   const d=db._db();
@@ -34,7 +34,8 @@ function config(now=Date.now()){
     next=null;
     db.setSetting('limits.config',JSON.stringify({...saved,limits,next}));
   }
-  return {enabled:saved.enabled!==false,puzzle:saved.puzzle!==false,limits,next:next||null};
+  // Settings from before phones took part have no time. They still count as chosen, only not as newer than the phone's.
+  return {enabled:saved.enabled!==false,puzzle:saved.puzzle!==false,limits,next:next||null,at:saved.at||(saved.limits?1:0)};
 }
 const rank=n=>n===null?Infinity:n;
 function save(input={},now=Date.now()){
@@ -54,8 +55,23 @@ function save(input={},now=Date.now()){
       cur.next=Object.keys(waiting).length?{...cur.next,limits:waiting}:null;
     }
   }
-  db.setSetting('limits.config',JSON.stringify(cur));
+  db.setSetting('limits.config',JSON.stringify({...cur,at:now}));
   return state(now);
+}
+/**
+ * One set of limits for the PC and the phone; each still counts its own minutes. `theirs` is what the phone has,
+ * and the later change wins. Answers with what holds now. `changed` is called when the phone's was the later one.
+ */
+function trade(theirs={},{now=Date.now(),changed}={}){
+  const mine=config(now),at=Number(theirs.at)||0;
+  // A clock that runs ahead must not win for good.
+  if(at>mine.at&&at<now+10*60e3){
+    const pick=from=>Object.fromEntries(GROUPS.filter(g=>Object.hasOwn(from||{},g.key)&&valid(from[g.key])).map(g=>[g.key,from[g.key]]));
+    const next=/^\d{4}-\d\d-\d\d$/.test(theirs.next?.from||'')?pick(theirs.next.limits):{};
+    db.setSetting('limits.config',JSON.stringify({enabled:theirs.enabled!==false,puzzle:theirs.puzzle!==false,limits:{...mine.limits,...pick(theirs.limits)},next:Object.keys(next).length?{from:theirs.next.from,limits:next}:null,at}));
+    changed?.();
+  }
+  return config(now);
 }
 
 // Windows records the executables it recognised as games; use that list.
@@ -63,7 +79,7 @@ let known=new Set();
 const NOT_GAMES=/^(javaw?|python|electron|adret|code|devenv|blender|obs64|explorer|vlc|slicerapp-real)$/;
 function parseGames(text){
   return new Set([...String(text).matchAll(/MatchedExeFullPath\s+REG_SZ\s+(.+?)\s*$/gm)]
-    .map(m=>m[1].split('\\').pop().toLowerCase().replace(/\.exe$/,'')).filter(n=>n&&!NOT_GAMES.test(n)&&!BROWSER.test(n)));
+    .map(m=>m[1].split('\\').pop().toLowerCase().replace(/\.exe$/,'')).filter(n=>n&&!NOT_GAMES.test(n)&&!pages.isBrowser(n)));
 }
 function loadGames(){
   if(process.platform!=='win32')return;
@@ -72,43 +88,29 @@ function loadGames(){
 }
 const GAME_APPS=/^(steam|steamwebhelper|epicgameslauncher|riotclientservices|riotclientux|leagueclientux|valorant.*|minecraft.*|gta5|gtav|rdr2|cs2|fortniteclient.*|robloxplayerbeta|rockstar.*|genshinimpact|hd-player|bluestacks.*)$/;
 const NATIVE={social:/^(instagram|facebook|tiktok|snapchat|threads|reddit|twitter|x)$/,movies:/^(netflix|primevideo|prime video|disneyplus|jiohotstar|hotstar)$/};
-const SITES=[
-  ['social',/^(instagram|facebook|snapchat|tiktok|threads|reddit|x|twitter|pinterest|9gag)$/],
-  ['movies',/^(netflix|prime video|amazon prime video|jiohotstar|hotstar|disney\+( hotstar)?|crunchyroll|jiocinema|sonyliv|sony liv|zee5|mx player|hulu|max)$/],
-  ['video',/^(youtube|twitch|kick)$/],
-  ['games',/^(chess\.com|lichess\.org|poki|crazygames|krunker.*)$/],
-];
-const STUDY=/neural|machine learning|deep learning|transformer|attention|gradient|backprop|regression|classif|pytorch|tensorflow|statquest|3blue1brown|karpathy|andrew ng|system design|spring ?boot|\bjava\b|\bc\+\+|\brust\b|docker|kubernetes|postgres|redis|kafka|\bapi\b|backend|frontend|react|algorithm|data structure|segment tree|dynamic programming|graph theory|binary search|codeforces|leetcode|icpc|explained in|lecture|course|tutorial|lesson|programming|coding|dbms|operating system|computer network|compiler|parser|calculus|linear algebra|probability|statistics|nptel|gate cse|cuda|gpu computing|mri|medical imaging|nerf|gaussian splat|research paper|podcast|interview prep/i;
-function siteOf(title){
-  // Strip the browser name and unread counts; the site name is the last part.
-  const text=String(title||'').replace(/\s[-–—]\s(brave|google chrome|mozilla firefox|microsoft\W*edge|opera|vivaldi|arc)$/i,'').replace(/^\(\d+\+?\)\s*/,'').trim();
-  const parts=text.split(/\s[-–—|•·/:]\s|:\s/).map(p=>p.trim().toLowerCase()).filter(Boolean);
-  return {text,last:parts.at(-1)||'',first:parts[0]||'',parts};
-}
 function classify(fg){
   const app=String(fg?.exe||'').toLowerCase().replace(/\.exe$/,''),title=String(fg?.title||'');
   if(!app||/^(adret|electron)$/.test(app))return null;
   if(app==='javaw'&&/^minecraft/i.test(title))return 'games';
-  if(!BROWSER.test(app)){
+  if(!pages.isBrowser(app)){
     if(known.has(app)||GAME_APPS.test(app))return 'games';
     for(const [group,re] of Object.entries(NATIVE))if(re.test(app))return group;
     return null;
   }
   if(require('./attention.cjs').topic({exe:app,title})==='Window title hidden')return null;
-  const {text,last,first}=siteOf(title);
-  if(/^youtube shorts$|#shorts\b/i.test(text))return 'social';
-  if(/^r\/\w+$|\s:\s*r\/\w+$/i.test(text)||/ on (instagram|threads|x):/i.test(text))return 'social';
-  if(/^prime video:/i.test(text))return 'movies';
-  const hit=SITES.find(([,re])=>re.test(last))||(/^(instagram|netflix|jiohotstar|prime video)$/.test(first)?SITES.find(([,re])=>re.test(first)):null);
-  if(!hit)return null;
-  if(hit[0]==='video'&&(STUDY.test(text)||allowed(text)))return null;
+  const at=pages.site(title);
+  if(!at||!GROUPS.some(g=>g.key===at.group))return null;
+  if(at.group==='video'&&(pages.study(title)||allowed(pages.strip(title))))return null;
+  if(!at.feed&&aboutTask(title))return null;
   // The bare YouTube home page is where drifting starts, so it counts too.
-  return hit[0];
+  return at.group;
 }
+// A video or post about the task on the running timer is part of the work.
+function aboutTask(title){const t=db.getActiveTimer?.();return t?.category==='productive'&&pages.fits(title,t.title+' '+(t.description||''));}
 // "This is for study" keeps one exact video title out of the count for the day.
 function allowed(text,now=Date.now()){const s=read('limits.study',{});return s.date===day(now)&&s.titles?.includes(text);}
 function markStudy(title,now=Date.now()){
-  const {text}=siteOf(title),s=read('limits.study',{}),titles=s.date===day(now)?s.titles:[];
+  const text=pages.strip(title),s=read('limits.study',{}),titles=s.date===day(now)?s.titles:[];
   db.setSetting('limits.study',JSON.stringify({date:day(now),titles:[...new Set([...titles,text])].slice(-40)}));
 }
 function extras(now=Date.now()){const e=read('limits.extra',{});return e.date===day(now)?e.used||{}:{};}
@@ -188,4 +190,4 @@ function step(fg,now=Date.now(),idle=0){
 }
 const quiet=(ms,now=Date.now())=>{quietUntil=now+ms;};
 function reset(){last=null;quietUntil=0;warned.clear();}
-module.exports={GROUPS,CHOICES,TICK_MS,config,save,state,classify,parseGames,phoneGroup,step,extend,markStudy,quiet,reset,loadGames,_games:set=>{known=set;}};
+module.exports={GROUPS,CHOICES,TICK_MS,config,save,trade,state,classify,parseGames,phoneGroup,step,extend,markStudy,quiet,reset,loadGames,_games:set=>{known=set;}};

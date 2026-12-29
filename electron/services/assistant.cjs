@@ -8,7 +8,8 @@ const conversations=new Map();
 const actions=require('./assistant-actions.cjs');
 const orders=require('./assistant-orders.cjs');
 const recap=require('./assistant-recap.cjs');
-const defaults={workspace:true,notes:false,diary:false,cloud:false};
+// Health only ever goes to the model on this PC, whatever the others say.
+const defaults={workspace:true,health:true,notes:false,diary:false,cloud:false};
 const clipped=(value,n)=>String(value||'').trim().slice(0,n);
 function preferences() {
   return {...Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,db.getSetting('assistant.'+key)==null?value:db.getSetting('assistant.'+key)==='1'])),model:db.getSetting('assistant.model')||'',journalLock:!!db.hasDayNotePasscode?.()};
@@ -220,7 +221,8 @@ async function chat(input={}, {owner,canReadDiary,onToken,quick=false}={}) {
     const summarize=tools&&!draft&&recap.isRecap(message);
     const hello=!draft&&value.mode==='work'&&!value.noteIds.length?smallTalk(message,()=>tools&&value.date===workspace.day()?require('./insights.cjs').next():''):null;
     const courses=require('./course-context.cjs'),studied=code=>db.listCourseMaterials({code}).filter(m=>m.include_in_ai&&m.kind==='notes').map(m=>m.body).join('\n').slice(0,300_000);
-    const exact=hello||(value.mode==='work'&&!draft&&!value.noteIds.length?require('./assistant-math.cjs').answer(message):null)||(tools&&!draft&&!summarize?(value.date===workspace.day()&&courses.answer(db._db(),message,value.date))||(value.provider==='local'&&value.date===workspace.day()&&require('./insights.cjs').answer(message))||recap.activityAnswer(message,value):null);
+    const body=tools&&!draft&&!summarize&&value.provider==='local'&&value.date===workspace.day()&&preferences().health?require('./health-brief.cjs').look(message,thread.messages.filter(m=>m.role==='user').at(-1)?.content):{};
+    const exact=hello||body.exact||(value.mode==='work'&&!draft&&!value.noteIds.length?require('./assistant-math.cjs').answer(message):null)||(tools&&!draft&&!summarize?(value.date===workspace.day()&&courses.answer(db._db(),message,value.date))||(value.provider==='local'&&value.date===workspace.day()&&require('./insights.cjs').answer(message))||recap.activityAnswer(message,value):null);
     const scope=summarize?{...value,...recap.range(message,value)}:value;
     const short=!draft&&!exact&&!summarize&&value.mode==='work'&&value.provider==='local'&&!value.noteIds.length;
     let {evidence,sources}=draft||exact||short?{evidence:{},sources:[]}:contextFor(scope);
@@ -228,7 +230,7 @@ async function chat(input={}, {owner,canReadDiary,onToken,quick=false}={}) {
     if(short){
       const found=tools?await require('./quick-search.cjs').evidence(message,{noteText:preferences().notes}).catch(()=>[]):[];
       const course=tools?courses.lines(db._db(),message,workspace.day(),studied):[];
-      ({system,sources}=require('./assistant-brief.cjs').brief(message,{deep:!quick,found,course,about:tools?archive.guidance():'',shared:tools}));
+      ({system,sources}=require('./assistant-brief.cjs').brief(message,{deep:!quick,found,course,health:body.lines||[],about:tools?archive.guidance():'',shared:tools}));
     }
     evidence.conversation=[...thread.messages.slice(-8).map(m=>({role:m.role,content:clipped(m.receipt?'Action receipt: '+m.receipt.label:m.draft?'Draft only. No action yet.':m.content,1000)})),{role:'user',content:message}];
     // Keep the prompt within a small local model's context, dropping oldest turns first.

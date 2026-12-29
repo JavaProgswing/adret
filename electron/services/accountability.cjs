@@ -77,7 +77,11 @@ function due(now=new Date(),context={}){
     return null;
   }
   if(timer&&ms>=Date.parse(timer.started_at)+(Number(timer.planned_minutes)+Number(timer.extended_minutes||0))*60000)return null;
-  if(recentPrompt(now))return null;
+  if(recentPrompt(now)){
+    // Prompts keep their distance, except about a detour that was pointed out a moment ago.
+    const again=timer&&tracking&&attention.closely(now,timer)?attention.reminder(now,timer):null;
+    return again?.type==='drift_prompt'?again:null;
+  }
   const day=workspace.day(now),clock=now.toTimeString().slice(0,5);
   const rhythm=schedule.settings(),key=[0,6].includes(now.getDay())?'weekend':'weekday';
   const hours=rhythm.enabled&&clock>=rhythm[key+'_start']&&clock<rhythm[key+'_end'];

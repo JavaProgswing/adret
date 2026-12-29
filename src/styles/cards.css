@@ -1,5 +1,5 @@
 /* Settings as titled cards of rows, and the cards for connected services. */
-.app :is(.time-hub,.reminder-sheet) .set-card,.app .settings-page .settings-content :is(.set-card,.card,.settings-panel,.settings-collapse){margin:0 0 14px!important;padding:4px 18px!important;border:1px solid var(--border)!important;border-radius:14px!important;background:var(--bg-elev)!important}
+.app :is(.time-hub,.reminder-sheet,.fitness-page) .set-card,.app .settings-page .settings-content :is(.set-card,.card,.settings-panel,.settings-collapse){margin:0 0 14px!important;padding:4px 18px!important;border:1px solid var(--border)!important;border-radius:14px!important;background:var(--bg-elev)!important}
 .app .settings-page .settings-content :is(.settings-collapse-body,.link-body,.set-card) :is(.card,.settings-panel){margin:0!important;padding:0!important;border:0!important;background:none!important;border-radius:0!important}
 .app .settings-page .settings-content :is(.card,.settings-panel).set-group{padding:4px 18px!important}
 .app .settings-page .settings-content .overlay-settings{padding-top:12px!important}

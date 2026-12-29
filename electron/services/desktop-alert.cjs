@@ -72,7 +72,7 @@ function popup({title,body,icon,actions=[],tag,colors,ring,time},onClick){
   try{image='data:image/png;base64,'+require('node:fs').readFileSync(icon).toString('base64');}catch{}
   return new Promise((resolve,reject)=>{
     const win=new BrowserWindow({width:WIDE+EDGE*2,height:tall+EDGE*2,show:false,frame:false,transparent:true,hasShadow:false,skipTaskbar:true,resizable:false,
-      fullscreenable:false,alwaysOnTop:true,backgroundColor:'#00000000',
+      fullscreenable:false,alwaysOnTop:true,focusable:false,backgroundColor:'#00000000', // a click must not take the keyboard from your work
       webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,javascript:false}});
     let shown=false;
     win.tag=tag;win.tall=tall+EDGE*2;

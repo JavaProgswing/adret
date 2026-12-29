@@ -2,12 +2,18 @@ package dev.adret.mobile
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import org.json.JSONObject
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 // Daily limits for games, feeds, videos and movies on this phone. Lowering a
 // limit applies at once; raising it starts tomorrow, so a limit cannot be
-// lifted in the moment it bites. ZenWatchService enforces them.
+// lifted in the moment it bites. ZenWatchService enforces them. The linked PC
+// has the same limits: the later change wins, and each counts its own minutes.
 class PhoneLimits(private val context: Context) {
     data class Group(val key: String, val label: String, val minutes: Int)
 
@@ -15,12 +21,65 @@ class PhoneLimits(private val context: Context) {
 
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", true)
-        set(value) = prefs.edit().putBoolean("enabled", value).apply()
+        set(value) = change { putBoolean("enabled", value) }
 
     /** Ask a short puzzle before extra time. */
     var puzzle: Boolean
         get() = prefs.getBoolean("puzzle", true)
-        set(value) = prefs.edit().putBoolean("puzzle", value).apply()
+        set(value) = change { putBoolean("puzzle", value) }
+
+    /** When the limits were last changed, here or on the PC. */
+    val at: Long get() = prefs.getLong("at", if (prefs.all.keys.any { it != "extra" }) 1L else 0L)
+    /** A change made here that the PC has not heard yet. */
+    private val unsent: Boolean get() = at > prefs.getLong("sent", 0L)
+
+    private fun change(edit: android.content.SharedPreferences.Editor.() -> Unit) {
+        prefs.edit().apply(edit).putLong("at", System.currentTimeMillis()).apply()
+        if (hasPc(context)) outside.launch { trade() }
+    }
+
+    /**
+     * Keeps up with the PC. `theirs` is when the PC says its limits changed, or 0 where it does not say. The guard only
+     * runs while there is something to guard, so the open app and the background work ask too. True when they changed.
+     */
+    suspend fun follow(theirs: Long = 0L, rest: Long = REST_MS): Boolean {
+        val now = System.currentTimeMillis()
+        val due = unsent || if (theirs > 0) theirs != at else now - asked > rest
+        if (!hasPc(context) || !due || now - asked < 12_000L) return false
+        asked = now
+        val was = prefs.all
+        withContext(Dispatchers.IO) { trade() }
+        if (prefs.all.minus(STAMPS) == was.minus(STAMPS)) return false
+        withContext(Dispatchers.Main) { ZenWatchService.ensure(context) }
+        return true
+    }
+
+    /** Tells the PC what this phone has and takes what the PC answers. False when it was not reached. */
+    fun trade(): Boolean = runCatching {
+        val mine = JSONObject(); val next = JSONObject(); var from: String? = null
+        for (g in GROUPS) {
+            mine.put(g.key, plain(limit(g.key)))
+            tomorrow(g.key)?.let { next.put(g.key, plain(it)); from = prefs.getString("next_from_${g.key}", null) }
+        }
+        val asked = at
+        val r = LanLink(context).desk("limits", JSONObject().put("at", asked).put("enabled", enabled).put("puzzle", puzzle).put("limits", mine)
+            .put("next", from?.let { JSONObject().put("from", it).put("limits", next) } ?: JSONObject.NULL))
+        // Changed again while the PC was answering: the next trade tells it.
+        if (at != asked) return@runCatching true
+        val limits = r.getJSONObject("limits"); val later = r.optJSONObject("next")
+        prefs.edit().apply {
+            putBoolean("enabled", r.optBoolean("enabled", true)).putBoolean("puzzle", r.optBoolean("puzzle", true))
+            for (g in GROUPS) {
+                if (limits.has(g.key)) putInt("limit_${g.key}", if (limits.isNull(g.key)) NONE else limits.getInt(g.key))
+                val soon = later?.optJSONObject("limits")
+                if (soon?.has(g.key) == true) putInt("next_${g.key}", if (soon.isNull(g.key)) NONE else soon.getInt(g.key)).putString("next_from_${g.key}", later.getString("from"))
+                else remove("next_${g.key}").remove("next_from_${g.key}")
+            }
+            putLong("at", r.optLong("at")).putLong("sent", r.optLong("at"))
+        }.apply()
+        true
+    }.getOrDefault(false)
+    private fun plain(minutes: Int): Any = if (minutes == NONE) JSONObject.NULL else minutes
 
     // Minutes a day; NONE means no limit.
     fun limit(key: String, today: LocalDate = LocalDate.now()): Int {
@@ -39,13 +98,13 @@ class PhoneLimits(private val context: Context) {
 
     fun setLimit(key: String, minutes: Int, today: LocalDate = LocalDate.now()) {
         val current = limit(key, today)
-        prefs.edit().apply {
+        change {
             if (rank(minutes) > rank(current)) {
                 putInt("next_$key", minutes).putString("next_from_$key", today.plusDays(1).toString())
             } else {
                 putInt("limit_$key", minutes).remove("next_$key").remove("next_from_$key")
             }
-        }.apply()
+        }
     }
 
     private fun extras(): JSONObject {
@@ -86,6 +145,11 @@ class PhoneLimits(private val context: Context) {
     }
 
     companion object {
+        /** Between two questions when the PC cannot say that something changed. */
+        private const val REST_MS = 15 * 60_000L
+        private val STAMPS = setOf("at", "sent")
+        @Volatile private var asked = 0L
+        private val outside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         const val NONE = -1
         const val EXTRA_MINUTES = 10
         const val EXTRA_MAX = 2

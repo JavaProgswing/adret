@@ -47,7 +47,7 @@ export default function AssistantPreferences({onNotice,about,children}) {
       setHistory(await api.assistant.history());
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
-  const rows=[['workspace','Plan, tasks and progress'],['notes','Notes','Only the ones you pick in a chat.'],['diary','Diary','Only the day you pick. Needs the journal lock.'],['cloud','Ollama cloud models','For work chats. Your diary never leaves this PC.']];
+  const rows=[['workspace','Plan, tasks and progress'],['health','Fitness','Only for the model on this PC.'],['notes','Notes','Only the ones you pick in a chat.'],['diary','Diary','Only the day you pick. Needs the journal lock.'],['cloud','Ollama cloud models','For work chats. Your diary never leaves this PC.']];
   const own=prefs?.model&&!available?.names.includes(prefs.model);
   return <div className="assistant-preferences">
     <Card title="Local AI">

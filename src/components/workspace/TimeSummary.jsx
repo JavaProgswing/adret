@@ -20,12 +20,12 @@ export function SymbolIcon({type,size=18}){
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" aria-hidden="true">{shapes[type]||shapes.productive}</svg>;
 }
 
-export function TimeSummary({log,timer,goal,compact=false,date}){
+export function TimeSummary({log,timer,goal,compact=false,date,children}){
   const now=useClock(timer);
   const totals=currentTotals(log,timer,now,date);
   if(compact)return <div className="today-totals">
     {Object.keys(names).slice(0,3).map(type=><span key={type} data-kind={type}><SymbolIcon type={type} size={15}/>{names[type]} <b>{log?duration(totals[type]):'—'}</b>{goal>0&&type==='productive'&&' / '+duration(goal*60)}</span>)}
-    <span data-kind="tasks"><SymbolIcon type="tasks" size={15}/>{log?.completed.length??'—'} done</span>
+    <span data-kind="tasks"><SymbolIcon type="tasks" size={15}/>{log?.completed.length??'—'} done</span>{children}
   </div>;
   return <section className="day-stats"  aria-label="Time by activity and tasks completed">
     {['productive','rest','leisure','tasks'].map(type=>{

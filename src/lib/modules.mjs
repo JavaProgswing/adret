@@ -6,6 +6,7 @@ export const MODULES=[
  {id:'notes',label:'Notes',group:'Personal',purpose:'Keep reusable knowledge, links and learning notes.',next:'Write or open a note; use preview for reading.'},
  {id:'journal',label:'Journal',group:'Personal',purpose:'Reflect privately in dated entries, with optional local AI.',next:'Write a moment or open a private reflection.'},
  {id:'assistant',label:'Assistant',group:'Personal',purpose:'Plan the day, find where time went and get quizzed on your next topic.',next:'Press Plan the rest of my day.'},
+ {id:'fitness',label:'Fitness',group:'Personal',optional:true,purpose:'See steps, sleep and heart rate from your phone or watch.',next:'Press Devices to connect a watch.'},
  {id:'practice',label:'Practice',group:'Growth',purpose:'Turn problem-solving practice into focused attempts and retained learning.',next:'Try one problem, then save what clicked.'},
  {id:'progress',label:'Progress',group:'Growth',purpose:'See what stood out in the last seven days and which tracks are behind.',next:'Open the first finding and act on it.'},
  {id:'network',label:'Network',group:'Growth',optional:true,purpose:'Explore public profiles, repositories and collaboration ideas.',next:'Add a profile when you want public project context.'},
