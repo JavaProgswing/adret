@@ -104,6 +104,13 @@ function answer(raw,now=new Date()){
     if(!rows.length&&!left.length)return 'Nothing is planned or due '+when+', and no project has a next step.';
     return (rows.length?'**'+when.replace(/^(?:on )?./,c=>c.toUpperCase())+'**\n\n'+rows.map(r=>'- **'+r.from+' to '+r.to+'** '+said(r.title)).join('\n'):'')+(left.length?(rows.length?'\n\n':'')+'**No room '+when+'**\n\n'+left.map(l=>'- '+said(l.title)).join('\n'):'');
   }
+  // "Left today" is about the day, "left" alone about the timer.
+  const leftOfDay=/^(?:how (?:long|much time)\b.{0,16}\b(?:left|remaining)|(?:how much|what) time is left)\b.{0,8}\b(?:today|tonight|(?:in|of) (?:the|my) day)$/i.test(text);
+  if(leftOfDay){
+    const {free,busy}=gaps(iso(now),now),mins=free.reduce((n,f)=>n+f.to-f.from,0);
+    if(!mins)return 'No free half hour is left today.';
+    return '**'+(mins>=60?Math.floor(mins/60)+' h'+(mins%60?' '+mins%60+' min':''):mins+' min')+'** free until 22:00'+(busy.length?', around what is planned':'')+'.\n\n'+free.map(f=>'- '+clock(f.from)+' to '+clock(f.to)).join('\n');
+  }
   if(/^how (?:long|much time)\b.{0,12}\b(?:left|remaining|to go)\b|^(?:how much|what) time is left\b/i.test(text)){
     const t=db.getActiveTimer?.();if(!t)return 'No timer is running.';
     const left=Math.ceil((+new Date(t.started_at)+((+t.planned_minutes||0)+(+t.extended_minutes||0))*60000-now)/60000);

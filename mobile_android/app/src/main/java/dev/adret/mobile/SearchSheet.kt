@@ -34,6 +34,10 @@ internal fun MainActivity.openSearch() {
     var slot: JSONObject? = null
     var planFor: String? = null
     var nextAsk: (String) -> Unit = {}
+    var asking = ""
+    var redrawAll: () -> Unit = {}
+    var typed = ""
+    val places = places()
 
     fun row(id: String, kind: String, title: String, detail: String, action: String? = null, hue: Float? = null, run: () -> Unit) {
         results.addView(LinearLayout(this).apply {
@@ -67,7 +71,7 @@ internal fun MainActivity.openSearch() {
             val got = withContext(Dispatchers.IO) { runCatching { lanLink.quick(what, body) } }
             if (!sheet.isAttachedToWindow) return@launch
             results.removeAllViews()
-            got.onSuccess(use).onFailure { e -> results.addView(label(away(e), 14f, muted, false).apply { setPadding(0, dp(16), 0, dp(16)) }) }
+            got.onSuccess(use).onFailure { e -> results.addView(awayRow(away(e)) { pc(what, body, waiting, use) }) }
         }
     }
 
@@ -99,7 +103,7 @@ internal fun MainActivity.openSearch() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL or Gravity.END
                 setPadding(0, dp(8), 0, dp(4))
-                addView(linkText("Not now", muted) { field.text = field.text; field.setSelection(field.text.length) }.apply { setPadding(0, dp(12), dp(18), dp(12)) })
+                addView(linkText("Not now", muted) { redrawAll() }.apply { setPadding(0, dp(12), dp(18), dp(12)) })
                 addView(actionButton("Apply") { apply(c) })
             }, LinearLayout.LayoutParams(FULL, FIT))
         }
@@ -130,25 +134,37 @@ internal fun MainActivity.openSearch() {
             "plan" -> { sheet.close(); openDayPlan(d.optString("date")) }
             "edit" -> preview(Change(d.optString("label"), d.optString("note"), d.optJSONArray("changes") ?: JSONArray(), d.optJSONArray("add") ?: JSONArray()))
             "timer" -> row("offer", "timer", title, "${d.optInt("minutes")} min", "Start") { sheet.close(); startFocusOn(title, d.optInt("minutes", 25)) }
-            "open" -> tasks.firstOrNull { it.id == d.optString("id") }?.let { t -> row("offer", "task", t.title, "Break it into steps there", "Open") { sheet.close(); openTaskSheet(t) } }
+            "open" -> tasks.firstOrNull { it.id == d.optString("id") }.let { t ->
+                if (t == null) results.addView(label("“$title” is not on this phone yet. Sync, then try again.", 14f, muted, false).apply { setPadding(0, dp(16), 0, dp(16)) })
+                else row("offer", "task", t.title, "Break it into steps there", "Open") { sheet.close(); openTaskSheet(t) }
+            }
             "do" -> row("offer", d.optString("tile"), title, d.optString("detail"), d.optString("action").ifBlank { "Add" }) { pc("do", JSONObject().put("reply", reply), "Saving…") { saved(it) } }
             else -> results.addView(label("That one is done on your PC.", 14f, muted, false).apply { setPadding(0, dp(16), 0, dp(16)) })
         }
     }
 
-    fun ask(text: String): Unit = pc("ask", JSONObject().put("text", text).apply { thread?.let { put("thread", it) } }, "Asking your PC…") { json ->
-        thread = json.optString("thread").ifBlank { null }
-        json.optJSONObject("draft")?.let { offer(it, json.optString("reply")); return@pc }
-        results.addView(label("", 14.5f, textColor, false).apply {
-            this.text = styled(json.optString("text").trim())
-            setTextIsSelectable(true)
-            setPadding(0, dp(12), 0, dp(12))
-            setLineSpacing(dp(4).toFloat(), 1f)
-            if (Motion.on) { alpha = 0f; animate().alpha(1f).setDuration(260).start() }
-        })
-        val next = json.optJSONArray("next")
-        for (i in 0 until (next?.length() ?: 0)) next?.optJSONObject(i)?.let { n ->
-            results.addView(linkText(n.optString("label")) { nextAsk(n.optString("send")) }.apply { setPadding(0, dp(12), 0, dp(12)) })
+    fun nothing(line: String, again: String) {
+        results.addView(label(line, 14.5f, textColor, false).apply { setPadding(0, dp(12), 0, dp(4)) })
+        results.addView(linkText("Ask again") { nextAsk(again) }.apply { setPadding(0, dp(12), 0, dp(12)) })
+    }
+
+    fun ask(text: String) {
+        asking = text
+        pc("ask", JSONObject().put("text", text).apply { thread?.let { put("thread", it) } }, "Asking your PC…") { json ->
+            thread = json.optString("thread").ifBlank { null }
+            json.optJSONObject("draft")?.let { offer(it, json.optString("reply")); return@pc }
+            if (json.optString("text").isBlank()) { nothing("Your PC had no answer to that.", text); return@pc }
+            results.addView(label("", 14.5f, textColor, false).apply {
+                this.text = styled(json.optString("text").trim())
+                setTextIsSelectable(true)
+                setPadding(0, dp(12), 0, dp(12))
+                setLineSpacing(dp(4).toFloat(), 1f)
+                if (Motion.on) { alpha = 0f; animate().alpha(1f).setDuration(260).start() }
+            })
+            val next = json.optJSONArray("next")
+            for (i in 0 until (next?.length() ?: 0)) next?.optJSONObject(i)?.let { n ->
+                results.addView(linkText(n.optString("label")) { nextAsk(n.optString("send")) }.apply { setPadding(0, dp(12), 0, dp(12)) })
+            }
         }
     }
     nextAsk = { ask(it) }
@@ -170,6 +186,12 @@ internal fun MainActivity.openSearch() {
         val more = TaskText.more(text)
         val on = focus.open
         if (more != null && on != null) { row("more", "timer", "$more more minutes", on, "Extend") { sheet.close(); focus.extend(more) }; return@redraw }
+        val here = focus.phone.running
+        if (here != null && TaskText.asksLeft(text)) {
+            val left = ((here.endsAt - System.currentTimeMillis() + 59_999) / 60_000).coerceAtLeast(0)
+            row("left", "timer", "$left min left", here.title) { sheet.close(); activityTab.turnTo("Focus"); selectTab("activity") }
+            return@redraw
+        }
         val fresh = remote.first == text
         if (fresh) planFor?.let { day -> row("day", "calendar", "Plan the day", "", "See") { sheet.close(); openDayPlan(day) } }
         if (fresh) slot?.let { s -> row("slot", "calendar", s.optString("title"), s.optString("detail"), "Schedule") { pc("slot", JSONObject().put("text", text), "Saving…") { saved(it) } } }
@@ -193,6 +215,9 @@ internal fun MainActivity.openSearch() {
         notes.filter { hit(it.title, it.body) }.take(4).forEach { n ->
             row("n${n.id}", "pen", n.title ?: n.body.take(60), "Note, " + dayLabel(n.date)) { sheet.close(); selectTab("notes"); notesTab.open(n) }
         }
+        if (text.length > 1) places.filter { it.fits(words) }.sortedByDescending { it.title.startsWith(text, ignoreCase = true) }.take(4).forEach { p ->
+            row("p${p.title}", p.tile, p.title, p.where) { sheet.close(); p.open() }
+        }
         val question = text.endsWith("?") || Regex("^(?:what|when|where|why|how|which|who|am i|do i|did i|should i|is|are|explain|summari[sz]e)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
         val read = TaskText.read(text)
         if (edits.isEmpty() && order == null && !canPlan && !(fresh && (planFor != null || slot != null)) && !(question && lanLink.joined)) row("add", "task", "Add “${read.title}”", meaning(read), "Add") { if (addTaskFromText(text)) sheet.close() }
@@ -206,12 +231,16 @@ internal fun MainActivity.openSearch() {
         }
     }
 
+    redrawAll = { draw(field.text.toString().trim()) }
     field.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
     field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
     field.onText { raw ->
         val text = raw.trim()
+        // Some keyboards write the last word again when they close. That is no new search and must not end the one that runs.
+        if (text == typed) return@onText
+        typed = text
         asked?.cancel()
-        canPlan = false; slot = null; planFor = null
+        canPlan = false; slot = null; planFor = null; asking = ""
         draw(text)
         if (lanLink.joined && text.length > 3) asked = scope.launch {
             delay(260)
@@ -224,7 +253,12 @@ internal fun MainActivity.openSearch() {
             if (remote.second.isNotEmpty() || canPlan || slot != null || planFor != null) draw(text)
         }
     }
-    field.setOnEditorActionListener { _, _, _ -> (results.getChildAt(0))?.takeIf { field.text.isNotBlank() }?.performClick(); true }
+    // The first thing found. Under an answer that would be a follow-up, so there it asks the same again.
+    field.setOnEditorActionListener { _, _, _ ->
+        val text = field.text.toString().trim()
+        if (text.isNotEmpty()) { if (text == asking) ask(text) else results.getChildAt(0)?.performClick() }
+        true
+    }
     sheet.head.addView(field, LinearLayout.LayoutParams(FULL, FIT))
     sheet.body.addView(results, LinearLayout.LayoutParams(FULL, FIT))
     draw("")

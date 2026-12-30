@@ -22,12 +22,15 @@ const COMMANDS = [
   { id: "reminders", title: "Reminders", words: "reminders alerts bell notifications", tile: "bell" },
   { id: "saver", title: "Power saver", words: "battery performance game slow heat ollama memory ai low power", tile: "spark" },
 ];
-const PAGES = [...MODULES.map((m) => ({ route: m.id, title: m.label })),
+const ALSO = { plan: "tasks todo list", focus: "timer pomodoro", practice: "leetcode codeforces drills", fitness: "health steps heart sleep watch", network: "people projects" };
+const PAGES = [...MODULES.map((m) => ({ route: m.id, title: m.label, words: ALSO[m.id] })),
+  { route: "plan-habits", title: "Habits", words: "routine daily streak" },
+  { route: "focus-sessions", title: "Session history", words: "recaps past sessions drifted on track summary" },
   { route: "plan-schedule", title: "Schedule", words: "classes timetable calendar week" },
   { route: "focus-activity", title: "App activity", words: "screen time apps phone" },
-  { route: "focus-shield", title: "Protection", words: "limits block apps shield distraction lock" },
+  { route: "focus-shield", title: "Protection", words: "limits block apps shield distractions locked emergency stop sites websites browsers youtube instagram" },
   { route: "music", title: "Music", words: "spotify playlist" }];
-const TILES = { today: "sun", plan: "task", focus: "timer", notes: "pen", journal: "book", assistant: "spark", practice: "dsa", fitness: "heart", progress: "chart", network: "net", settings: "window", "plan-schedule": "calendar", "focus-activity": "phone", "focus-shield": "shield", music: "play" };
+const TILES = { "plan-habits": "task", "focus-sessions": "timer", today: "sun", plan: "task", focus: "timer", notes: "pen", journal: "book", assistant: "spark", practice: "dsa", fitness: "heart", progress: "chart", network: "net", settings: "window", "plan-schedule": "calendar", "focus-activity": "phone", "focus-shield": "shield", music: "play" };
 export const LABELS = { task: "Task", project: "Project", track: "Track", topic: "Topic", note: "Note", person: "Person", class: "Class", page: "Page", setting: "Setting", command: "Action", tip: "", ask: "Ask", add: "Add", do: "Do" };
 
 /** Every typed word has to start a word in the title or the extra words. */

@@ -388,4 +388,6 @@ private fun MainActivity.askGoal(done: () -> Unit) {
         .setPositiveButton("Save") { _, _ -> field.text.toString().toIntOrNull()?.let { Fitness.setGoal(this, it); scope.launch { runCatching { Fitness.refresh(this@askGoal, true) } }; done() } }.show().window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
     field.requestFocus()
 }
+/** The numbers, or the way to connect them when there are none yet. */
+internal fun MainActivity.showFitness(changed: () -> Unit = {}) = if (Fitness.allowed(this) || Fitness.any(this)) openFitness(changed) else connectFitness(changed)
 internal fun MainActivity.fitnessState(): String = when { Fitness.allowed(this) -> "Connected"; Fitness.any(this) -> "From your PC"; Fitness.available(this) -> "Connect"; else -> "Needs Android 14" }

@@ -104,6 +104,10 @@ object TaskText {
     private fun ahead(today: LocalDate, month: Int, day: Int): LocalDate =
         LocalDate.of(today.year, month, day).let { if (it.isBefore(today)) it.plusYears(1) else it }
 
+    private val LEFT = Regex("^(?:how (?:long|much time)\\b.{0,12}\\b(?:left|remaining|to go)|(?:how much|what) time is left)\\W*$", RegexOption.IGNORE_CASE)
+    /** "How long is left": about the block that runs. With "today" after it the question is about the day. */
+    fun asksLeft(text: String) = LEFT.containsMatchIn(text.trim())
+
     /** "10 more minutes", "extend by 15", "another 10 min": how many, or null when it says something else. */
     fun more(text: String): Int? = listOf(
         "^(?:(?:give me|add|just|another) )*(\\d{1,2}) (?:more )?(?:minutes?|mins?|m)(?: more)?(?: (?:to|on) .{2,20})?$",

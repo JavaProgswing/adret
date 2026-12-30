@@ -27,6 +27,12 @@ test("a page, a setting and a saved item are all found from one box", () => {
   const passing = rows({ text: "overlay", found: { rows: [{ kind: "task", id: 3, title: "Data loader", score: 3 }] } });
   assert.ok(passing.findIndex((r) => r.title === "Focus overlay") < passing.findIndex((r) => r.title === "Data loader"));
 });
+test("pages are found by what is on them, not only by their name", () => {
+  for (const [text, route] of [["recaps", "focus-sessions"], ["session history", "focus-sessions"], ["habits", "plan-habits"], ["sites", "focus-shield"], ["locked", "focus-shield"], ["tasks", "plan"]]) {
+    const hit = rows({ text }).find((r) => r.type === "page");
+    assert.equal(hit?.open.route, route, text);
+  }
+});
 test("task text gives up its day, length and priority, and keeps names that look like days", () => {
   const t = parse.task("finish lab report tomorrow 1h p1", now);
   assert.equal(t.title, "finish lab report");

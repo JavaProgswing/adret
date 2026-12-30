@@ -439,6 +439,7 @@ class MainActivity : ComponentActivity() {
         refreshLensButton()
         renderLocalUsage()
         renderReadiness()
+        followSites()
         renderNotifPrompt()
         maybeShowRingingOverlay()
         AlarmRingService.onRing = { maybeShowRingingOverlay() }
@@ -923,7 +924,7 @@ class MainActivity : ComponentActivity() {
         Scenes.know(this, facts)
     }
 
-    private fun renderScene() {
+    internal fun renderScene() {
         if (!::pointsToday.isInitialized) return
         renderTitle()
         val json = progressPrefs.getString("json", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -2258,12 +2259,8 @@ class MainActivity : ComponentActivity() {
         })
         addView(heading("Appearance"))
         val chosen = Themes.chosen(this@MainActivity)
-        lateinit var theme: LinearLayout
-        theme = settingRow("Theme", if (chosen == "system") "Same as phone" else look.name, 16f, if (paper) "sun" else "moon") {
-            fun pick(id: String) { if (id != chosen) { Themes.choose(this@MainActivity, id); recreate() } }
-            menu(theme, listOf(Pick("Same as phone", on = chosen == "system") { pick("system") }) +
-                Themes.all.map { t -> Pick(t.name, on = chosen == t.id, dot = t.bg) { pick(t.id) } })
-        }
+        val theme = settingRow("Theme", if (chosen == "system") "Same as phone" else look.name, 16f, if (paper) "sun" else "moon") { pickTheme() }
+        themeRow = theme
         addView(theme)
         fun scenery() = Scenes.one(this@MainActivity)?.let { Scenes.get(this@MainActivity, it).name } ?: "Fits my day"
         lateinit var view: LinearLayout
@@ -2274,10 +2271,23 @@ class MainActivity : ComponentActivity() {
         sky = settingRow("Weather", weather(), 16f, "sun") { openWeather { (sky.getChildAt(sky.childCount - 1) as TextView).text = weather() } }
         addView(sky)
         lateinit var fit: LinearLayout
-        fit = settingRow("Fitness", fitnessState(), 16f, "foot") { val shown = { (fit.getChildAt(fit.childCount - 1) as TextView).text = fitnessState() }; if (Fitness.allowed(this@MainActivity) || Fitness.any(this@MainActivity)) openFitness(shown) else connectFitness(shown) }
+        fit = settingRow("Fitness", fitnessState(), 16f, "foot") { showFitness { (fit.getChildAt(fit.childCount - 1) as TextView).text = fitnessState() } }
         if (Fitness.available(this@MainActivity) || Fitness.any(this@MainActivity)) addView(fit)
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
         addView(label("${getString(R.string.app_name)} ${version.orEmpty()} · Made by Yashasvi", 12f, faint, false).apply { setPadding(dp(4), dp(4), 0, dp(12)) })
+    }
+
+    private var themeRow: View? = null
+    internal fun pickTheme() {
+        val row = themeRow ?: return
+        val chosen = Themes.chosen(this)
+        fun pick(id: String) { if (id != chosen) { Themes.choose(this, id); recreate() } }
+        val show = {
+            menu(row, listOf(Pick("Same as phone", on = chosen == "system") { pick("system") }) +
+                Themes.all.map { t -> Pick(t.name, on = chosen == t.id, dot = t.bg) { pick(t.id) } })
+        }
+        // From search the page has only just come, and the row may be further down.
+        if (row.isShown && row.getLocalVisibleRect(android.graphics.Rect())) show() else row.post { reveal(row, top = true); row.postDelayed({ show() }, 420) }
     }
 
     private fun heading(text: String) = label(text, 13.5f, muted, true).apply { setPadding(dp(4), dp(12), 0, dp(8)) }
@@ -2867,13 +2877,34 @@ class MainActivity : ComponentActivity() {
         if (view is ViewGroup) for (i in 0 until view.childCount) hold(view.getChildAt(i), false)
     }
 
+    // What was opened to turn on "Sites in browsers", so coming back can go on from there.
+    private var sitesStep = ""
+    private fun accessibilityPage() {
+        val item = android.content.ComponentName(this, BrowserWatch::class.java).flattenToString()
+        // Phones that know these extras scroll to Adret's own line. The others show the list.
+        val page = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key", item)
+            .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", item) })
+        if (runCatching { startActivity(page) }.isFailure) openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS, own = false)
+    }
     /** Android asks for this one on a page of its own, so say first what it is for and where to tap. */
-    private fun explainSites() {
-        val go = { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS, own = false) }
-        if (Sites.canSee(this)) { go(); return }
+    internal fun explainSites() {
+        if (Sites.canSee(this)) { accessibilityPage(); return }
         android.app.AlertDialog.Builder(this).setTitle("Cover sites in browsers too")
-            .setMessage(getString(R.string.browser_watch_why) + "\n\nOn the next page open “" + getString(R.string.browser_watch) + "” and turn it on.")
-            .setPositiveButton("Continue") { _, _ -> go() }.setNegativeButton("Not now", null).show()
+            .setMessage(getString(R.string.browser_watch_why) + "\n\nOn the next page open “" + getString(R.string.browser_watch) + "” and turn it on. Some phones keep it under “Downloaded apps”.")
+            .setPositiveButton("Continue") { _, _ -> sitesStep = "switch"; accessibilityPage() }.setNegativeButton("Not now", null).show()
+    }
+    /** Back from Android's page: it is on, or Android refused because the app did not come from a store. */
+    private fun followSites() {
+        val step = sitesStep.ifBlank { return }
+        sitesStep = ""
+        if (Sites.canSee(this)) { cheers.show("Sites in browsers is on", "", "", accent); return }
+        if (step == "info") { explainSites(); return }
+        if (Build.VERSION.SDK_INT < 33) return
+        android.app.AlertDialog.Builder(this).setTitle("Did Android refuse?")
+            .setMessage("“Restricted setting” is shown for apps that were not installed from a store. Open App info, tap ⋮ at the top right, then “Allow restricted settings”. After that the switch can be turned on.")
+            .setPositiveButton("App info") { _, _ -> sitesStep = "info"; openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+            .setNeutralButton("Try again") { _, _ -> sitesStep = "switch"; accessibilityPage() }
+            .setNegativeButton("Not now", null).show()
     }
 
     private fun renderReadiness() {
@@ -3240,6 +3271,14 @@ class MainActivity : ComponentActivity() {
 
     internal class Fold(val view: LinearLayout, val body: LinearLayout, val summary: TextView)
 
+    // How to open each part from somewhere else, such as search.
+    private val foldOpeners = HashMap<String, () -> Unit>()
+    /** Goes to a page and opens one part of it. */
+    internal fun openFold(tab: String, key: String) {
+        if (currentTab != tab) selectTab(tab)
+        contentFrame.post { foldOpeners[key]?.invoke() }
+    }
+
     internal fun fold(key: String, title: String, open: Boolean = false, list: Boolean = false, onToggle: ((Boolean) -> Unit)? = null): Fold {
         val prefs = getSharedPreferences("folds", MODE_PRIVATE)
         val initially = if (onToggle != null) open else prefs.getBoolean(key, open)
@@ -3272,6 +3311,7 @@ class MainActivity : ComponentActivity() {
                 addView(summary)
                 addView(arrow)
                 heading().role().state(if (initially) "Open" else "Closed")
+                foldOpeners[key] = { if (arrow.tag == true) reveal(this@view, top = true) else performClick() }
                 setOnClickListener {
                     hapticTap(this)
                     val now = arrow.tag != true
@@ -3289,12 +3329,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Moves the page up as far as needed to see all of a part that was just opened, never past its title. */
-    private fun reveal(part: View) {
+    private fun reveal(part: View, top: Boolean = false) {
         var up = part.parent
         while (up != null && up !is ScrollView) up = up.parent
         val page = up as? ScrollView ?: return
         val at = android.graphics.Rect(0, 0, part.width, part.height)
         page.offsetDescendantRectToMyCoords(part, at)
+        if (top) { page.smoothScrollTo(0, (at.top - dp(8)).coerceAtLeast(0)); return }
         val hidden = at.bottom - (page.scrollY + page.height - (navBar?.height ?: 0) - dp(20))
         if (hidden > 0) page.smoothScrollBy(0, minOf(hidden, at.top - page.scrollY - dp(8)).coerceAtLeast(0))
     }

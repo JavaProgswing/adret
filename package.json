@@ -1,6 +1,6 @@
 {
   "name": "adret",
-  "version": "1.49.0",
+  "version": "1.49.1",
   "description": "Local-first day planner for students: tasks, timetable, focus timer, screen time, notes and a local AI assistant.",
   "private": true,
   "main": "electron/main.cjs",

@@ -97,6 +97,7 @@ test('free time and the timer are answered from what is saved',async t=>{
   assert.match(free,/08:00 to 10:00/);assert.match(free,/13:00 to 22:00/);
   assert.match(answer("what's on my calendar tomorrow",NOW),/Exam/);
   assert.equal(answer('how long is left',NOW),'No timer is running.');
+  for(const text of ['how much time is left today','how much time do i have left today','what time is left in the day'])assert.match(answer(text,NOW),/free until 22:00/,text);
   db.getActiveTimer=()=>({started_at:new Date(+NOW-10*60000).toISOString(),planned_minutes:25,extended_minutes:0});
   assert.match(answer('how long is left',NOW),/15 min/);
   assert.equal(answer('explain free variables',NOW),null);

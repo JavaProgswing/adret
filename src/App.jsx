@@ -21,7 +21,7 @@ const READY={},fetchPage=id=>LOADERS[id]().then(m=>{READY[id]=m.default;return m
 const COMPONENTS=Object.fromEntries(Object.keys(LOADERS).map(id=>[id,lazy(()=>fetchPage(id))]));
 const fetchAll=async()=>{for(const id of Object.keys(LOADERS))await fetchPage(id).catch(()=>{});};
 const PAGES=Object.fromEntries(MODULES.map(module=>[module.id,{...module,Comp:COMPONENTS[module.id]}]));
-for(const [id,parent]of Object.entries({'focus-sessions':'focus','focus-activity':'focus','focus-accountability':'focus','focus-shield':'focus','plan-schedule':'plan',music:'music'}))PAGES[id]={label:parent==='music'?'Music':PAGES[parent].label,Comp:COMPONENTS[parent],from:parent,hidden:true};
+for(const [id,parent]of Object.entries({'focus-sessions':'focus','focus-activity':'focus','focus-accountability':'focus','focus-shield':'focus','plan-schedule':'plan','plan-habits':'plan',music:'music'}))PAGES[id]={label:parent==='music'?'Music':PAGES[parent].label,Comp:COMPONENTS[parent],from:parent,hidden:true};
 
 export default function App() {
   // App-root recorder: streams loopback audio to main while a Recall session

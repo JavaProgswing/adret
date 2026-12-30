@@ -235,7 +235,7 @@ On the phone, swipe a task right to finish it or left to move it to tomorrow, an
 
 **Schedule** on Today shows the classes, events and planned tasks still ahead, or tomorrow's once today is over. **Start** begins the block that is on.
 
-The search button finds, adds and moves tasks. While the PC is in reach it also answers questions, plans the day, adds to the schedule and changes the timer.
+The search button finds tasks, notes, pages and settings, and adds or moves tasks. While the PC is in reach it also answers questions, plans the day, adds to the schedule and changes the timer.
 
 Hold the picture on Today to choose the scenery. Hold a task to select several, then finish, move, sort or delete them together. **Done** shows finished tasks.
 
@@ -256,7 +256,7 @@ When the PC is off, the phone says so and keeps showing the last list of notes a
 
 A locked block keeps blocked apps shut, and with them the settings that could open them: limits, app kinds and the guard itself.
 
-**Sites in browsers**, under **Permissions** in the phone's settings, covers distracting sites in Chrome, Brave, Firefox, Edge, Samsung Internet and others, during a block and once a daily limit is used up. Android asks you to turn it on under Accessibility, because that is the only way to see which site is open. Adret reads the address and not the page, and keeps nothing. Without it, only apps are covered. Android itself can always stop an app or take a permission away, and Adret cannot prevent that.
+**Sites in browsers**, under **Permissions** in the phone's settings, covers distracting sites in Chrome, Brave, Firefox, Edge, Samsung Internet and others, during a block and once a daily limit is used up. Android asks you to turn it on under Accessibility, because that is the only way to see which site is open. If it says “Restricted setting”, open **App info** for Adret, tap **⋮** and choose **Allow restricted settings**, then try again. Android does this for apps that did not come from a store. Adret reads the address and not the page, and keeps nothing. Without it, only apps are covered. Android itself can always stop an app or take a permission away, and Adret cannot prevent that.
 
 ## Answer Lens
 

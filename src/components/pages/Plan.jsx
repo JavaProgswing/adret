@@ -10,7 +10,7 @@ const VIEWS = [
 
 export default function Plan({ go, route }) {
   const [view, setView] = useState(
-    route === "plan-schedule" ? "schedule" : "task",
+    { "plan-schedule": "schedule", "plan-habits": "habit" }[route] || "task",
   );
 
   React.useEffect(()=>{

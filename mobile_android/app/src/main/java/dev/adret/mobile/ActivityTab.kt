@@ -29,6 +29,9 @@ private const val APPS = 7
 class ActivityTab(private val a: MainActivity) {
     var page = "Focus"
         private set
+    private var turn: () -> Unit = {}
+    /** Another of the pages, from outside. */
+    fun turnTo(name: String) { page = name; turn() }
     private var numbers: LinearLayout? = null
     private var points: LinearLayout? = null
     private var phone: LinearLayout? = null
@@ -63,6 +66,7 @@ class ActivityTab(private val a: MainActivity) {
             page("Days") { days.attach(this) }
             page("Phone") { phone = this }
             page("Points") { points = this }
+            turn = ::show
             show()
             drawNumbers(); drawPoints()
         }

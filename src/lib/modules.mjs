@@ -12,8 +12,8 @@ export const MODULES=[
  {id:'network',label:'Network',group:'Growth',optional:true,purpose:'Explore public profiles, repositories and collaboration ideas.',next:'Add a profile when you want public project context.'},
  {id:'settings',label:'Settings',group:'Preferences',purpose:'Configure appearance, optional connections, privacy and backups.',next:'Use the app guide or search for a specific setting.'},
 ];
-export const ROUTE_ALIASES={dashboard:'today',adret:'today',tasks:'plan',habits:'plan',brain:'plan',upcoming:'plan-schedule',schedule:'plan-schedule',people:'network',cp:'practice',harbor:'assistant',insights:'focus-activity',activity:'focus-activity',wellbeing:'focus-activity','daily-detail':'focus-activity',spotify:'music',reminders:'focus-accountability'};
-export const UTILITY_ROUTES={'plan-schedule':'plan','focus-sessions':'focus','focus-activity':'focus','focus-accountability':'focus','focus-shield':'focus',music:'settings'};
+export const ROUTE_ALIASES={dashboard:'today',adret:'today',tasks:'plan',habits:'plan-habits',brain:'plan',upcoming:'plan-schedule',schedule:'plan-schedule',people:'network',cp:'practice',harbor:'assistant',insights:'focus-activity',activity:'focus-activity',wellbeing:'focus-activity','daily-detail':'focus-activity',spotify:'music',reminders:'focus-accountability'};
+export const UTILITY_ROUTES={'plan-schedule':'plan','plan-habits':'plan','focus-sessions':'focus','focus-activity':'focus','focus-accountability':'focus','focus-shield':'focus',music:'settings'};
 export function normalizeRoute(route){const key=ROUTE_ALIASES[route]||route;return MODULES.some(m=>m.id===key)||Object.hasOwn(UTILITY_ROUTES,key)?key:'today';}
 export function activeModule(route){const key=normalizeRoute(route);return UTILITY_ROUTES[key]||key;}
 export function navigationModules(hidden=[]){return MODULES.filter(m=>!m.optional||!hidden.includes(m.id));}
