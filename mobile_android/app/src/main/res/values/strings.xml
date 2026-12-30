@@ -9,4 +9,6 @@
     <string name="cut_search_long">Search and ask</string>
     <string name="cut_journal">Journal</string>
     <string name="cut_journal_long">Write in the journal</string>
+    <string name="browser_watch">Adret: sites in browsers</string>
+    <string name="browser_watch_why">Covers distracting sites in your browser during a focus block or once a daily limit is used up. It reads the address of the open page for that, not the page. Nothing is saved or sent.</string>
 </resources>

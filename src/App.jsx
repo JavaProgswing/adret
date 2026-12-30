@@ -2,7 +2,6 @@ import Reminders from './components/Reminders.jsx';
 import React, {lazy,Suspense,useEffect,useMemo,useRef,useState} from "react";
 import FocusReturnBar from './components/FocusReturnBar.jsx';
 import AccountabilityPrompt from './components/AccountabilityPrompt.jsx';
-import ZenGuard from './components/ZenGuard.jsx';
 import {MODULES,normalizeRoute,activeModule,navigationModules} from './lib/modules.mjs';
 import Sidebar from "./components/Sidebar.jsx";
 import QuickBar from "./components/QuickBar.jsx";
@@ -222,7 +221,6 @@ export default function App() {
       />
       <main className="main" id="main-content" tabIndex="-1">
         <AccountabilityPrompt go={navigate}/>
-        <ZenGuard/>
         <FocusReturnBar go={navigate} current={activeModule(page)}/>
         <div className="sr-only" role="status" aria-live="polite">
           {PAGES[page].label} page

@@ -12,7 +12,7 @@ import java.util.UUID
 class PhoneFocus(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("adret_focus", Context.MODE_PRIVATE)
 
-    data class Running(val id: String, val title: String, val startedAt: Long, val minutes: Int, val isBreak: Boolean = false) {
+    data class Running(val id: String, val title: String, val startedAt: Long, val minutes: Int, val isBreak: Boolean = false, val mode: String = "relaxed") {
         val endsAt get() = startedAt + minutes * 60_000L
         fun remainingMs(now: Long = System.currentTimeMillis()) = (endsAt - now).coerceAtLeast(0)
     }
@@ -20,14 +20,14 @@ class PhoneFocus(context: Context) {
     var running: Running?
         get() {
             val id = prefs.getString("id", null) ?: return null
-            return Running(id, prefs.getString("title", "Focus") ?: "Focus", prefs.getLong("started", 0), prefs.getInt("minutes", 25), prefs.getBoolean("break", false))
+            return Running(id, prefs.getString("title", "Focus") ?: "Focus", prefs.getLong("started", 0), prefs.getInt("minutes", 25), prefs.getBoolean("break", false), prefs.getString("mode", "relaxed") ?: "relaxed")
         }
         private set(value) {
             prefs.edit().apply {
-                if (value == null) { remove("id"); remove("title"); remove("started"); remove("minutes"); remove("break") }
+                if (value == null) { remove("id"); remove("title"); remove("started"); remove("minutes"); remove("break"); remove("mode") }
                 else {
                     putString("id", value.id); putString("title", value.title); putLong("started", value.startedAt)
-                    putInt("minutes", value.minutes); putBoolean("break", value.isBreak)
+                    putInt("minutes", value.minutes); putBoolean("break", value.isBreak); putString("mode", value.mode)
                 }
             }.apply()
         }
@@ -59,6 +59,11 @@ class PhoneFocus(context: Context) {
         get() = prefs.getBoolean("on_pc", false)
         set(value) = prefs.edit().putBoolean("on_pc", value).apply()
 
+    /** What happens when you drift in a block on this phone: a reminder, a cover, or a cover and no way to stop early. */
+    var guard: String
+        get() = prefs.getString("guard", "relaxed") ?: "relaxed"
+        set(value) = prefs.edit().putString("guard", value).apply()
+
     fun start(title: String, minutes: Int): Running {
         lastMinutes = minutes
         pause(null)
@@ -66,14 +71,14 @@ class PhoneFocus(context: Context) {
     }
 
     private fun begin(title: String, minutes: Int, isBreak: Boolean = false) =
-        Running(UUID.randomUUID().toString(), title.ifBlank { "Focus" }, System.currentTimeMillis(), minutes, isBreak).also { running = it }
+        Running(UUID.randomUUID().toString(), title.ifBlank { "Focus" }, System.currentTimeMillis(), minutes, isBreak, if (isBreak) "relaxed" else guard).also { running = it }
 
     fun extend(minutes: Int): Running? = running?.let { r ->
         r.copy(minutes = r.minutes + minutes).also { running = it; if (it.isBreak) keepPausedUntil(it.endsAt) }
     }
 
     fun takeBreak(minutes: Int): Running? {
-        val r = running?.takeIf { !it.isBreak } ?: return null
+        val r = running?.takeIf { !it.isBreak && it.mode != "locked" } ?: return null
         val left = kotlin.math.ceil(r.remainingMs() / 60_000.0).toInt().coerceAtLeast(5)
         finish(false)
         pause(r.title, left)

@@ -202,6 +202,28 @@ function _checkClasses(now) {
   }
 }
 
+// Time blocks: planned work says so as it starts, with a way to start it. Anything else gets ten minutes.
+function _checkBlocks(now) {
+  const day = journalReminders.localDate(now), clock = now.getHours() * 60 + now.getMinutes(), timer = db.getActiveTimer?.();
+  for (const e of workspaceSchedule.events(day)) {
+    if (e.contest || e.task_done) continue;
+    const start = +e.start_time.slice(0, 2) * 60 + +e.start_time.slice(3), delta = start - clock;
+    if (e.task_id ? delta > 0 || delta < -4 : delta > 10 || delta < 0) continue;
+    // Already on it: nothing to say.
+    if (e.task_id && timer?.task_id === e.task_id) continue;
+    const key = crypto.createHash('sha256').update(JSON.stringify(['block', day, e.id, e.start_time])).digest('hex');
+    if (reminders.delivered(key)) continue;
+    const offer = e.task_id && !timer;
+    withReceipt({
+      title: e.task_id ? `Time for ${e.title}` : delta <= 1 ? `${e.title} starts now` : `${e.title} in ${delta} min`,
+      body: e.task_id ? `Planned until ${e.end_time}` : `${e.start_time} to ${e.end_time}`,
+      kind: 'schedule',
+      actions: offer ? [{ id: 'dismiss', label: 'Not now' }, { id: 'start', label: 'Start', main: true }] : undefined,
+      payload: { eventId: e.id, taskId: e.task_id || null, title: e.title, until: e.end_time },
+    }, () => reminders.delivered(key, +now), key);
+  }
+}
+
 function _checkTimer(now) {
   const t = db.getActiveTimer ? db.getActiveTimer() : null;
   if (!t) return;
@@ -363,6 +385,7 @@ function tick() {
     reminders.check(now,{kinds,lead:_deadlineLead(),fire:withReceipt,idle,classes:()=>timetable.today()?.classes||[]});
   } catch(e){console.warn('[notifier.reminders]',e.message);}
   if (_kindEnabled('class'))    { try { _checkClasses(now);    } catch (e) { console.warn('[notifier.classes]', e.message); } }
+  if (_kindEnabled('class'))    { try { _checkBlocks(now);     } catch (e) { console.warn('[notifier.blocks]', e.message); } }
   if (_kindEnabled('timer'))    { try { _checkTimer(now);      } catch (e) { console.warn('[notifier.timer]', e.message); } }
   if (_kindEnabled('morning'))  { try { _checkMorningDigest(now); } catch (e) { console.warn('[notifier.morning]', e.message); } }
   if (_kindEnabled('evening'))  { try { _checkEveningPrompt(now); } catch (e) { console.warn('[notifier.evening]', e.message); } }

@@ -23,6 +23,7 @@ function connection() {
     id INTEGER PRIMARY KEY,title TEXT NOT NULL,date TEXT NOT NULL,start_time TEXT NOT NULL,
     end_time TEXT NOT NULL,note TEXT NOT NULL DEFAULT ''
   );`);
+  if(!d.prepare('PRAGMA table_info(schedule_events)').all().some(c=>c.name==='task_id'))d.exec('ALTER TABLE schedule_events ADD COLUMN task_id INTEGER');
   return d;
 }
 function date(value) {
@@ -105,7 +106,8 @@ function delivered(item) {
   d.prepare('INSERT OR IGNORE INTO workspace_reminder_deliveries(date,lane_id) VALUES (?,?)').run(item.date,item.lane_id);
   d.prepare("DELETE FROM workspace_reminder_deliveries WHERE date < date(?,'-30 days')").run(item.date);
 }
-function events(value) {return connection().prepare('SELECT * FROM schedule_events WHERE date=? ORDER BY start_time,id').all(date(value));}
+/** Time blocks of a date. One made for a task also says whether that task is done. */
+function events(value) {return connection().prepare('SELECT e.*,t.completed task_done FROM schedule_events e LEFT JOIN tasks t ON t.id=e.task_id WHERE e.date=? ORDER BY e.start_time,e.id').all(date(value));}
 function saveEvent(input={}) {
   const title=String(input.title||'').trim().slice(0,180);
   if(!title)throw Error('Event title is required');
@@ -115,8 +117,10 @@ function saveEvent(input={}) {
   if(input.id!=null){
     if(!Number.isSafeInteger(input.id)||!d.prepare('SELECT id FROM schedule_events WHERE id=?').get(input.id))throw Error('Event no longer exists');
     d.prepare('UPDATE schedule_events SET title=?,date=?,start_time=?,end_time=?,note=? WHERE id=?').run(title,selected,input.start_time,input.end_time,note,input.id);
-  }else d.prepare('INSERT INTO schedule_events(title,date,start_time,end_time,note) VALUES(?,?,?,?,?)').run(title,selected,input.start_time,input.end_time,note);
-  return {ok:true};
+    return {ok:true,id:input.id};
+  }
+  const task=Number.isSafeInteger(input.task_id)&&d.prepare('SELECT id FROM tasks WHERE id=?').get(input.task_id)?.id||null;
+  return {ok:true,id:Number(d.prepare('INSERT INTO schedule_events(title,date,start_time,end_time,note,task_id) VALUES(?,?,?,?,?,?)').run(title,selected,input.start_time,input.end_time,note,task).lastInsertRowid)};
 }
 function removeEvent(id) {
   if(!Number.isSafeInteger(id)||id<=0)throw Error('Choose a saved event');

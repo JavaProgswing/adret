@@ -66,6 +66,7 @@ const notes = require("./services/notes.cjs");
 const obsidianDaily = require("./services/obsidian-daily.cjs"); // daily notes + weekly reviews
 const roadmap = require("./services/roadmap.cjs");
 const folderLock = require("./services/folderLock.cjs");
+const lock = require("./services/lock.cjs");
 const taskTransfer = require("./services/taskTransfer.cjs");
 const repoExport = require("./services/repoExport.cjs");
 
@@ -174,6 +175,13 @@ function createWindow() {
   mainWindow.on("session-end",()=>logAppCloseOnce("windows-session-end"));
   mainWindow.on("close", (event) => {
     if (isQuitting) return;
+    // Quitting would end the protection, so a locked block keeps Adret running out of sight.
+    if (lock.until()) {
+      event.preventDefault();
+      if (!tray) createTray();
+      mainWindow.hide();
+      return;
+    }
     // Tray mode first: the X only hides the window — Adret keeps running and
     // tracking, so no close reason is owed for that.
     let wantTray = false;
@@ -270,6 +278,7 @@ function trayState() {
   read("tasks", () => db.tasksForToday().filter((t) => !t.completed && (t.kind || "task") === "task").slice(0, 5));
   read("due", () => notifier.inbox().items.filter((i) => i.due).length);
   read("saver", () => powerSaver.state().mode === "on");
+  read("locked", () => lock.until());
   read("pausedUntil", () => notifier.getStatus().pausedUntil);
   return state;
 }
@@ -296,7 +305,7 @@ function buildTrayMenu() {
     stop: (timer) => run(() => stopCurrentTimer(timer.started_at)),
     pause: (until) => notifier.pause(until),
     saver: () => powerSaver.toggle(),
-    quit: () => { isQuitting = true; app.quit(); },
+    quit: () => { if (lock.until()) return; isQuitting = true; app.quit(); },
   }, (name) => {
     const img = nativeImage.createFromPath(path.join(__dirname, "assets", "menu", `${name}.png`));
     return img.isEmpty() ? undefined : img;
@@ -410,7 +419,7 @@ app.whenReady().then(async () => {
   try { db.prepareSetup(); } catch (e) { console.warn('[setup]', e.message); }
   if(!isolatedPreview) logAppOpen();
   createWindow();
-  try { recall.init(emit); recall.setHooks({ escalate: flashFocusWindow }); } catch (e) { console.error("[recall] init failed:", e); }
+  try { recall.init(emit); } catch (e) { console.error("[recall] init failed:", e); }
   // Folder lock (distraction block): resume an armed lock across restarts so a
   // "hold" lock survives a quit. Soft + reversible — only kills processes
   // launched from locked folders while goals are unmet.
@@ -606,6 +615,7 @@ app.whenReady().then(async () => {
       // An answer on the card is handled where the user is. Adret only opens when asked to.
       if (kind === "accountability" && action) { answerCheck({ id: payload?.eventId, action }).catch((e) => notifier.fire({ kind: "accountability", title: "That did not work", body: e.message, payload: {} })); return; }
       if (kind === "health" && action) { if (action !== "dismiss") healthBreak(action, payload?.minutes).catch((e) => console.warn("[health]", e.message)); return; }
+      if (kind === "schedule" && action) { if (action === "start") startBlock(payload).catch((e) => console.warn("[block]", e.message)); return; }
       if (kind === "obsidian-weekly" && payload?.uri) { shell.openExternal(payload.uri); return; }
       if (kind === "contest" && payload?.url) { links.open(payload.url).catch(() => {}); return; }
       // Bring the main window forward on the page the alert is about.
@@ -688,6 +698,8 @@ app.on("window-all-closed", () => {
   app.quit();
 });
 app.on("before-quit", (event) => {
+  // Shutting Windows down does not come through here.
+  if (!isolatedPreview && hasSingleInstanceLock && lock.until()) { event.preventDefault(); isQuitting = false; mainWindow?.hide(); return; }
   if (hasSingleInstanceLock && !isolatedPreview) logAppCloseOnce("before-quit");
   isQuitting = true;
 });
@@ -1151,7 +1163,7 @@ function startPlannerMonitor() {
 const limits = require("./services/limits.cjs");
 const limitsWindow = require("./services/limits-window.cjs");
 ipcMain.handle("limits:state", () => limits.state());
-ipcMain.handle("limits:save", (_e, input) => limits.save(input));
+ipcMain.handle("limits:save", (_e, input) => lock.refuse() || limits.save(input));
 
 // --- Answer Lens (optional module) ---
 const lens = require("./services/lens.cjs");
@@ -1438,6 +1450,7 @@ function listOpenApps() {
 // --- settings ---
 ipcMain.handle("settings:get", (_e, key) => db.getSetting(key));
 ipcMain.handle("settings:set", (e, key, value) => {
+  lock.check(key);
   const out = db.setSetting(key, value);
   // Appearance changes: tell the other windows to re-theme.
   if (String(key).startsWith("ui.")) {
@@ -1451,7 +1464,7 @@ ipcMain.handle("settings:set", (e, key, value) => {
   }
   return out;
 });
-ipcMain.handle("settings:delete", (_e, key) => db.deleteSetting(key));
+ipcMain.handle("settings:delete", (_e, key) => { lock.check(key); return db.deleteSetting(key); });
 
 // Tray + autostart. Renderer flips these via the standard settings:set
 // path, then calls window:applyStartup so the changes take effect
@@ -1567,6 +1580,8 @@ ipcMain.handle('workspace:coach', (_e,value) => require('./services/workspace-co
 ipcMain.handle('workspace:applyCoach', (_e,value) => require('./services/workspace-coach.cjs').apply(value));
 ipcMain.handle("tasks:get", (_e, id) => db.listTasks({ kind: "all" }).find((t) => t.id === Number(id)) || null);
 ipcMain.handle("tasks:list", (_e, filter) => db.listTasks(filter));
+// What a typed line says about a task: its day, length and priority.
+ipcMain.handle("tasks:read", (_e, text) => require("./services/quick-parse.cjs").task(String(text || "").slice(0, 200)));
 ipcMain.handle("tasks:create", (_e, task) => db.createTask(task));
 ipcMain.handle("tasks:update", (_e, id, patch) => db.updateTask(id, patch));
 ipcMain.handle("tasks:delete", (_e, id) => db.deleteTask(id));
@@ -1687,7 +1702,10 @@ ipcMain.handle('assistant:savePreferences',(_e,value)=>adretAssistant.savePrefer
 ipcMain.handle('assistant:guidance',(_e,value)=>adretAssistant.guidance(value));
 ipcMain.handle('assistant:warm',()=>require('./services/workspace-reflection.cjs').warm());
 ipcMain.handle('assistant:perform',async(e,input)=>{
-  const receipt=await adretAssistant.perform(input,e.sender.id,p=>startTimerFromUI(e,p));
+  const now=()=>db.getActiveTimer()?.started_at,timer=p=>startTimerFromUI(e,p);
+  timer.more=m=>now()?extendCurrentTimer(m,now()):null;
+  timer.stop=()=>now()?stopCurrentTimer(now()):null;
+  const receipt=await adretAssistant.perform(input,e.sender.id,timer);
   if(!receipt.dismissed)emit('focus:changed');
   return receipt;
 });
@@ -2249,6 +2267,11 @@ ipcMain.on("fitness:pick", (_e, id) => { pickSensor?.(String(id || "")); pickSen
 ipcMain.handle("recall:history", () => ({ ...recallHistory.history(), counts: recallHistory.counts() }));
 ipcMain.handle("recall:page", (_e, at) => recallHistory.page(at));
 ipcMain.handle("recall:one", (_e, id) => recallHistory.one(id));
+ipcMain.handle("recall:again", async (_e, id) => {
+  const r = await require("./services/recall-again.cjs").again(id);
+  if (r.ok) { emit("recall:review", { id }); require("./services/recall-cloud.cjs").push(id); }
+  return r;
+});
 ipcMain.handle("recall:blocks", (_e, blocks) => recallHistory.blocks(blocks));
 ipcMain.handle("recall:clean", (_e, what) => (what === "all" ? recall.clearSummaries() : recallHistory.clean(what, recall.deleteSummary)));
 // Renderer streams base64 audio chunks here while a session is armed with audio.
@@ -2258,7 +2281,7 @@ ipcMain.on("recall:audioState", (_e, st) => { try { recall.setAudioState(st); } 
 ipcMain.handle("recall:setGeminiKey", (_e, key) => recallModel.setGeminiKey(key));
 ipcMain.handle("recall:hasGeminiKey", () => ({ has: recallModel.hasGeminiKey(), model: recallModel.geminiModel() }));
 ipcMain.handle("recall:testGeminiKey", () => recallModel.testGeminiKey());
-ipcMain.handle("recall:syncNow", () => recall.syncToCloud(50));
+ipcMain.handle("recall:syncNow", () => require("./services/recall-cloud.cjs").pushAll(50));
 
 // Streaming, multi-turn chat for the interactive Ask Adret drawer. Token
 // chunks are pushed to the renderer on a per-request channel; the awaited
@@ -2817,7 +2840,7 @@ ipcMain.handle("interests:delete", (_e, id) => db.deleteInterest(id));
 
 // --- backup / restore ---
 ipcMain.handle("backup:export", () => backup.exportDb());
-ipcMain.handle("backup:import", () => backup.importDb());
+ipcMain.handle("backup:import", lock.guard(() => backup.importDb()));
 ipcMain.handle("backup:info", () => backup.dbInfo());
 
 // --- activity / time log ---
@@ -2867,7 +2890,7 @@ ipcMain.handle("activity:list", (_e, opts) => activity.listEntries(opts));
 ipcMain.handle("activity:delete", (_e, id) => activity.deleteEntry(id));
 ipcMain.handle("activity:todayTotals", () => activity.todayTotals());
 ipcMain.handle("activity:buckets", (_e, date) => db.listBuckets(date));
-ipcMain.handle("activity:clearAll", () => db.clearAllActivity());
+ipcMain.handle("activity:clearAll", lock.guard(() => db.clearAllActivity()));
 
 // --- leisure timer (explicit user-declared breaks) ---
 ipcMain.handle("leisure:active", () => db.activeLeisure());
@@ -3028,7 +3051,7 @@ async function startTimerFromUI(_e, p) {
 ipcMain.handle("timer:start",startTimerFromUI);
 const focusAssist=require('./services/focus-assist.cjs');
 ipcMain.handle('accountability:state',()=>accountability.state());
-for(const name of ['savePreferences','snooze','resume','grant','endException'])ipcMain.handle(`accountability:${name}`,(_e,value)=>{const result=accountability[name](value);emit('accountability:changed');return result;});
+for(const name of ['savePreferences','snooze','resume','grant','endException'])ipcMain.handle(`accountability:${name}`,(_e,value)=>{const no=['savePreferences','snooze','grant'].includes(name)&&lock.refuse();if(no)throw Error(no.error);const result=accountability[name](value);emit('accountability:changed');return result;});
 const checkActions=require('./services/check-actions.cjs');
 async function answerCheck(value){
   const result=await checkActions.run(value?.id,value?.action,{
@@ -3087,6 +3110,13 @@ async function afterTimer(action,timer){
   }
   await focusAssist.start(next,p=>startTimerFromUI(null,p));emit('focus:changed');
 }
+// "Start" on the alert of a planned block: the timer runs to the end of the block.
+async function startBlock({taskId,title,until}){
+  if(db.getActiveTimer())return;
+  const now=new Date(),left=+until.slice(0,2)*60+ +until.slice(3)-now.getHours()*60-now.getMinutes();
+  await focusAssist.start({title,outcome:title,task_id:taskId||undefined,planned_minutes:Math.max(5,Math.min(240,left))},p=>startTimerFromUI(null,p));
+  emit('focus:changed');
+}
 // The buttons on a health alert: a walk of so many minutes, or five away from the screen.
 async function healthBreak(action,minutes){
   if(db.getActiveTimer())return;
@@ -3097,13 +3127,7 @@ ipcMain.handle('focus:start',async(_e,value)=>{const result=await focusAssist.st
 for(const name of ['checkIn','review'])ipcMain.handle(`focus:${name}`,(_e,value)=>{const result=focusAssist[name](value);emit('focus:changed');emit('accountability:changed');return result;});
 
 
-
-// Automatic reviews use the foreground tracker. Full-screen Recall is manual.
-
-// Raise + flash the Adret window — the same enforcement the Zen monitor uses on a
-// foreground violation (main.cjs zenTick). Registered as Recall's escalate hook
-// so a "drifted" verdict during a strict/locked Zen check-in is enforced, not
-// just shown.
+// Brings Adret forward when a locked folder is opened.
 function flashFocusWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
@@ -3195,7 +3219,7 @@ function lockedZenStopError(session) {
   return {
     ok: false,
     locked: true,
-    error: "Locked focus is active. It can only stop when the timer finishes.",
+    error: lock.words(session.ends_at),
     session,
   };
 }
@@ -3231,14 +3255,14 @@ function finishTimerToActivity(timer, reason) {
 }
 
 // --- Zen mode ---------------------------------------------------------------
-// Guarded focus lock. Strict mode raises Adret and emits a lock overlay when
-// the user moves into a blocked app; relaxed mode only records/nudges.
+// Watches what is in front during a protected block. A relaxed one reminds; a strict or locked one
+// covers the screen until the page is closed or put away.
 let zenPoll = null;
 const shield = require("./services/shield.cjs");
+const zenCover = require("./services/zen-cover.cjs");
 let zenLastViolationAt = 0;
 let zenLastViolationKey = "";
 let zenCandidate = null;
-const ZEN_REPEAT_VIOLATION_MS = 12_000;
 // Looks more often after a distraction, until the task has had a few steady minutes.
 const zenWatch = require("./services/close-watch.cjs").create();
 
@@ -3280,7 +3304,7 @@ function zenViolationReason(session, fg) {
   const open = [];
   if (session.mode !== "locked" && zenPass?.session === session.id && Date.now() < zenPass.until) open.push(zenPass.place);
   if (session.mode === "relaxed" && zenMine.session === session.id) open.push(...zenMine.places);
-  return shield.reasonWith(session, fg, open, { skip: shield.config().skip, exempt: accountability.allowsApp });
+  return shield.reasonWith(session, fg, open, { skip: shield.config().skip, exempt: session.mode === "locked" ? undefined : accountability.allowsApp });
 }
 
 const nobodyHere = () => { try { return require("electron").powerMonitor.getSystemIdleTime() > 120; } catch { return false; } };
@@ -3308,6 +3332,7 @@ function stopZenMonitorIfIdle() {
   zenPoll = null;
   zenWatch.reset();
   hideZenCard();
+  zenCover.hide();
   zenLastViolationAt = 0;
   zenLastViolationKey = "";
   zenCandidate = null;
@@ -3330,6 +3355,11 @@ async function zenTick() {
 
   const fg = await activityTracker.currentWindow?.();
   if (db.activeZenSession()?.id !== session.id) return;
+  if (zenCover.showing()) {
+    // It waits for an answer, and goes once something else is in front.
+    if (fg && !isAdretWindow(fg) && !zenViolationReason(session, fg)) zenCover.hide();
+    return;
+  }
   const reason = zenViolationReason(session, fg);
   // Adret's own window in front says nothing about the task.
   zenWatch.look(session.id, !reason, Date.now(), !fg || isAdretWindow(fg) || nobodyHere());
@@ -3349,8 +3379,8 @@ async function zenTick() {
     if (last?.key !== key || zenCandidate.at-last.at > 3*zenWatch.poll) return;
   } else zenCandidate = {key, at:Date.now()};
   const now = Date.now();
-  // The block page may return within seconds. A reminder that often would only be noise.
-  const cooldown = session.mode === 'relaxed' ? Math.max(30_000, zenWatch.again) : reason === 'distraction' ? zenWatch.again : Math.min(zenWatch.again, ZEN_REPEAT_VIOLATION_MS);
+  // The cover comes back as soon as the page does. A reminder that often would only be noise.
+  const cooldown = session.mode === 'relaxed' ? Math.max(30_000, zenWatch.again) : 0;
   if (key === zenLastViolationKey && now - zenLastViolationAt < cooldown) {
     return;
   }
@@ -3372,22 +3402,8 @@ async function zenTick() {
   emit("zen:violation", payload);
   broadcastZen(updated, { violation: { foreground, reason } });
 
-  if ((updated?.mode === "strict" || updated?.mode === "locked") && mainWindow && !mainWindow.isDestroyed()) {
-    try {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-      mainWindow.flashFrame(true);
-      try {
-        mainWindow.setAlwaysOnTop(true, "floating");
-        setTimeout(() => {
-          try {
-            mainWindow?.setAlwaysOnTop?.(false);
-            mainWindow?.flashFrame?.(false);
-          } catch {}
-        }, 4500);
-      } catch {}
-    } catch {}
+  if (updated?.mode === "strict" || updated?.mode === "locked") {
+    zenCover.show(updated, { app: fg.app, title: fg.title, hwnd: fg.hwnd, place: place.name, site: place.site }, { solve: zenPuzzle, focus: focusMainWindow });
   } else {
     hideZenCard();
     notifier.fire({ title: `Back to ${updated?.title || "your task"}?`, body: `${place.name} is not part of this block.`, kind: "timer-guard", tag: ZEN_CARD,
@@ -3404,9 +3420,7 @@ function finishZenSession(reason = "stopped", { stopTimer = true, force = false 
   }
   const ended = db.stopZenSession?.(reason);
   if (!ended) return null;
-  // P7: stop the focus-linked Recall check-in NOW (don't wait up to one capture
-  // interval for its self-stop poll) — fires the final review. Guard on
-  // focusTask so a standalone manual recall the user started isn't killed.
+  // The recap of this block ends with it. One started by hand keeps running.
   try { if (recall.status()?.active && recall.status()?.focusTask) recall.stop(reason); } catch {}
   // Tell the phone the focus block is over so its blocker stands down.
   routine.pushFocus?.({ active: false }).catch?.(() => {});
@@ -3421,7 +3435,6 @@ function finishZenSession(reason = "stopped", { stopTimer = true, force = false 
   return ended;
 }
 
-ipcMain.handle("zen:puzzle", (_e, input) => zenPuzzle(input));
 ipcMain.handle("zen:active", () => db.activeZenSession?.() || null);
 /** Publishes a protected block, so the phone blocks for as long and as strictly. */
 function pushShield(session) {
@@ -3449,7 +3462,7 @@ ipcMain.handle("shield:state", () => shield.state());
 ipcMain.handle("shield:save", (_e, input = {}) => attempt(() => saveShield(input)));
 function saveShield(input = {}) {
   const session = db.activeZenSession?.(), timer = db.getActiveTimer?.();
-  if (session?.mode === "locked" && !zenCanEnd(session)) return { ok: false, error: "The rules are fixed until this block ends." };
+  if (session?.mode === "locked" && !zenCanEnd(session)) return { ok: false, error: lock.words(session.ends_at) };
   const saved = shield.save(input);
   // A running timer follows the change at once. Locking it needs its own yes.
   if (timer?.category === "productive") {
@@ -3568,9 +3581,9 @@ const attention=require('./services/attention.cjs');
 let appIcons;
 ipcMain.handle('tracker:icons',(_e,names)=>(appIcons??=require('./services/app-icons.cjs').fromSystem(app)).get(names));
 ipcMain.handle('tracker:breakdown',(_e,days,date)=>attention.breakdown(days,date||undefined));
-ipcMain.handle('tracker:options',(_e,p)=>p?attention.configure(p):attention.options());
+ipcMain.handle('tracker:options',(_e,p)=>{if(!p)return attention.options();const no=lock.refuse();if(no)throw Error(no.error);return attention.configure(p);});
 ipcMain.handle("tracker:start", () => activityTracker.start(emitTrackerEvent));
-ipcMain.handle("tracker:stop", () => activityTracker.stop());
+ipcMain.handle("tracker:stop", lock.guard(() => activityTracker.stop()));
 ipcMain.handle("tracker:status", () => activityTracker.status());
 // Currently open windows (focused first), deduped per exe with inferred
 // category — Zen's app picker uses this so you can allow/block what's
@@ -3610,6 +3623,8 @@ ipcMain.handle("tracker:openApps", async () => {
   }
 });
 ipcMain.handle("tracker:categorize", (_e, app, category) => {
+  const no = lock.refuse();
+  if (no) return no;
   // Two-step override:
   //   1. Persist the rule so future tracker ticks (and mobile syncs) pick
   //      up the new category.
@@ -3630,16 +3645,16 @@ ipcMain.handle("roadmap:stats", () => roadmap.stats());
 
 ipcMain.handle("folderLock:status", () => folderLock.status());
 ipcMain.handle("folderLock:start", () => folderLock.start());
-ipcMain.handle("folderLock:stop", () => folderLock.stop());
+ipcMain.handle("folderLock:stop", lock.guard(() => folderLock.stop()));
 ipcMain.handle("folderLock:arm", (_e, cfg) => folderLock.arm(cfg || {}));
-ipcMain.handle("folderLock:setConfig", (_e, cfg) => folderLock.setConfig(cfg || {}));
+ipcMain.handle("folderLock:setConfig", lock.guard((_e, cfg) => folderLock.setConfig(cfg || {})));
 ipcMain.handle("folderLock:addFolder", async () => {
   const res = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory"] });
   if (res.canceled || !res.filePaths[0]) return folderLock.status();
   const r = folderLock.addFolder(res.filePaths[0]);
   return { ...folderLock.status(), error: r.ok ? null : r.error };
 });
-ipcMain.handle("folderLock:removeFolder", (_e, p) => { folderLock.removeFolder(p); return folderLock.status(); });
+ipcMain.handle("folderLock:removeFolder", lock.guard((_e, p) => { folderLock.removeFolder(p); return folderLock.status(); }));
 
 // --- mobile wellbeing (ADB) ---
 ipcMain.handle("wellbeing:devices", () => wellbeing.devices());

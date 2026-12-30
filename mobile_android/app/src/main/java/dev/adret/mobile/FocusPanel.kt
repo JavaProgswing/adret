@@ -35,6 +35,8 @@ class FocusPanel(private val a: MainActivity) {
     private val clocks = ArrayList<(LiveBlock) -> Unit>()
 
     val running get() = live != null
+    /** What more time could be added to, and null when nothing here can be changed. */
+    val open get() = live?.takeIf { it.inReach }?.title
     private val live: LiveBlock? get() = FocusDesk.live(a) ?: pc.block?.takeIf { it.left() > 0 }
 
     private val tick = object : Runnable {
@@ -50,6 +52,12 @@ class FocusPanel(private val a: MainActivity) {
             a.contentFrame.postDelayed(this, 1000)
         }
     }
+
+    private val GUARDS = listOf(
+        Triple("relaxed", "Remind", "A nudge when you drift"),
+        Triple("strict", "Block", "Covers distracting apps"),
+        Triple("locked", "Lock", "Covers them, and cannot be stopped"),
+    )
 
     fun attachCard(body: LinearLayout) { card = body; draw() }
     fun attachBanner(view: LinearLayout) { banner = view; draw() }
@@ -114,6 +122,7 @@ class FocusPanel(private val a: MainActivity) {
             if (show != was) Motion.expand(box, show)
         }
         if (block != null) tick.run()
+        a.renderLocks()
     }
 
     private fun clock(ms: Long): String {
@@ -139,7 +148,7 @@ class FocusPanel(private val a: MainActivity) {
                 addView(space(4))
                 addView(clock)
                 addView(space(6))
-                addView(label((if (block.onPc) "On your PC until " else "Until ") + at(block.endsAt), 13f, 0xE6FFFFFF.toInt(), false))
+                addView(label((if (block.locked) "Locked until " else if (block.onPc) "On your PC until " else "Until ") + at(block.endsAt), 13f, 0xE6FFFFFF.toInt(), false))
             }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP)) // clear of what stands in the lower half of the scenes
         }
         // One sentence for a screen reader in place of a clock that changes every second.
@@ -200,8 +209,8 @@ class FocusPanel(private val a: MainActivity) {
             if (block.isBreak) picks += "Back to work" to { act(FocusDesk.RESUME, block.onPc) }
             else if (block.canBreak) picks += "Break" to { act(FocusDesk.BREAK, block.onPc) }
         }
-        picks += (if (block.isBreak) "End" else if (block.guarded) "End block" else "Finish") to {
-            if (block.guarded || !block.inReach) confirmStop(block) else act(FocusDesk.STOP, block.onPc)
+        picks += (if (block.isBreak) "End" else if (block.asks) "End block" else "Finish") to {
+            if (block.asks) confirmStop(block) else act(FocusDesk.STOP, block.onPc)
         }
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -289,8 +298,21 @@ class FocusPanel(private val a: MainActivity) {
             if (lanLink.joined) addView(chooser(if (phone.onPc) "PC" else "Phone") { at ->
                 menu(at, listOf(Pick("This phone", on = !phone.onPc) { phone.onPc = false; draw() }, Pick("Your PC", on = phone.onPc) { phone.onPc = true; draw() }))
             }.apply { minimumHeight = dp(48); background = rippleRounded(panel2, dp(14), Color.TRANSPARENT); contentDescription = if (phone.onPc) "Runs on your PC" else "Runs on this phone" })
+            // The PC follows its own protection rules.
+            if (!(phone.onPc && lanLink.joined)) addView(chooser(GUARDS.first { it.first == phone.guard }.second) { at ->
+                menu(at, GUARDS.map { (key, name, what) -> Pick(name, what, on = key == phone.guard) { chooseGuard(key) } })
+            }.apply { minimumHeight = dp(48); background = rippleRounded(panel2, dp(14), Color.TRANSPARENT) })
             addView(wideButton("Start focus") { start() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         })
+    }
+
+    private fun chooseGuard(key: String) {
+        phone.guard = key
+        draw()
+        if (key == "relaxed") return
+        // A cover needs to know which app is open, and to be drawn over it.
+        if (!WellbeingReader.hasUsageAccess(a)) a.openSettings(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS, own = false)
+        else if (!android.provider.Settings.canDrawOverlays(a)) a.openSettings(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
     }
 
     // ── doing ────────────────────────────────────────────────────────────────
@@ -308,8 +330,17 @@ class FocusPanel(private val a: MainActivity) {
         FocusDesk.start(a, name, minutes)
         a.hapticConfirm()
         draw()
-        a.cheers.show("Focus on", "🎯", "$minutes minutes. You get a nudge if you drift.", a.green)
+        a.cheers.show("Focus on", "🎯", when (phone.guard) { "strict" -> "$minutes minutes. Distracting apps are covered."; "locked" -> "$minutes minutes, locked"; else -> "$minutes minutes. You get a nudge if you drift." }, a.green)
         publish()
+    }
+
+    /** Asked for in words: more time on what is running, wherever it runs. */
+    fun extend(minutes: Int) {
+        val block = live ?: return
+        val done = { a.cheers.show("$minutes min added", tone = a.accent) }
+        if (block.onPc) return onPc(FocusDesk.EXTEND, JSONObject().put("minutes", minutes), done)
+        FocusDesk.act(a, FocusDesk.EXTEND, minutes)
+        draw(); publish(); done()
     }
 
     private fun act(action: String, onPc: Boolean) {
@@ -360,8 +391,17 @@ class FocusPanel(private val a: MainActivity) {
 
     /** A protected block ends only after a second question. This also ends a locked one. */
     private fun confirmStop(block: LiveBlock) {
+        if (!block.onPc) {
+            val left = FocusLock.stopsLeft(a)
+            if (left == 0) { a.cheers.show(FocusLock.says(block.endsAt), "", "No emergency stops left today", a.red); return }
+            android.app.AlertDialog.Builder(a).setTitle(if (block.title == "Focus") "End this block?" else "End ${block.title}?")
+                .setMessage("This block is locked. Ending it uses one of today’s $left emergency stop${if (left == 1) "" else "s"}.")
+                .setPositiveButton("End") { _, _ -> FocusDesk.emergencyStop(a)?.let { if (it > 0) a.cheers.show("Logged $it min", "⏱", "Partial blocks still count.", a.sky) }; draw(); publish() }
+                .setNegativeButton("Keep going", null).show()
+            return
+        }
         android.app.AlertDialog.Builder(a)
-            .setTitle("End ${block.title}?")
+            .setTitle(if (block.title == "Focus") "End this block?" else "End ${block.title}?")
             .setMessage(if (block.locked) "This block is locked. Ending it uses one of today’s emergency stops." else "It ends on your PC too.")
             .setPositiveButton("End") { _, _ ->
                 a.hapticConfirm()

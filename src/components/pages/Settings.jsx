@@ -23,6 +23,7 @@ import LensModule from "../LensModule.jsx";
 import {searchSettings} from "../../lib/settings-index.mjs";
 import OverlaySettings, { SegPick } from "../workspace/OverlaySettings.jsx";
 import {Row,Switch,ToggleRow,NumberRow,TextRow,Card,LinkCard,More} from "../ui/Rows.jsx";
+import {Held,useLock} from "../ui/Held.jsx";
 import SentinelPanel from "../SentinelPanel.jsx"; // [sentinel]
 
 const TABS = [
@@ -165,7 +166,7 @@ export default function Settings({ go }) {
       )}
 
       {tab === "tracking" && (
-        <><ReviewControls/><ActivityTab all={all} setAll={setAll} save={save} setMsg={setMsg} /></>
+        <Held><ReviewControls/><ActivityTab all={all} setAll={setAll} save={save} setMsg={setMsg} /></Held>
       )}
 
       {tab === "focus" && (
@@ -175,7 +176,7 @@ export default function Settings({ go }) {
           <OverlaySettings Switch={Switch}/>
           <More title="Weekly goals"><WeeklyGoalsEditor /></More>
           <More title="Planning reminders"><PlannerAgentCard /></More>
-          {onWindows&&<More title="Folder lock"><FocusLockTab /></More>}
+          {onWindows&&<More title="Folder lock"><Held><FocusLockTab /></Held></More>}
           <More title="Screen recaps"><RecallTab setMsg={setMsg} /></More>
         </>
       )}
@@ -206,7 +207,7 @@ export default function Settings({ go }) {
         <>
           <BackupTab setMsg={setMsg} />
           <More title="Delete data">
-            <DangerZone setMsg={setMsg} />
+            <Held><DangerZone setMsg={setMsg} /></Held>
           </More>
           <About />
         </>
@@ -941,6 +942,7 @@ function DangerRow({ label, sub, confirmWord, buttonLabel, onConfirm }) {
 }
 
 function BackupTab({ setMsg }) {
+  const locked = useLock();
   const [dbInfo, setDbInfo] = useState(null);
   const [last, setLast] = useState("");
   useEffect(() => { api.backup.info().then(setDbInfo); api.settings.get("backup.lastAt").then((v) => setLast(v || "")).catch(() => {}); }, []);
@@ -962,7 +964,7 @@ function BackupTab({ setMsg }) {
       <Row label="Back up" sub={[last && "Last backup " + when(last), dbInfo?.sizeBytes && (dbInfo.sizeBytes / 1048576).toFixed(0) + " MB"].filter(Boolean).join(", ")}>
         <button type="button" className="primary small" onClick={exportDb}>Save a backup</button></Row>
       <Row label="Restore" sub="Replaces everything. Your current data is kept as a copy.">
-        <button type="button" className="ghost small" onClick={importDb}>Choose a backup</button></Row>
+        <button type="button" className="ghost small" disabled={!!locked} onClick={importDb}>Choose a backup</button></Row>
     </div>
   );
 }
@@ -1221,7 +1223,7 @@ function RecallTab({ setMsg }) {
       <ToggleRow label="Recap every focus block" sub="One look a minute, never at private windows." checked={focus} onChange={toggle("recall.focus", setFocus)} />
       <ToggleRow label="Include sound" checked={audio} onChange={toggle("recall.audio", setAudio)} />
       <ToggleRow label="Show recaps on the phone" checked={sync} onChange={toggle("recall.sync", setSync)} />
-      <Row label="Written by" sub={cloud ? "Gemini sends screenshots to Google, which may train on data from free keys." : undefined}>
+      <Row label="Written by" sub={cloud ? "Gemini sends what was on your screen to Google, which may train on data from free keys." : undefined}>
         <select aria-label="Recap model" value={modelMode} onChange={(e) => setSel("recall.model", setModelMode)(e.target.value)}>
           <option value="local">This PC only</option>
           <option value="auto">Automatic</option>
@@ -1299,6 +1301,7 @@ function AppearanceTab({ all, setAll, save }) {
 // (registry login item, tray icon) lines up with the saved preference
 // without needing a restart.
 function SystemStartupCard({ all, setAll, save }) {
+  const locked = useLock();
   const [status, setStatus] = useState(null);
   const [repairing, setRepairing] = useState(false);
   const [lastAction, setLastAction] = useState(null);
@@ -1344,12 +1347,14 @@ function SystemStartupCard({ all, setAll, save }) {
         label="Keep running when I close the window"
         sub={trayOn?"Quit from the tray to exit.":"Closing the window quits and stops reminders."}
         checked={trayOn}
+        disabled={!!locked}
         onChange={(v) => flip("ui.minimizeToTray", v)}
       />
       <ToggleRow
         label="Start when I sign in"
         sub={trayOn ? "Starts hidden in the tray" : undefined}
         checked={autoOn}
+        disabled={!!locked}
         onChange={(v) => flip("ui.autostart", v)}
       />
 

@@ -9,7 +9,6 @@ const shift=(date,n)=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+
 const weekday=date=>new Date(date+'T12:00:00').getDay();
 const two=n=>String(n).padStart(2,'0');
 const clock=m=>two(Math.floor(m/60)%24)+':'+two(m%60);
-const mins=t=>{const [h,m]=t.split(':');return +h*60+ +m;};
 const time=m=>{m=Math.round(m);return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');};
 const short=date=>new Date(date+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'});
 const exists=(d,name)=>!!d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
@@ -96,31 +95,6 @@ function report(now=new Date()){
     before:{timed:before.timed,fun:before.fun,phone:before.phone,pc:before.pc,tasks:before.tasks},
     days:[...week.days.values()],apps:[...week.apps].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,minutes])=>({name,minutes})),tracks,findings};
 }
-/** Fit today's sittings and due tasks around classes, events and contests, from now on. */
-function dayPlan(now=new Date(),classes){
-  const today=day(now),pref=schedule.settings(),weekend=[0,6].includes(weekday(today));
-  const at=now.getHours()*60+now.getMinutes();
-  const end=mins(pref[weekend?'weekend_end':'weekday_end'])||24*60;
-  let cursor=Math.max(mins(pref[weekend?'weekend_start':'weekday_start']),Math.ceil(at/15)*15);
-  const list=classes||require('./timetable.cjs').today().classes||[];
-  const fixed=[...list.filter(c=>c.override_status!=='cancelled').map(c=>({title:c.subject,detail:c.room||'Class',start:mins(c.start_time),end:mins(c.end_time)})),
-    ...schedule.events(today).map(e=>({title:e.title,detail:'Event',start:mins(e.start_time),end:mins(e.end_time)})),
-    ...require('./contests.cjs').events(today).map(e=>({title:e.title,detail:'Contest',start:mins(e.start_time),end:mins(e.end_time)}))]
-    .filter(x=>x.end>at).sort((a,b)=>a.start-b.start);
-  const state=workspace.list(),steps=workspace.projectSteps(db._db(),today).filter(r=>r.title),used=new Set(steps.map(s=>s.task_id));
-  const soon=shift(today,2);
-  const due=state.tasks.filter(t=>(!t.kind||t.kind==='task')&&!used.has(t.id)&&(state.picks.includes(t.id)||t.deadline&&t.deadline.slice(0,10)<=soon));
-  const wanted=[...due.map(t=>({title:t.title,detail:t.deadline?'Due '+short(t.deadline.slice(0,10)):'Pinned',minutes:Math.min(90,t.estimated_minutes||30)})),
-    ...steps.map(s=>({title:s.title,detail:s.project+(s.step?': '+s.step:''),minutes:Math.min(90,s.minutes||45)}))];
-  const rows=fixed.map(f=>({...f,fixed:true})),left=[];
-  for(const w of wanted){
-    let start=cursor;
-    for(const f of fixed)if(start<f.end+10&&start+w.minutes>f.start-5)start=f.end+10;
-    if(start+w.minutes>end){left.push(w);continue;}
-    rows.push({...w,start,end:start+w.minutes});cursor=start+w.minutes+10;
-  }
-  return {date:today,rows:rows.sort((a,b)=>a.start-b.start).map(r=>({...r,from:clock(r.start),to:clock(r.end)})),left};
-}
 const plain=s=>String(s).replace(/[\r\n]+/g,' ').replace(/[\\*_[\]<>~`]/g,'\\$&').slice(0,180);
 /** Open tasks with the day they are due, soonest and most important first. */
 function dueTasks(){
@@ -156,6 +130,14 @@ function aboutTasks(text,now){
     const list=tasksDone(from,to),t=db._db().prepare("SELECT sum(minutes) m FROM activity_sessions WHERE source='timer' AND category='productive' AND date BETWEEN ? AND ?").get(from,to).m||0;
     return [list.length?list.map(x=>'- '+plain(x.title)+(from===to?'':': '+short(x.on_day))).join('\n'):'No task was ticked off '+(from===to?(from===today?'today':'yesterday'):'in that week')+'.',t>=1?time(t)+' of timed focus.':''].filter(Boolean).join('\n\n');
   }
+  if((m=text.match(/^how (many tasks|much|long|many hours)\b.{0,14}\b(?:did|have|has) i (?:been )?(?:finish(?:ed)?|completed?|done?|ticked|focus(?:ed|ing)?|stud(?:y|ied|ying)|work(?:ed|ing)?)\b(.{0,24})$/i))&&!/\b(?:on|for)\b/i.test(m[2])){
+    const last=/last week/i.test(m[2]),monday=shift(today,-((weekday(today)+6)%7)),from=/yesterday/i.test(m[2])?shift(today,-1):last?shift(monday,-7):/week/i.test(m[2])?monday:today,to=/yesterday/i.test(m[2])?from:last?shift(from,6):today;
+    const label=from===to?(from===today?'today':'yesterday'):last?'last week':'this week',done=tasksDone(from,to).length;
+    // Finished blocks, and the one that is running.
+    const live=to===today?db.getActiveTimer?.():null,t=(db._db().prepare("SELECT sum(minutes) m FROM activity_sessions WHERE source='timer' AND category='productive' AND date BETWEEN ? AND ?").get(from,to).m||0)+(live?.category==='productive'?Math.max(0,(+now-new Date(live.started_at))/60000):0);
+    const tasks=done+' task'+(done===1?'':'s'),head=/tasks/i.test(m[1])?'**'+tasks+'** finished '+label+'.':t>=1?'**'+time(t)+'** of timed focus '+label+'.':'No timed focus '+label+'.';
+    return head+(/tasks/i.test(m[1])?t>=1?' '+time(t)+' of timed focus.':'':done?' '+tasks+' finished.':'');
+  }
   if((m=text.match(/^(?:did|have|has) (?:i|we) (?:already )?(?:finish(?:ed)?|completed?|done?|submit(?:ted)?|sent|send) (.+)$/i))||(m=text.match(/^(?:is|was) (.+?) (?:done|finished|complete|completed|submitted)$/i))){
     const t=namedTask(m[1]);if(!t)return null;
     if(t.completed)return 'Yes. **'+plain(t.title)+'** was ticked off on '+short(day(new Date(t.completed_at.replace(' ','T')+(/Z|[+-]\d\d:/.test(t.completed_at)?'':'Z'))))+'.';
@@ -169,9 +151,9 @@ function aboutTasks(text,now){
   }
   if((m=text.match(/^(?:do i have |is there |have i got |what(?:'s| is| do i have)? |anything )(?:anything |something |stuff |due |on |for |planned |happening )*(today|tomorrow|(?:on |this )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))$/i))){
     const at=/today/i.test(m[1])?today:/tomorrow/i.test(m[1])?shift(today,1):require('./when.cjs').read(m[1],now)?.date;if(!at)return null;
-    const due=rows().filter(t=>t.on===at),events=schedule.events(at);
-    if(!due.length&&!events.length)return 'Nothing is due or planned '+(at===today?'today':at===shift(today,1)?'tomorrow':'on '+short(at))+'.';
-    return [...events.map(e=>'- **'+e.start_time+'** '+plain(e.title)),...due.map(t=>'- '+plain(t.title)+': '+on(t))].join('\n');
+    const due=rows().filter(t=>t.on===at),{agenda,clock}=require('./day-plan.cjs'),fixed=agenda(at);
+    if(!due.length&&!fixed.length)return 'Nothing is due or planned '+(at===today?'today':at===shift(today,1)?'tomorrow':'on '+short(at))+'.';
+    return [...fixed.map(e=>'- **'+clock(e.start)+'** '+plain(e.title)),...due.map(t=>'- '+plain(t.title)+': '+on(t))].join('\n');
   }
   // A short gap: what fits, soonest first.
   const gap=text.match(/\b(\d{1,3})\s*(min(?:ute)?s?|m|h(?:ou)?rs?|hr?)\b/i);
@@ -186,14 +168,6 @@ function answer(message,now=new Date()){
   const text=message.trim();
   const listed=text.length<140?aboutTasks(text.replace(/[?!.\s]+$/,'').replace(/^(?:hey |so |and |ok |okay |pls |please )+/i,''),now):null;
   if(listed)return listed;
-  if(/^(?:please |can you |help me )*(?:plan|schedule|organi[sz]e) (?:out )?(?:the )?(?:rest of )?(?:my |the )?(?:day|today|evening|afternoon)\b.{0,25}$/i.test(text)){
-    const plan=dayPlan(now);
-    if(!plan.rows.length&&!plan.left.length)return 'Nothing is planned or due today, and no track is set for this weekday. Set track days in **Today → Learning → Order and days**.';
-    const lines=plan.rows.map(r=>'- **'+r.from+' to '+r.to+'** '+plain(r.title)+'  \n  '+plain(r.detail));
-    if(!plan.rows.length)lines.push('No room is left in your available hours today.');
-    return ['**What is left of today**',lines.join('\n'),plan.left.length?'**Does not fit today**\n\n'+plan.left.map(l=>'- '+plain(l.title)).join('\n'):'',
-      ].filter(Boolean).join('\n\n');
-  }
   const r=/\b(?:behind|off track|falling back|slipping)\b/i.test(text)||/^(?:how am i doing|what stands out)\b/i.test(text)?report(now):null;
   if(/^(?:so )?(?:what|which (?:task|one|thing))(?:'s| is| should| do| to| must| can)*(?: i| we)?(?: do| start| work on| next| with| on)*(?: next| now| first| today| right now)*\??$/i.test(text)&&/\b(?:next|now|first|start|do|work on)\b/i.test(text))return nextUp(now);
   if(r&&text.length<120){
@@ -226,4 +200,4 @@ function answer(message,now=new Date()){
 }
 /** Shown after a greeting. Empty when nothing is open. */
 function next(now=new Date()){return dueTasks().length?nextUp(now):'';}
-module.exports={tasksDone,report,dayPlan,answer,next};
+module.exports={tasksDone,report,answer,next};

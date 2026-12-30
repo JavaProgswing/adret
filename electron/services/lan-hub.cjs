@@ -414,7 +414,26 @@ const routes = [
     }
     // Load the model while the question is still being typed.
     if (!edits.length && /\?$|^(?:what|when|where|why|how|which|who|explain|summari[sz]e)\b/i.test(text)) require("./workspace-reflection.cjs").warm();
-    return { edits, plan: guide.wants(text) };
+    const planner = require("./day-plan.cjs"), slot = edits.length ? null : require("./assistant-actions.cjs").propose(text);
+    return { edits, plan: guide.wants(text), day: edits.length ? null : planner.asks(text)?.date || null,
+      ...(slot?.kind === "event" ? { slot: { title: slot.title, detail: slotLine(slot) } } : {}) };
+  }],
+  // "Schedule gym tomorrow 7am to 8am", typed on the phone.
+  ["POST", /^\/quick\/slot$/, true, ({ body }) => {
+    const slot = require("./assistant-actions.cjs").propose(String(body.text || "").slice(0, 300));
+    if (slot?.kind !== "event") throw httpError(422, "Say when it starts.");
+    const { id } = require("./workspace-schedule.cjs").saveEvent({ title: slot.title, date: slot.date, start_time: slot.start_time, end_time: slot.end_time });
+    hooks.onChange?.();
+    return { ids: [id], label: `${slot.title}: ${slotLine(slot)}`, blocks: routine.dayForSync().blocks };
+  }],
+  // Carries out what the last answer proposed.
+  ["POST", /^\/quick\/do$/, true, async ({ body, device }) => {
+    const draft = proposed.get(device.id);
+    if (!draft || draft.reply !== body.reply) throw httpError(409, "Ask again first.");
+    const receipt = await require("./assistant.cjs").perform({ threadId: draft.thread, replyId: draft.reply, values: draft.values }, "phone:" + device.id, timerFor());
+    proposed.delete(device.id);
+    hooks.onChange?.();
+    return { label: receipt.label, blocks: routine.dayForSync().blocks, tasks: routine.tasksPayload(null) };
   }],
   ["POST", /^\/quick\/apply$/, true, ({ body }) => {
     const res = require("./task-edit.cjs").apply({ label: String(body.label || "Changed").slice(0, 120), changes: body.changes, add: body.add });
@@ -441,7 +460,9 @@ const routes = [
     // An old chat expires after half an hour or at midnight. Carry on in a new one.
     if (!res.ok && body.thread && /has ended|fresh conversation/.test(res.error)) res = await say();
     if (!res.ok) throw httpError(409, res.error || "The PC could not answer");
-    return { text: res.content, thread: res.threadId };
+    const draft = res.draft && forPhone(res.draft);
+    if (draft?.kind === "do") proposed.set(device.id, { thread: res.threadId, reply: res.replyId, values: res.draft });
+    return { text: draft ? "" : res.content, thread: res.threadId, reply: res.replyId, draft, next: (res.next || []).slice(0, 2) };
   }],
   // Notes, past days, saved time, protection and the journal: this PC only, never the cloud.
   ["POST", /^\/desk\/([a-z]+(?:\/[a-z]+)?)$/, true, ({ m, body, device }) => require("./phone-desk.cjs").run(m[1], body, { device, hooks, task: localTask })],
@@ -467,6 +488,30 @@ const routes = [
   ["GET", /^\/recall$/, true, () => []],
   ["GET", /^\/recall\/live$/, true, () => ({ active: false })],
 ];
+
+const slotLine = (s) => `${require("./day-plan.cjs").at(s.date, new Date()).replace(/^(?:on )?./, (c) => c.slice(-1).toUpperCase())}, ${s.start_time} to ${s.end_time}`;
+/** The running timer, as an answer may change it: by the same rules as the phone's own buttons. */
+function timerFor() {
+  const focus = (input) => require("./phone-focus.cjs").control(input, hooks.focus);
+  return Object.assign(() => { throw httpError(409, "Start it from the Focus page."); },
+    { more: (minutes) => focus({ action: "extend", minutes }), stop: () => focus({ action: "stop" }) });
+}
+// What an answer proposed, per phone, until it is carried out.
+const proposed = new Map();
+/** A proposal as the phone can show it: a day, a change, a task to open, a timer, or one line with one button. */
+function forPhone(d) {
+  if (d.kind === "plan") return { kind: "plan", date: d.date };
+  if (d.kind === "edit") return { kind: "edit", label: d.label, note: d.note || "", changes: d.changes || [], add: d.add || [] };
+  if (d.kind === "steps") return { kind: "open", id: phoneTasks.idFor(d.task_id), title: d.title };
+  if (d.kind === "timer") return { kind: "timer", title: d.title, minutes: d.minutes || 25 };
+  if (d.kind === "more") return { kind: "do", title: `${d.minutes} more minutes`, detail: d.title, tile: "timer", action: "Extend" };
+  if (d.kind === "stop") return { kind: "do", title: "Stop the timer", detail: d.title, tile: "timer", action: "Stop" };
+  const when = d.starts || d.due;
+  if (d.kind === "event") return { kind: "do", title: d.title, detail: slotLine(d), tile: "calendar" };
+  if (["task", "reminder", "project"].includes(d.kind)) return { kind: "do", title: d.title, tile: { task: "task", reminder: "bell", project: "cube" }[d.kind],
+    detail: { task: "New task", reminder: "Reminder", project: "New project" }[d.kind] + (when ? ", " + new Date(when.length === 10 ? when + "T12:00:00" : when).toLocaleString([], { weekday: "short", day: "numeric", month: "short", ...(when.length > 10 ? { hour: "2-digit", minute: "2-digit" } : {}) }) : "") };
+  return { kind: "none", title: d.title };
+}
 
 /** One call by a linked phone, whichever way it came. */
 async function run(method, pathname, body, device, more = {}) {

@@ -1218,7 +1218,7 @@ test('Windows close to tray, exit, and session-end use distinct events and count
     settings['ui.minimizeToTray']=scenario==='exit'?'0':'1';
     const scope={app,db,mainWindow,routine,console,process:{platform:'win32',pid:10},setImmediate:f=>f(),
       isQuitting:false,appCloseLogged:false,hasSingleInstanceLock:true,isolatedPreview:false,tray:true,appSessionId:'test',
-      appOpenedAt:new Date().toISOString(),launchedAtLogin:false,routinePoll:null};
+      appOpenedAt:new Date().toISOString(),launchedAtLogin:false,routinePoll:null,lock:{until:()=>null}};
     vm.runInNewContext(extract('function uptimeMs()', 'function focusMainWindow()')+
       extract('  mainWindow.on("session-end"', '\n}')+
       extract('app.on("will-quit"', '// Helpers to push progress')+'logAppOpen();',scope);
@@ -1924,7 +1924,8 @@ test('foreground classification separates coursework, entertainment, and private
   assert.equal(classify('YouTube Shorts'),'distraction');
   assert.equal(classify('YouTube Music'),'leisure');
   assert.equal(classify('Compiler internals - arXiv'),'productive');
-  assert.equal(classify('Private window - Instagram'),'neutral');
+  assert.equal(classify('Private window - Instagram'),'distraction');
+  assert.equal(classify('Private window - Bank account'),'neutral');
   assert.equal(classify('New tab'),'neutral');
   assert.equal(inferCategory('explorer','Steam'),'neutral');
   assert.equal(inferCategory('Code.exe','video.js'),'productive');
@@ -1941,11 +1942,11 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   const main=fs.readFileSync(path.join(__dirname,'../electron/main.cjs'),'utf8');
   const session={id:1,remaining_seconds:900,mode:'relaxed',allowed_apps:[],blocked_apps:[]};
   const log=[];
-  let fg={app:'brave',title:'A private detail - YouTube',category:'distraction'},exempt=false;
+  let fg={app:'brave',title:'A private detail - YouTube',category:'distraction'},exempt=false,covers=0;
   const puzzle=require('../electron/services/puzzle.cjs');
   const {zenTick:tick,zenPuzzle:solve}=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';({zenTick,zenPuzzle})',{
-    require:n=>/shield|close-watch/.test(n)?require('../electron/services/'+n.split('/').pop()):puzzle,Date,setTimeout,clearTimeout,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
-    isSelf:require('../electron/brand.cjs').isSelf,accountability:{allowsApp:()=>exempt},emit(){},notifier:{fire(){}},mainWindow:null,
+    require:n=>/zen-cover/.test(n)?{showing:()=>false,hide(){},show:()=>covers++}:/shield|close-watch/.test(n)?require('../electron/services/'+n.split('/').pop()):puzzle,Date,setTimeout,clearTimeout,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
+    isSelf:require('../electron/brand.cjs').isSelf,accountability:{allowsApp:()=>exempt},focusMainWindow(){},emit(){},notifier:{fire(){}},mainWindow:null,
     db:{activeZenSession:()=>session,recordZenViolation:e=>{log.push(e);return session;}}
   });
   await tick();assert.equal(log.length,0);
@@ -1962,7 +1963,8 @@ test('Shield waits for sustained distractions and honors explicit rules and temp
   session.mode='locked';assert.equal(solve().expired,true);session.mode='strict';
   let q=solve();while(!q.done)q=solve({id:q.id,choice:puzzle._peek(q.id)});
   fg.title='Another page';await tick();assert.equal(log.length,3);
-  fg.app='steam';await tick();assert.equal(log.length,4);
+  assert.equal(covers,0);
+  fg.app='steam';await tick();assert.equal(log.length,4);assert.equal(covers,1);
 });
 
 test('a reminder names the site, goes away when you return, and one answer opens that site only',async()=>{
@@ -1972,7 +1974,7 @@ test('a reminder names the site, goes away when you return, and one answer opens
   const log=[],cards=[];let fg,hidden=0,clock=1e12;
   class Now extends Date{static now(){return clock;}}
   const {zenTick,zenIsMine,zenWatch}=require('node:vm').runInNewContext(main.slice(main.indexOf('let zenPoll ='),main.indexOf('function finishZenSession('))+';({zenTick,zenIsMine,zenWatch})',{
-    require:n=>/shield|close-watch/.test(n)?require('../electron/services/'+n.split('/').pop()):{dismiss(){hidden++;}},Date:Now,setTimeout,clearTimeout,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
+    require:n=>/zen-cover/.test(n)?{showing:()=>false,hide(){},show(){assert.fail('a reminder never covers the screen');}}:/shield|close-watch/.test(n)?require('../electron/services/'+n.split('/').pop()):{dismiss(){hidden++;}},Date:Now,setTimeout,clearTimeout,activityTracker:{currentWindow:async()=>fg},attention:require('../electron/services/attention.cjs'),
     isSelf:require('../electron/brand.cjs').isSelf,accountability:{allowsApp:()=>false},emit(){},notifier:{fire:m=>cards.push(m)},mainWindow:null,
     db:{activeZenSession:()=>session,recordZenViolation:e=>{log.push(e);return session;}}
   });

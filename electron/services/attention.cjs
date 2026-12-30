@@ -205,7 +205,19 @@ function between(from,to){
   return aggregate(spans(windowFor(from)[0],windowFor(to)[1]));
 }
 /** Apps in front between two moments, and the time off task, in milliseconds. */
-function during(start,end){const rows=spans(start,end);return {apps:aggregate(rows).items,off:summarize(rows).drift};}
+function during(start,end){
+  const rows=spans(start,end),strip=[];
+  const put=(from,to,kind,app)=>{
+    if(to<=from)return;
+    const last=strip.at(-1);
+    if(last&&last.kind===kind&&last.app===app&&from-last.to<2000)last.to=to;else strip.push({from,to,kind,app});
+  };
+  for(const r of rows){
+    const a=Math.max(start,r.start_ms);
+    put(a,a+r.active,stray(r)?'off':'on',r.app);put(a+r.active,a+r.active+r.idle,'away','');
+  }
+  return {apps:aggregate(rows).items,off:rows.filter(stray).reduce((n,r)=>n+r.active,0),strip};
+}
 function aggregate(rows,edges){
   const apps=new Map();
   for(const r of rows){
@@ -237,7 +249,7 @@ function aggregate(rows,edges){
 }
 function summarize(rows){
   const active=rows.reduce((n,r)=>n+r.active,0),idle=rows.reduce((n,r)=>n+r.idle,0);
-  const drift=rows.filter(r=>(r.mode==='productive'&&r.category==='distraction'&&!['on_track','relevant'].includes(r.assessment))||r.assessment==='off_track').reduce((n,r)=>n+r.active,0);
+  const drift=rows.filter(stray).reduce((n,r)=>n+r.active,0);
   const apps=new Map();
   for(const r of rows)if(r.active)apps.set(r.app,(apps.get(r.app)||0)+r.active);
   const top=[...apps].sort((a,b)=>b[1]-a[1])[0]?.[0];
@@ -333,10 +345,9 @@ async function checkWindow(fg,timer,idle,now=Date.now()){
 }
 // Time in this block spent on something else, whichever apps it was spread over.
 const AWAY=['Social feeds','Games','Streaming','YouTube'];
-function strayed(row,timer){
-  if(row.mode!=='productive'||['relevant','on_track'].includes(row.assessment)||relevant(timer,row.app,row.topic))return false;
-  return row.assessment==='off_track'||row.category==='distraction'||row.category!=='productive'&&AWAY.includes(row.topic);
-}
+const stray=row=>row.mode==='productive'&&!['relevant','on_track'].includes(row.assessment)&&
+  (row.assessment==='off_track'||row.category==='distraction'||row.category!=='productive'&&AWAY.includes(row.topic));
+const strayed=(row,timer)=>stray(row)&&!relevant(timer,row.app,row.topic);
 function onTask(from,to,timer){
   const rows=spans(Math.max(from,Date.parse(timer.started_at)),to);
   const active=rows.reduce((n,r)=>n+r.active,0),off=rows.filter(r=>strayed(r,timer)).reduce((n,r)=>n+r.active,0);

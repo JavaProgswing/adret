@@ -28,6 +28,19 @@ object TaskText {
     private fun weekday(s: String) = DayOfWeek.of(order.indexOf(s.lowercase().take(3)) + 1)
     private fun month(s: String) = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec").indexOf(s.lowercase().take(3)) + 1
 
+    /** The hour meant by "at 7", by the same rule as on the desktop: the next one that makes sense. */
+    private fun hour(h: Int, part: String, date: LocalDate?, now: LocalDateTime): Int {
+        require(h in 0..23)
+        return when {
+            h > 12 -> h
+            part.equals("morning", true) -> h % 12
+            part.isNotBlank() -> h % 12 + 12
+            h in 1..6 -> h + 12
+            h < 12 && (date == null || date == now.toLocalDate()) && h <= now.hour && h + 12 > now.hour -> h + 12
+            else -> h
+        }
+    }
+
     fun read(text: String, now: LocalDateTime = LocalDateTime.now()): Read {
         var rest = " " + text.trim() + " "
         val today = now.toLocalDate()
@@ -72,6 +85,7 @@ object TaskText {
             time = LocalTime.of(h, it[2].ifBlank { "0" }.toInt())
         } || take("(?:at |by )?([01]?\\d|2[0-3]):([0-5]\\d)") { time = LocalTime.of(it[1].toInt(), it[2].toInt()) } ||
             take("at noon|noon") { time = LocalTime.NOON } ||
+            (time == null && take("at (\\d{1,2})(?: (?:in the )?(morning|afternoon|evening|night))?") { time = LocalTime.of(hour(it[1].toInt(), it[2], date, now), 0) }) ||
             (date != null && time == null && take("(?:in the )?(morning|afternoon|evening|night)") {
                 time = LocalTime.of(when (it[1].lowercase()) { "morning" -> 9; "afternoon" -> 14; "evening" -> 18; else -> 21 }, 0)
             })
@@ -89,6 +103,12 @@ object TaskText {
 
     private fun ahead(today: LocalDate, month: Int, day: Int): LocalDate =
         LocalDate.of(today.year, month, day).let { if (it.isBefore(today)) it.plusYears(1) else it }
+
+    /** "10 more minutes", "extend by 15", "another 10 min": how many, or null when it says something else. */
+    fun more(text: String): Int? = listOf(
+        "^(?:(?:give me|add|just|another) )*(\\d{1,2}) (?:more )?(?:minutes?|mins?|m)(?: more)?(?: (?:to|on) .{2,20})?$",
+        "^extend(?: .{0,16}?)?(?: by)? (\\d{1,2}) ?(?:minutes?|mins?|m)?$",
+    ).firstNotNullOfOrNull { Regex(it, RegexOption.IGNORE_CASE).find(text.trim())?.groupValues?.get(1)?.toInt() }?.takeIf { it in 1..60 }
 
     class Order(val verb: String, val tasks: List<AdretTask>, val due: String?)
 

@@ -5,9 +5,10 @@
 // PowerShell (and recompile its C# via Add-Type) for every check - every 30s,
 // and every 5s while a task timer runs. This keeps ONE PowerShell alive that
 // compiles once and prints the foreground window as a JSON line each second:
-//   { exe, title, cls, fullscreen }
+//   { exe, title, cls, fullscreen, awake }
 // "Fullscreen" = covers its whole monitor and is not merely maximized (a
 // maximized window spills past an auto-hidden taskbar too).
+// "Awake" = a program keeps the display on, as video players do while something plays.
 // Callers read the latest sample (get()); the overlay listens for fullscreen
 // changes (onFullscreen) so it can step aside for games, videos and slides.
 //
@@ -40,6 +41,7 @@ public class AdretProbe {
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
   [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+  [DllImport("powrprof.dll")] public static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize, out uint output, uint outputSize);
 }
 "@
 Add-Type -TypeDefinition $sig -Language CSharp
@@ -74,7 +76,9 @@ while ($true) {
     }
     if ($names.Count -gt 300) { $names.Clear() }
   }
-  [Console]::Out.WriteLine((@{ hwnd = $h.ToInt64().ToString(); exe = $exe; title = $title; cls = $cls; fullscreen = $full } | ConvertTo-Json -Compress))
+  $state = [uint32]0
+  $awake = ([AdretProbe]::CallNtPowerInformation(16, [IntPtr]::Zero, 0, [ref]$state, 4) -eq 0) -and (($state -band 2) -ne 0)
+  [Console]::Out.WriteLine((@{ hwnd = $h.ToInt64().ToString(); exe = $exe; title = $title; cls = $cls; fullscreen = $full; awake = $awake } | ConvertTo-Json -Compress))
   [Console]::Out.Flush()
   Start-Sleep -Milliseconds ${INTERVAL_MS}
 }
@@ -116,7 +120,7 @@ function start() {
     let s;
     try { s = JSON.parse(line); } catch { return; }
     failures = 0;
-    latest = { hwnd: s.hwnd, exe: s.exe || "", title: s.title || "", cls: s.cls || "", fullscreen: !!s.fullscreen };
+    latest = { hwnd: s.hwnd, exe: s.exe || "", title: s.title || "", cls: s.cls || "", fullscreen: !!s.fullscreen, awake: !!s.awake };
     latestAt = Date.now();
     if (latest.fullscreen !== lastFullscreen) {
       lastFullscreen = latest.fullscreen;

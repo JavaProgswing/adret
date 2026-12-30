@@ -124,4 +124,7 @@ function tips() {
   }).filter(Boolean).slice(0, 3);
 }
 
-module.exports = { shape, shapeAll, patchFrom, adopt, stamp, tips, toPhone, finishedAt };
+/** The id the phone knows a saved task by. */
+const idFor = (id) => phoneIds().get(Number(id)) || `desktop-task-${id}`;
+
+module.exports = { idFor, shape, shapeAll, patchFrom, adopt, stamp, tips, toPhone, finishedAt };

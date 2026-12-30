@@ -287,6 +287,12 @@ function dayForSync(now = new Date()) {
     out.contests = require("./contests.cjs").upcoming(+now).slice(0, 5)
       .map((c) => ({ id: c.id, title: c.name, start: new Date(c.start).toISOString(), url: c.url }));
   } catch { /* no contest list yet */ }
+  // Classes, events and planned blocks of today and tomorrow. Contests have their own list.
+  try {
+    const plan = require("./day-plan.cjs"), { iso, plus } = require("./repeat.cjs"), { idFor } = require("./phone-tasks.cjs");
+    out.blocks = [iso(now), plus(iso(now), 1)].flatMap((date) => plan.agenda(date).filter((x) => x.kind !== "contest")
+      .map((x) => ({ date, title: x.title, kind: x.kind, detail: x.task_id || x.detail === "Event" ? "" : x.detail, start: plan.clock(x.start), end: plan.clock(x.end), task_id: x.task_id ? idFor(x.task_id) : null, done: !!x.done })));
+  } catch { out.blocks = []; }
   try { out.tips = require("./phone-tasks.cjs").tips(); } catch { out.tips = []; }
   try { out.lists = db.taskLists().map((l) => ({ name: l.name, hue: l.hue ?? null })); } catch { out.lists = []; }
   return out;

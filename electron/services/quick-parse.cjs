@@ -18,9 +18,7 @@ function task(raw,now=new Date()){
   if(/\slc(?=\s)/i.test(rest))out.category='DSA';
   take(LENGTH,m=>{out.minutes=Math.min(480,/^h/i.test(m[3])?m[2]*60:+m[2])||null;});
   let title=rest.trim();
-  // "Sat scores" and "sun cream" are not dates; "due sat" and "saturday" are.
-  const shortDay=/(?:^|\s)(mon|tue|wed|thu|fri|sat|sun)(?=\s|$)/i.test(title)&&!/\b(?:due|by|on|this|next|every)\s+(?:mon|tue|wed|thu|fri|sat|sun)\b/i.test(title);
-  if(!out.due&&title&&!shortDay){
+  if(!out.due&&title){
     const read=actions.propose('add task '+title,now);
     if(read?.title&&read.due){title=read.title;out.due=read.due.length===10?read.due:new Date(read.due).toISOString();}
   }

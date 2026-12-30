@@ -28,6 +28,15 @@ test('a site is judged by its own name, not by words in a headline',()=>{
   assert.equal(pages.site('What is this : r/IndianGaming').name,'Reddit');
 });
 
+test('a feed in a private window or behind a sign-in page is still that feed',()=>{
+  const judge=tracker();
+  for(const t of ['Instagram - Google Chrome (Incognito)','Instagram - [InPrivate] - Microsoft\u200b Edge','Instagram \u2014 Mozilla Firefox Private Browsing','Instagram - Brave (Private)','Log in \u2022 Instagram - Brave','Hades on Steam - Brave','Game - Roblox - Brave','WhatsApp - Brave','Live scores | Cricbuzz.com - Brave'])
+    assert.equal(judge('brave.exe',t),'distraction',t);
+  for(const t of ['Sign in - Google Accounts - Brave','Inbox - Gmail - Brave','New Incognito tab - Google Chrome (Incognito)','Two Sum - LeetCode - Google Chrome (Incognito)','Untitled Diagram - draw.io - Brave','How steam engines work - Brave'])
+    assert.notEqual(judge('chrome.exe',t),'distraction',t);
+  assert.equal(tracker(null,{'activity.overrides.brave':'productive'})('brave.exe','Quora - Brave'),'distraction','calling the browser work does not cover its feeds');
+});
+
 test('study words count as whole ideas, not as pieces of other words',()=>{
   for(const t of ['Rust in 100 seconds - tutorial - YouTube','React hooks explained - YouTube','MRI reconstruction - YouTube','Self-attention from scratch - YouTube','Maths for ML - YouTube'])assert(pages.study(t),t);
   for(const t of ['I react to old videos - YouTube','Of course he won - YouTube','Transformers trailer - YouTube','Nerf war - YouTube','Rust raid base - YouTube','Minecraft Java Edition speedrun - YouTube','Amrit live - YouTube'])assert(!pages.study(t),t);

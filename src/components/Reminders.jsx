@@ -13,7 +13,7 @@ const local=value=>{const d=new Date(value);return new Date(+d-d.getTimezoneOffs
 // What can be announced, in the groups people look for it.
 const prefGroups=[
  ['Tasks',[['personal','My reminders'],['deadline','Task deadlines'],['project','Project deadlines'],['followup','Network follow-ups']]],
- ['Study',[['class','Classes'],['practice','Practice reviews'],['contest','Coding contests']]],
+ ['Study',[['class','Classes and time blocks'],['practice','Practice reviews'],['contest','Coding contests']]],
  ['Focus',[['timer','Timers'],['accountability','Work and focus checks'],['limits','Daily app limits']]],
  ['Every day',[['morning','Morning brief'],['evening','Evening review'],['journal','Journal'],['streak','Habit streaks'],['health','Health']]]
 ];

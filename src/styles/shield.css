@@ -2,6 +2,9 @@
 .app .shield-page{display:grid;gap:18px;margin-bottom:36px}
 .app .shield-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px}
 .app .shield-head h2{margin:0;font-size:17px;font-weight:600}
+.app .held{display:contents}
+.app .held>.shield-fixed{margin:0 0 10px}
+.app .held:disabled :is(.set-row,.cat-add,.pick-chips){opacity:.55}
 .app .shield-fixed{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--text-dim)}
 .app .shield-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .app .shield-modes label{position:relative;display:grid;grid-template-rows:auto auto 1fr;gap:3px;padding:14px 14px 16px;border-radius:14px;background:var(--bg-elev);border:1.5px solid var(--border);cursor:pointer;transition:border-color .18s,transform .18s,background-color .18s}

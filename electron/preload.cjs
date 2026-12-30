@@ -116,6 +116,7 @@ contextBridge.exposeInMainWorld("adret", {
     delete: (id) => invoke("tasks:delete", id),
     toggle: (id) => invoke("tasks:toggle", id),
     habitStreak: (id) => invoke("tasks:habitStreak", id),
+    read: (text) => invoke("tasks:read", text),
     habitStreaksFor: (ids) => invoke("tasks:habitStreaksFor", ids),
     today: () => invoke("tasks:today"),
     upcoming: (days) => invoke("tasks:upcoming", days),
@@ -256,7 +257,6 @@ contextBridge.exposeInMainWorld("adret", {
   },
   zen: {
     active: () => invoke("zen:active"),
-    puzzle: (input) => invoke("zen:puzzle", input),
     onUpdate: (h) => on("zen:update", h),
     onViolation: (h) => on("zen:violation", h),
   },
@@ -279,12 +279,11 @@ contextBridge.exposeInMainWorld("adret", {
     history: () => invoke("recall:history"),
     page: (at) => invoke("recall:page", at),
     one: (id) => invoke("recall:one", id),
+    again: (id) => invoke("recall:again", id),
     blocks: (list) => invoke("recall:blocks", list),
     clean: (what) => invoke("recall:clean", what),
     // Fires when a focus-guard session wraps with a post-task review.
     onReview: (h) => on("recall:review", h),
-    // P7: fires on each periodic Zen check-in with the on-track/drifted verdict.
-    onCheckin: (h) => on("recall:checkin", h),
   },
   overlay: {
     // Transparent always-on-top focus HUD (task timer + per-task time).

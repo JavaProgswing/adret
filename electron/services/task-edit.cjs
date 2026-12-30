@@ -103,7 +103,17 @@ function propose(raw,now=new Date(),timer=db.getActiveTimer?.()){
   if(/^(?:spread|space|even) (?:out )?/i.test(text)){
     found=target(text.replace(/^(?:spread|space|even) (?:out )?/i,'').replace(/\s+(?:across|over|out|through)\b.*$/i,'')||'overdue tasks',now,timer);
     const days=require('./suggest.cjs').freeDays(found?.tasks||[],now);
-    return found&&plan('move',{...found,all:true},t=>days.get(t.id)&&({deadline:when.apply(t.deadline,{date:days.get(t.id)},now)}),w=>'Spread '+w+' over the next days')||[];
+    return found&&plan('move',{...found,all:true},t=>days.get(t.id)&&({deadline:when.apply(t.deadline,{date:days.get(t.id)},now)}),(w,c)=>w[0]==='“'?'Move '+w+' to '+c.to:'Spread '+w+' over the next days')||[];
+  }
+  // "reschedule overdue tasks" names no day, so each one gets a day with room.
+  if(/^(?:reschedule|spread out|re-?plan|sort out|fix)\s+(?:all )?(?:my |the )?(?:overdue|late|missed)(?: tasks?| stuff| work| ones)?$/i.test(text))return propose('spread overdue tasks',now,timer);
+  // "add tasks: read chapter 4, solve 3 problems, call mom"
+  if((m=text.match(/^(?:add|create|make)\s+(?:these |the following |some |\d+ )?(?:tasks|to-?dos)\s*:?\s+(.+)$/i))||(m=text.match(/^(?:tasks|to-?dos):\s*(.+)$/i))){
+    const add=m[1].split(/\s*(?:[,;\n]|\band then\b)\s*(?:and\s+)?/).map(tidy).filter(Boolean).slice(0,12).map(line=>{
+      const at=when.readTitle(line,now),title=tidy((at?.date?at.rest:line).replace(/\s+(?:due|by|on|at|for|before)$/i,''));
+      return title&&{title:title[0].toUpperCase()+title.slice(1,180),deadline:at?.date?at.time?new Date(at.date+'T'+at.time).toISOString():at.date:null};
+    }).filter(Boolean);
+    if(add.length)return [{kind:'edit',op:'add',label:'Add '+add.length+' task'+(add.length===1?'':'s'),changes:[],add,sure:true}];
   }
   if((m=text.match(/^rename\s+(.+?)\s+(?:to|as|into)\s+(.+)$/i))&&(found=target(m[1],now,timer))){
     const title=tidy(m[2]);return plan('rename',{...found,all:false},()=>({title:title[0].toUpperCase()===title[0]?title:title[0].toUpperCase()+title.slice(1)}),(w,c)=>'Rename to “'+c.to+'”')||[];
@@ -120,7 +130,14 @@ function propose(raw,now=new Date(),timer=db.getActiveTimer?.()){
   }
   if((m=text.match(/^(?:delete|remove|drop|cancel|get rid of)\s+(.+)$/i))&&(found=target(m[1],now,timer)))
     return plan('delete',found,()=>({delete:true}),w=>'Delete '+w)||[];
-  if((m=text.match(/^(?:(?:i(?:'ve| have)? )?(?:finished|completed|done(?: with)?|did)|finish|complete|tick(?: off)?|check off)\s+(.+)$/i))||(m=text.match(/^mark\s+(.+?)\s+(?:as )?(?:done|completed?|finished)$/i)))
+  // "finish the lab report by friday" sets its day. It does not tick it off.
+  if((m=text.match(/^(?:finish|complete|submit|do|hand in|turn in)\s+(.+)\s+(?:by|before|on|due|until)\s+(.+)$/i))){
+    const at=when.read(m[2],now);
+    if(at)return tidy(at.rest)||!(found=target(m[1],now,timer))?[]:plan('move',found,t=>({deadline:when.apply(t.deadline,at,now)}),(w,c)=>'Move '+w+' to '+dueText(c.patch.deadline))||[];
+  }
+  if((m=text.match(/^(.+?)\s+(?:is|are|'s) (?:all )?(?:done|finished|completed?|submitted)(?: now)?$/i))&&(found=target(m[1],now,timer)))
+    return plan('done',found,()=>({done:true}),w=>'Mark '+w+' done')||[];
+  if((m=text.match(/^(?:(?:i(?:'ve| have)? )?(?:just )?(?:finished|submitted|handed in|turned in|completed|done(?: with)?|did)|finish|complete|tick(?: off)?|check off)\s+(.+)$/i))||(m=text.match(/^mark\s+(.+?)\s+(?:as )?(?:done|completed?|finished)$/i)))
     if((found=target(m[1],now,timer)))return plan('done',found,()=>({done:true}),w=>'Mark '+w+' done')||[];
   if((m=text.match(/^(?:make|set|mark|change)?\s*(?:the )?(?:priority (?:of|for|on) )?(.+?)\s+(?:to |as |is )?(?:a )?(?:p([1-5])|(urgent|critical|highest|top|high|important|medium|normal|low|lowest|someday)(?: priority)?)$/i))
     &&/^(?:make|set|mark|change|priority)\b/i.test(text)&&(found=target(m[1].replace(/\s+priority$/i,''),now,timer))){

@@ -33,6 +33,8 @@ data class LiveBlock(
     val inReach: Boolean = true,
 ) {
     val guarded get() = mode == "relaxed" || mode == "strict" || mode == "locked"
+    /** Ending it needs a second question. */
+    val asks get() = locked || (onPc && guarded) || !inReach
     fun left(now: Long = System.currentTimeMillis()) = (endsAt - now).coerceAtLeast(0)
 }
 
@@ -76,21 +78,33 @@ object FocusDesk {
     @Volatile var ending: (() -> Unit)? = null
 
     fun live(context: Context): LiveBlock? = PhoneFocus(context).running?.let {
-        LiveBlock(false, it.isBreak, it.title, it.startedAt, it.endsAt, it.minutes, canBreak = !it.isBreak)
+        LiveBlock(false, it.isBreak, it.title, it.startedAt, it.endsAt, it.minutes,
+            mode = if (it.isBreak || it.mode == "relaxed") "timer" else it.mode, locked = it.mode == "locked", canBreak = !it.isBreak && it.mode != "locked")
     }
 
     // ── on this phone ────────────────────────────────────────────────────────
     fun start(context: Context, title: String, minutes: Int) { PhoneFocus(context).start(title, minutes); follow(context) }
 
-    fun act(context: Context, action: String): Int {
+    fun act(context: Context, action: String, minutes: Int = 5): Int {
         val focus = PhoneFocus(context)
         var logged = 0
         when (action) {
-            EXTEND -> focus.extend(5)
+            EXTEND -> focus.extend(minutes)
             BREAK -> focus.takeBreak(5)
             RESUME -> focus.resume()
-            STOP -> { logged = focus.finish(focus.running?.remainingMs() == 0L); focus.forgetPaused() }
+            // A locked block ends by the clock, or by an emergency stop, which unlocks it first.
+            STOP -> if (focus.running?.mode != "locked" || focus.running?.remainingMs() == 0L) { logged = focus.finish(focus.running?.remainingMs() == 0L); focus.forgetPaused() }
         }
+        follow(context)
+        return logged
+    }
+
+    /** Ends a locked block of this phone. False when today's emergency stops are used up. */
+    fun emergencyStop(context: Context): Int? {
+        if (!FocusLock.spendStop(context)) return null
+        val focus = PhoneFocus(context)
+        val logged = focus.finish(false)
+        focus.forgetPaused()
         follow(context)
         return logged
     }
@@ -126,6 +140,8 @@ object FocusDesk {
     suspend fun publish(context: Context) {
         val client = AdretApiClient.forStore(context, AdretStore(context))
         val block = live(context)?.takeIf { !it.isBreak }
+        // Ending something here must not end what the PC has said about its own block since.
+        if (block == null && runCatching { client.focus() }.getOrNull()?.let { it.active && it.mode != "phone" } == true) { runCatching { PhoneFocus(context).sync(client) }; return }
         runCatching { client.setFocus(block != null, block?.title, block?.let { Instant.ofEpochMilli(it.endsAt).toString() }) }
         runCatching { PhoneFocus(context).sync(client) }
     }
@@ -176,7 +192,7 @@ object FocusDesk {
             b.addAction(button(context, "5 more min", EXTEND, block.onPc, 7440))
             if (block.isBreak) b.addAction(button(context, "Back to work", RESUME, block.onPc, 7441))
             else if (block.canBreak) b.addAction(button(context, "Break", BREAK, block.onPc, 7442))
-            if (!block.guarded) b.addAction(button(context, if (block.isBreak) "End" else "Finish", STOP, block.onPc, 7443))
+            if (!block.asks) b.addAction(button(context, if (block.isBreak) "End" else "Finish", STOP, block.onPc, 7443))
         }
         notices(context).notify(LIVE_ID, b.build())
     }
@@ -254,7 +270,8 @@ class FocusTile : TileService() {
     }
 
     override fun onClick() {
-        if (FocusDesk.live(this) == null) {
+        // A locked block on the PC is not replaced by one that only reminds.
+        if (FocusDesk.live(this) == null && FocusLock.onPc(this) == 0L) {
             FocusDesk.start(this, "Focus", PhoneFocus(this).lastMinutes)
             draw()
             CoroutineScope(Dispatchers.IO).launch { FocusDesk.publish(applicationContext) }

@@ -32,9 +32,8 @@ class ActivityTab(private val a: MainActivity) {
     private var numbers: LinearLayout? = null
     private var points: LinearLayout? = null
     private var phone: LinearLayout? = null
-    private var recapBox: LinearLayout? = null
-    private var recapLive: TextView? = null
-    private var recapClear: View? = null
+    private val recaps = Recaps(a)
+    fun loadRecaps() = recaps.load()
 
     fun build(): LinearLayout = a.tabColumn {
         with(a) {
@@ -58,11 +57,7 @@ class ActivityTab(private val a: MainActivity) {
                     val mode = label("", 13f, muted, false)
                     addView(linkRow("Protection on your PC", mode, "shield") { openShield { mode.text = shieldName(it) } })
                     scope.launch { runCatching { pc("shield/state") }.onSuccess { mode.text = shieldName(it.optString("mode")) } }
-                    val recaps = fold("activity.recaps", "Recaps", list = true)
-                    recapLive = label("", 13.5f, accent, true).apply { visibility = View.GONE; setPadding(dp(4), dp(4), 0, dp(8)) }.also { recaps.body.addView(it) }
-                    recapBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }.also { recaps.body.addView(it) }
-                    recapClear = linkText("Delete all recaps", muted) { confirmClear() }.apply { visibility = View.GONE; setPadding(dp(4), dp(12), 0, dp(12)) }.also { recaps.body.addView(it) }
-                    addView(recaps.view)
+                    addView(fold("activity.recaps", "Recaps", list = true).also { recaps.attach(it) }.view)
                 }
             }
             page("Days") { days.attach(this) }
@@ -82,74 +77,6 @@ class ActivityTab(private val a: MainActivity) {
         val row = progress()?.optJSONObject("streaks")?.optJSONObject("focus")?.optInt("current") ?: 0
         val week = maxOf(days.minutesWeek, today)
         if (week > 0) box.addView(stats(fmtMins(today) to "Today", fmtMins(week) to "7 days", "$row" to if (row == 1) "Day in a row" else "Days in a row"))
-    }
-
-    // ── recaps ───────────────────────────────────────────────────────────────
-    fun loadRecaps() {
-        val box = recapBox ?: return
-        if (a.unlinked) return
-        if (box.childCount == 0) box.addView(a.label("Loading…", 14f, a.faint, false).apply { setPadding(a.dp(4), a.dp(8), 0, a.dp(8)) })
-        a.scope.launch {
-            val live = runCatching { a.client().recallLive() }.getOrNull()
-            recapLive?.apply {
-                visibility = if (live?.active == true) View.VISIBLE else View.GONE
-                text = "Recording on your PC" + live?.task?.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
-            }
-        }
-        a.scope.launch {
-            val rows = runCatching { a.client().recall(30) }.getOrNull()
-            recapClear?.visibility = if (rows.isNullOrEmpty()) View.GONE else View.VISIBLE
-            box.removeAllViews()
-            when {
-                rows == null -> box.addView(a.awayRow("Recaps can't be loaded right now.") { loadRecaps() })
-                rows.isEmpty() -> box.addView(a.label("No recaps yet", 14f, a.muted, false).apply { setPadding(a.dp(4), a.dp(8), 0, a.dp(8)) })
-                else -> showRecaps(box, rows, 5)
-            }
-        }
-    }
-
-    private fun showRecaps(box: LinearLayout, rows: List<RecallRecap>, count: Int): Unit = with(a) {
-        box.removeAllViews()
-        box.addView(group { rows.take(count).forEach { addView(recap(it)) } })
-        if (rows.size > count) box.addView(linkText("${rows.size - count} older") { showRecaps(box, rows, rows.size) }.apply { setPadding(dp(4), dp(12), 0, dp(12)) })
-    }
-
-    private fun recap(r: RecallRecap): LinearLayout = with(a) {
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(12), 0, dp(12))
-            val failed = r.summary.startsWith("Summary failed")
-            val span = listOfNotNull(r.startedAt, r.endedAt).joinToString(" to ") { shortTime(it) }
-            addView(label("${prettyDay(r.date)}, $span", 13f, faint, false))
-            val words = label(if (failed) "No summary. The AI model on your PC could not run." else r.summary, 14.5f, if (failed) muted else textColor, false).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(3), 0, 0) }
-            addView(words)
-            setOnClickListener { hapticTap(this); words.maxLines = if (words.maxLines == 2) Int.MAX_VALUE else 2 }
-            if (r.frames.isNotEmpty()) { addView(space(10)); addView(pictures(r.frames)) }
-            r.transcript?.takeIf { it.isNotBlank() }?.let { said ->
-                val body = label(said, 13f, muted, false).apply { visibility = View.GONE; setPadding(0, 0, 0, dp(4)) }
-                addView(linkText("Transcript") { v -> val open = body.visibility == View.GONE; body.visibility = if (open) View.VISIBLE else View.GONE; (v as TextView).text = if (open) "Hide transcript" else "Transcript" })
-                addView(body)
-            }
-        }
-    }
-
-    private fun pictures(frames: List<RecallFrame>) = with(a) {
-        android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(LinearLayout(context).apply {
-                frames.forEach { f ->
-                    val picture = runCatching { android.util.Base64.decode(f.b64, android.util.Base64.DEFAULT).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() ?: return@forEach
-                    addView(ImageView(context).apply { setImageBitmap(picture); scaleType = ImageView.ScaleType.CENTER_CROP; background = rounded(panel2, dp(10), Color.TRANSPARENT); clipToOutline = true }, LinearLayout.LayoutParams(dp(150), dp(94)).also { it.marginEnd = dp(8) })
-                }
-            })
-        }
-    }
-
-    private fun confirmClear(): Unit = with(a) {
-        if (store.token.isNullOrBlank()) { statusText.text = "Pair first to manage recaps."; return@with }
-        android.app.AlertDialog.Builder(this).setTitle("Delete all recaps?").setMessage("They are deleted on your PC too, and can't be brought back.")
-            .setPositiveButton("Delete") { _, _ -> runTask("Deleting recaps…") { client().clearRecalls(); loadRecaps(); statusText.text = "All recaps deleted." } }
-            .setNegativeButton("Cancel", null).show()
     }
 
     // ── this phone ───────────────────────────────────────────────────────────
@@ -293,6 +220,8 @@ class ActivityTab(private val a: MainActivity) {
         val now = store.categoryOverrides[pkg]
         val sheet = openSheet(name)
         sheet.head.addView(label(name, 17f, textColor, true).apply { setPadding(0, dp(4), 0, dp(10)) })
+        val locked = FocusLock.until(this)
+        if (locked > 0) sheet.head.addView(lockedLine(locked))
         fun use(said: String, change: () -> Unit) { change(); sheet.close(); statusText.text = said; loadPhone(true) }
         val picked = now ?: WellbeingReader.categoryFor(pkg)
         sheet.body.addView(LinearLayout(this).apply {
@@ -318,6 +247,7 @@ class ActivityTab(private val a: MainActivity) {
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             if (now != null) addView(linkText("Sort it for me", muted) { use("$name is sorted automatically again.") { store.setCategoryOverride(pkg, null) } })
         })
+        if (locked > 0) { hold(sheet.body); hold(sheet.foot) }
         sheet.show()
     }
 

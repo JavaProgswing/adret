@@ -31,6 +31,9 @@ internal fun MainActivity.openSearch() {
     var thread: String? = null
     var remote: Pair<String, List<Change>> = "" to emptyList()
     var canPlan = false
+    var slot: JSONObject? = null
+    var planFor: String? = null
+    var nextAsk: (String) -> Unit = {}
 
     fun row(id: String, kind: String, title: String, detail: String, action: String? = null, hue: Float? = null, run: () -> Unit) {
         results.addView(LinearLayout(this).apply {
@@ -109,8 +112,33 @@ internal fun MainActivity.openSearch() {
         }
     }
 
-    fun ask(text: String) = pc("ask", JSONObject().put("text", text).apply { thread?.let { put("thread", it) } }, "Asking your PC…") { json ->
+    /** A receipt with a way back, for what went into the schedule. */
+    fun saved(json: JSONObject) {
+        sheet.close()
+        takeBlocks(json)
+        if (json.has("tasks")) takeTasks(json)
+        val ids = json.optJSONArray("ids")
+        cheers.show(json.optString("label"), tone = accent, undo = if (ids == null) null else ({
+            scope.launch { withContext(Dispatchers.IO) { runCatching { lanLink.desk("plan/undo", JSONObject().put("ids", ids)) } }.onSuccess { takeBlocks(it) } }
+        }))
+    }
+
+    /** What an answer proposed: a day, a change, a timer, a task to open, or one thing to save. */
+    fun offer(d: JSONObject, reply: String) {
+        val title = d.optString("title")
+        when (d.optString("kind")) {
+            "plan" -> { sheet.close(); openDayPlan(d.optString("date")) }
+            "edit" -> preview(Change(d.optString("label"), d.optString("note"), d.optJSONArray("changes") ?: JSONArray(), d.optJSONArray("add") ?: JSONArray()))
+            "timer" -> row("offer", "timer", title, "${d.optInt("minutes")} min", "Start") { sheet.close(); startFocusOn(title, d.optInt("minutes", 25)) }
+            "open" -> tasks.firstOrNull { it.id == d.optString("id") }?.let { t -> row("offer", "task", t.title, "Break it into steps there", "Open") { sheet.close(); openTaskSheet(t) } }
+            "do" -> row("offer", d.optString("tile"), title, d.optString("detail"), d.optString("action").ifBlank { "Add" }) { pc("do", JSONObject().put("reply", reply), "Saving…") { saved(it) } }
+            else -> results.addView(label("That one is done on your PC.", 14f, muted, false).apply { setPadding(0, dp(16), 0, dp(16)) })
+        }
+    }
+
+    fun ask(text: String): Unit = pc("ask", JSONObject().put("text", text).apply { thread?.let { put("thread", it) } }, "Asking your PC…") { json ->
         thread = json.optString("thread").ifBlank { null }
+        json.optJSONObject("draft")?.let { offer(it, json.optString("reply")); return@pc }
         results.addView(label("", 14.5f, textColor, false).apply {
             this.text = styled(json.optString("text").trim())
             setTextIsSelectable(true)
@@ -118,12 +146,18 @@ internal fun MainActivity.openSearch() {
             setLineSpacing(dp(4).toFloat(), 1f)
             if (Motion.on) { alpha = 0f; animate().alpha(1f).setDuration(260).start() }
         })
+        val next = json.optJSONArray("next")
+        for (i in 0 until (next?.length() ?: 0)) next?.optJSONObject(i)?.let { n ->
+            results.addView(linkText(n.optString("label")) { nextAsk(n.optString("send")) }.apply { setPadding(0, dp(12), 0, dp(12)) })
+        }
     }
+    nextAsk = { ask(it) }
 
     fun draw(text: String) = Motion.redraw(results) {
         results.removeAllViews()
         val open = tasks.filter { it.status != "done" && it.status != "archived" }
         if (text.isBlank()) {
+            if (lanLink.joined && open.isNotEmpty()) row("day", "calendar", "Plan my day", "") { sheet.close(); openDayPlan() }
             open.sortedWith(compareBy({ it.dueAt ?: "9" }, { it.priority ?: 3 })).take(5).forEach { t ->
                 row("t${t.id}", t.icon ?: Kinds.of(t.title, t.courseCode) ?: "task", t.title, t.dueAt?.let { dueLabel(it) }.orEmpty(), hue = t.hue ?: listHue(t.category)) { sheet.close(); openTaskSheet(t) }
             }
@@ -133,6 +167,12 @@ internal fun MainActivity.openSearch() {
         edits.forEachIndexed { i, c ->
             row("e$i", "spark", c.label, c.note, if (c.changes.length() + c.add.length() > 1) "See" else "Apply") { if (c.changes.length() + c.add.length() > 1) preview(c) else apply(c) }
         }
+        val more = TaskText.more(text)
+        val on = focus.open
+        if (more != null && on != null) { row("more", "timer", "$more more minutes", on, "Extend") { sheet.close(); focus.extend(more) }; return@redraw }
+        val fresh = remote.first == text
+        if (fresh) planFor?.let { day -> row("day", "calendar", "Plan the day", "", "See") { sheet.close(); openDayPlan(day) } }
+        if (fresh) slot?.let { s -> row("slot", "calendar", s.optString("title"), s.optString("detail"), "Schedule") { pc("slot", JSONObject().put("text", text), "Saving…") { saved(it) } } }
         val order = if (edits.isEmpty()) TaskText.order(text, tasks) else null
         order?.let { o ->
             val what = if (o.tasks.size == 1) o.tasks[0].title else "${o.tasks.size} tasks"
@@ -155,7 +195,7 @@ internal fun MainActivity.openSearch() {
         }
         val question = text.endsWith("?") || Regex("^(?:what|when|where|why|how|which|who|am i|do i|did i|should i|is|are|explain|summari[sz]e)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
         val read = TaskText.read(text)
-        if (edits.isEmpty() && order == null && !canPlan && !(question && lanLink.joined)) row("add", "task", "Add “${read.title}”", meaning(read), "Add") { if (addTaskFromText(text)) sheet.close() }
+        if (edits.isEmpty() && order == null && !canPlan && !(fresh && (planFor != null || slot != null)) && !(question && lanLink.joined)) row("add", "task", "Add “${read.title}”", meaning(read), "Add") { if (addTaskFromText(text)) sheet.close() }
         if (lanLink.joined) {
             if (canPlan && edits.isEmpty()) row("plan", "calendar", "Change my plan", "Shows the changes first") {
                 pc("read", JSONObject().put("text", text).put("think", true), "Working out a plan…") { json ->
@@ -171,7 +211,7 @@ internal fun MainActivity.openSearch() {
     field.onText { raw ->
         val text = raw.trim()
         asked?.cancel()
-        canPlan = false
+        canPlan = false; slot = null; planFor = null
         draw(text)
         if (lanLink.joined && text.length > 3) asked = scope.launch {
             delay(260)
@@ -179,7 +219,9 @@ internal fun MainActivity.openSearch() {
             if (field.text.toString().trim() != text) return@launch
             remote = text to changes(got)
             canPlan = got.optBoolean("plan")
-            if (remote.second.isNotEmpty() || canPlan) draw(text)
+            slot = got.optJSONObject("slot")
+            planFor = got.optString("day").takeIf { it.length == 10 }
+            if (remote.second.isNotEmpty() || canPlan || slot != null || planFor != null) draw(text)
         }
     }
     field.setOnEditorActionListener { _, _, _ -> (results.getChildAt(0))?.takeIf { field.text.isNotBlank() }?.performClick(); true }

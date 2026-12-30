@@ -1679,22 +1679,6 @@ button.xsmall:hover { border-color: var(--accent-soft); color: var(--text); }
   }
 }
 
-.task-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 4px 8px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
-}
-.task-group-label {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
 /* ═══════════════════════════════════════════════════════════════════════
    Merge & Clean People Modal
    ═══════════════════════════════════════════════════════════════════════ */

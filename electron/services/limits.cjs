@@ -65,7 +65,7 @@ function save(input={},now=Date.now()){
 function trade(theirs={},{now=Date.now(),changed}={}){
   const mine=config(now),at=Number(theirs.at)||0;
   // A clock that runs ahead must not win for good.
-  if(at>mine.at&&at<now+10*60e3){
+  if(at>mine.at&&at<now+10*60e3&&!require('./lock.cjs').until()){
     const pick=from=>Object.fromEntries(GROUPS.filter(g=>Object.hasOwn(from||{},g.key)&&valid(from[g.key])).map(g=>[g.key,from[g.key]]));
     const next=/^\d{4}-\d\d-\d\d$/.test(theirs.next?.from||'')?pick(theirs.next.limits):{};
     db.setSetting('limits.config',JSON.stringify({enabled:theirs.enabled!==false,puzzle:theirs.puzzle!==false,limits:{...mine.limits,...pick(theirs.limits)},next:Object.keys(next).length?{from:theirs.next.from,limits:next}:null,at}));
@@ -97,7 +97,6 @@ function classify(fg){
     for(const [group,re] of Object.entries(NATIVE))if(re.test(app))return group;
     return null;
   }
-  if(require('./attention.cjs').topic({exe:app,title})==='Window title hidden')return null;
   const at=pages.site(title);
   if(!at||!GROUPS.some(g=>g.key===at.group))return null;
   if(at.group==='video'&&(pages.study(title)||allowed(pages.strip(title))))return null;

@@ -13,7 +13,10 @@ How each part works, and how to set up the optional ones. For an overview see th
 - One **suggestion** may appear above the list, such as moving overdue tasks to days with room or starting something due today. **Not now** hides it for a while. **Settings > Focus > Planning reminders** turns suggestions off.
 - The timer has Focus, Break and Leisure. Pick what to work on and a length, then start.
 - A contest appears at the top the day before it starts.
-- **Recap** under the timer's Options writes a short summary of each focus block when it ends. It looks at the screen once a minute, never at private windows, and is off until you turn it on. **Time & focus > Session history** keeps them: open one to see its pictures, the apps in front and the whole text.
+- **Recap** under the timer's Options writes down each focus block when it ends: how long you were on the task, off it and away, what you worked on, the pages in order and where to go on. It looks at the screen once a minute, never at private windows, and is off until you turn it on.
+  - The text on those pictures is read on this PC, and the local model may only write about what was read there. Without a model you still get the pages and times.
+  - *On track* or *Drifted* comes from the apps and sites that were in front, not from the model. A video you watch counts as being there.
+  - **Time & focus > Session history** keeps them. **Write again** redoes an older one from its pictures. On the phone they are under **Activity > Focus > Recaps**.
 - Steps skipped at the first start wait on Today under **Finish setting up**.
 - The **picture** follows the time of day and moves along with your points. It fits the day: a contest, something due, a day off, the season or a holiday. Double-click the picture to look through them. **Settings > Appearance > Scenery** picks one, sets one per weekday, adds your own days such as a birthday, and changes the weather.
 - **Weather**: turn it on in **Settings > Appearance > Scenery**, for where this PC is or for a city you type. Today then shows the temperature, and the picture follows the real sky, sunrise and sunset. Click it for the next hours, rain, UV and air quality. It is a forecast for an area of about 10 km, not a measurement at your window, so a shower nearby can show up or be missed. The phone has its own place, under **Settings > Weather**.
@@ -21,9 +24,11 @@ How each part works, and how to set up the optional ones. For an overview see th
 
 ## Planner
 
-- **Tasks**: type in the box to add one. Click a task to change its date, time, list, repeat, length, reminder, steps, notes, icon and colour. **Suggest steps** drafts steps with the local model. **Lists** renames, recolours, reorders and adds lists.
-- **Habits** repeat daily or on chosen days and keep a streak. **Interests** collects ideas for later.
+- **Tasks**: type in the box to add one. A date, length or priority in it is read as you type: `lab report friday 1h p1`. The list is grouped by date, and a task can be dragged to Today, Tomorrow or No date. Click one to change its date, time, list, repeat, length, reminder, steps, notes, icon and colour. **Suggest steps** drafts steps with the local model. **Lists** renames, recolours, reorders and adds lists.
+- **Habits** repeat daily or on chosen days and show the last week and the streak. **Interests** collects ideas for later.
 - **Schedule** shows seven days as a **Week** grid or an **Agenda**. **Add** makes a time block or a deadline. The menu beside it has **Hours and time off**, for when you want to work and which days are free, and **Import from a picture**, which reads a photo of your timetable with a local vision model and lets you correct every row before it is added.
+
+- **Plan my day**, in the Assistant's **Actions** menu, in search or on the phone, fits your open tasks between classes, events and breaks. What is due at an hour is placed before that hour. Leave out what you do not want, then **Add to schedule**. When a block begins, a notification offers to start its timer.
 
 LeetCode and Codeforces contests are added for you with a **Register** link. Rounds only for Division 1 are left out.
 
@@ -32,11 +37,13 @@ LeetCode and Codeforces contests are added for you with a **Register** link. Rou
 - **Timer** and **Session history**: what you timed today and before. **Add past time** logs work you did without a timer. Use the arrows or pick a date to see any saved day. Sessions are a row of cards: rest the mouse on one to open it, or click to keep it open. **Where focus went** below shows what took the most time, with **Start again** on each.
 - **App activity**: active time by hour, app and topic. See a day, a week, a month, three months or a year, and step back as far as Adret has been running. After a few minutes without input, time counts as idle. **Settings > Activity > App categories** sets which apps count as work.
 - **Protection > Daily limits**: games, social feeds, video and films. When time runs out, Adret covers the screen. Lower limits apply now and higher ones from tomorrow. You get two 10-minute extensions a day, each after a short puzzle you can turn off. The PC and a linked phone share one set of limits, and each counts its own minutes.
-- **Protection** applies to every focus timer. *Off* blocks nothing, *Remind* sends a notification, *Block* covers the app, and *Lock* also keeps the timer from being stopped. **Emergency stop** ends a locked timer, twice a day.
+- **Protection** applies to every focus timer. *Off* blocks nothing, *Remind* sends a notification, *Block* covers the screen, and *Lock* also keeps the timer from being stopped. **Emergency stop** ends a locked timer, twice a day.
+  - While a block is locked, so is everything that could loosen it: protection and its lists, daily limits, app categories, tracking, reminders, restoring a backup and quitting Adret. The page says until when, and a linked phone locks the same things.
   - **Block distractions** covers social feeds, video, games and anything you add. **Allow only my apps** blocks everything else. Study videos and coursework stay open.
   - Adret checks the app in front every two seconds, by program name and window title. AI does not decide what is blocked.
   - After a distraction it checks every second and reminds you sooner, also once you are back. Five steady minutes on the task end that.
-  - In a browser it judges the site, not the browser. Blocking YouTube leaves your other tabs open, and a puzzle opens that one site for five minutes. With *Remind*, **It's for this** keeps a site open until the block ends.
+  - In a browser it judges the site, not the browser, also in private windows. Blocking YouTube covers that page and offers to close it, and your other tabs stay open. With *Block* a puzzle opens that one site for five minutes, with *Lock* nothing does. With *Remind*, **It's for this** keeps a site open until the block ends.
+  - The lock holds you to your own plan. Someone who ends Adret in the Task Manager gets past it.
   - The **Distractions** menu on the timer changes this for one block.
 - **Reminders**: your own reminders, contests, and when Adret may speak up.
 - **Check-ins**: if you stay in another app during a focus block, Adret asks whether you are still on it, on top of that app. While you are using Adret itself, the question appears inside it instead. On task, nothing appears. The phone asks the same with a notification.
@@ -99,7 +106,17 @@ The rings are your last seven days, and a full ring is a day that reached the st
 
 ## Assistant
 
-Ask a question or say what to do, such as "remind me at six" or "start 45 minutes on the compiler assignment". The button beside **Actions** shows what it can read and lets you change the day, notes or model.
+Ask a question or say what to do. The button beside **Actions** shows what it can read and lets you change the day, notes or model.
+
+| Say | To get |
+|---|---|
+| `plan my day`, `plan tomorrow evening` | Your tasks fitted into the free time, to look over and save |
+| `gym tomorrow 7am to 8am`, `meeting friday at 3` | A time block, with a warning when something is there already |
+| `remind me tomorrow at 9 to call the bank` | A reminder |
+| `add tasks: slides, email Sam, read chapter 4` | Several tasks at once |
+| `start 45 minutes on the compiler assignment`, `10 more minutes`, `stop the timer` | The timer |
+| `break down the lab report` | Steps for that task |
+| `how much time is left today`, `when is my next class`, `how much did I focus this week` | An answer from what is saved |
 
 Questions about your tasks, dates and courses are answered from what is saved, without a model. So are questions about your [fitness](#fitness), such as "when am I most stressed", "steps in May against June" or "how did I sleep last night". For anything open, such as "how can I sleep better", the numbers go to the model on this PC and never to a cloud model. **Settings > Assistant > Fitness** turns that off.
 
@@ -214,7 +231,11 @@ Changes made without a connection wait on the phone and are sent when it returns
 
 The plan reaches the phone within 15 minutes, or at once with **Sync now** in the phone's settings. Phone screen time, tasks, notes, alarms and focus blocks come back the same way.
 
-On the phone, swipe a task right to finish it or left to move it to tomorrow, and tap it for dates, steps, list, repeat, length, reminder and look. Every change can be undone. Long-press the app icon to start focus, add a task, search or write in the journal. The search button finds, adds and moves tasks. While the PC is in reach it also answers questions and replans the day.
+On the phone, swipe a task right to finish it or left to move it to tomorrow, and tap it for dates, steps, list, repeat, length, reminder and look. Every change can be undone. Long-press the app icon to start focus, add a task, search or write in the journal. The **+** button adds what fits the page. Hold it to choose: a task, an entry, a note, past time or a focus block.
+
+**Schedule** on Today shows the classes, events and planned tasks still ahead, or tomorrow's once today is over. **Start** begins the block that is on.
+
+The search button finds, adds and moves tasks. While the PC is in reach it also answers questions, plans the day, adds to the schedule and changes the timer.
 
 Hold the picture on Today to choose the scenery. Hold a task to select several, then finish, move, sort or delete them together. **Done** shows finished tasks.
 
@@ -224,13 +245,18 @@ While the PC is in reach, nearby or through your server, the phone also opens:
 - **Journal on your PC**: read and edit past days after you enter the journal passcode. One **Unlock** opens these and what you wrote on the phone. It locks again when you leave the app.
 - **Your days**: focus sessions of any day, time you did not track, and tasks left open. **Add past time** logs work you forgot to time.
 - **Protection on your PC**: what a focus block blocks there.
+- **Recaps**: how each block went, its pages and pictures, and where to go on.
 - **Fitness**: today's plan from your PC, what stands out, and four months of steps, sleep, pulse, stress or work as squares. Slide over them to read a day, tap one to open it. Without a PC it shows what Health Connect has. Alerts come here too when Adret may read in the background.
 
 When the PC is off, the phone says so and keeps showing the last list of notes and days.
 
 **Journal** starts an empty day with a question you can answer by typing or talking. Once unlocked it shows the month, what you wrote on this day before, and every earlier day.
 
-**Activity > Focus** starts a block on the phone or, while it is in reach, on your PC. Add five minutes, take a break, go back to work or finish from there, from Today or from the notification. A **Focus** tile can be added to Android's quick settings. During a strict block, a short puzzle opens a blocked app for five minutes. Locked blocks stay shut.
+**Activity > Focus** starts a block on the phone or, while it is in reach, on your PC. Add five minutes, take a break, go back to work or finish from there, from Today or from the notification. A **Focus** tile can be added to Android's quick settings. During a strict block, a short puzzle opens a blocked app for five minutes.
+
+A locked block keeps blocked apps shut, and with them the settings that could open them: limits, app kinds and the guard itself.
+
+**Sites in browsers**, under **Permissions** in the phone's settings, covers distracting sites in Chrome, Brave, Firefox, Edge, Samsung Internet and others, during a block and once a daily limit is used up. Android asks you to turn it on under Accessibility, because that is the only way to see which site is open. Adret reads the address and not the page, and keeps nothing. Without it, only apps are covered. Android itself can always stop an app or take a permission away, and Adret cannot prevent that.
 
 ## Answer Lens
 
@@ -252,6 +278,7 @@ Everything is stored in `Documents\Adret\adret.sqlite`. If you used the app unde
 - Assistant chats, **About you** and your Gemini key are encrypted with your account on this PC.
 - Fitness data stays in that file and on your phone. The key of a watch is encrypted with your account on this PC.
 - App activity is kept until you clear it in Settings. It holds the app, the times and the window title, which can name the page or file you had open. Titles of private windows, mail, chats, banking and sign-in pages are left out from version 1.40 on. Rows from earlier versions may still have them.
+- A recap keeps its text, the names and headings of the pages, and up to six pictures. **Show recaps on the phone**, on from the start, also keeps the text and four small pictures on your sync server if you use one.
 - Your sync server receives data over HTTPS and stores it unencrypted. When the phone reaches the PC through it, those requests and answers are encrypted between the two. The server passes them on, cannot read them and does not store them. A phone that was linked through the server only, without a code from the PC, relies on the server being honest the first time.
 - The nearby link is not encrypted, so use it on networks you trust. Journal pages you open on the phone are the exception: they are encrypted on the way, which stops someone listening but not someone who can change the traffic.
 
@@ -270,7 +297,7 @@ Adret contacts these services, and only for the reason shown:
 | Spotify | After you connect it | Playback requests |
 | Gemini | After you add a key and choose it | The question, screenshot or text you use it for |
 | Your college's site, such as SRM Academia | After you turn on its plugin and sign in | Your session with that site |
-| Your sync server | After you pair | Tasks, notes, alarms, focus state, phone screen time, and encrypted requests between phone and PC |
+| Your sync server | After you pair | Tasks, notes, alarms, today's and tomorrow's schedule, recaps, focus state, phone screen time, and encrypted requests between phone and PC |
 | Ollama | On your PC | Models with `cloud` in their name send text to ollama.com |
 
 The journal is not sent to any AI unless you allow it in **Settings > AI & privacy**. Entries you write on the phone pass through your sync server on their way to the PC.

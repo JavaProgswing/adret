@@ -41,6 +41,7 @@ data class AdretRoutine(
     val weekWorkLine: String? = null,
     val study: List<AdretSitting> = emptyList(),
     val contests: List<AdretContest> = emptyList(),
+    val blocks: List<AdretBlock> = emptyList(),
     val tips: List<AdretTip> = emptyList(),
     val lists: List<AdretList> = emptyList(),
 )
@@ -386,6 +387,7 @@ class AdretApiClient(
             contests = rows(payload, "contests") { o ->
                 AdretContest(o.optString("id"), o.optString("title"), o.optString("start"), o.optString("url"))
             },
+            blocks = readBlocks(payload?.optJSONObject("day")?.optJSONArray("blocks")),
             tips = rows(payload, "tips") { o ->
                 val changes = o.optJSONArray("changes")
                 val start = o.optJSONObject("start")
@@ -611,6 +613,7 @@ class AdretApiClient(
             weekWorkLine = routine.weekWorkLine,
             study = routine.study,
             contests = routine.contests,
+            blocks = routine.blocks,
         )
     }
 

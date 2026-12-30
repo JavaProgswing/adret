@@ -31,8 +31,14 @@ internal fun MainActivity.menu(anchor: View, rows: List<Pick>) {
             background = rippleRounded(if (pick.on) accentSoft else Color.TRANSPARENT, dp(12), Color.TRANSPARENT)
             // Every title starts at the same place, also where there is no colour to show.
             if (dots) addView(View(context).apply { pick.dot?.let { background = rounded(it, dp(6), if (it == look.bg) border2 else Color.TRANSPARENT) } }, LinearLayout.LayoutParams(dp(12), dp(12)).also { p -> p.marginEnd = dp(12) })
-            addView(label(pick.title, 15f, if (pick.on) accent else textColor, pick.on), LinearLayout.LayoutParams(0, WRAP, 1f))
-            if (pick.detail.isNotBlank()) addView(label(pick.detail, 13.5f, muted, false).apply { setPadding(dp(12), 0, 0, 0) })
+            // A sentence goes under its title; a short value stays beside it.
+            val under = pick.detail.length > 14
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label(pick.title, 15f, if (pick.on) accent else textColor, pick.on))
+                if (under) addView(label(pick.detail, 13f, muted, false).apply { setPadding(0, dp(1), 0, dp(1)) })
+            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (pick.detail.isNotBlank() && !under) addView(label(pick.detail, 13.5f, muted, false).apply { setPadding(dp(12), 0, 0, 0) })
             role(selected = if (pick.on) true else null)
             setOnClickListener { hapticTap(this); window.dismiss(); pick.run() }
         }, LinearLayout.LayoutParams(MATCH, WRAP))

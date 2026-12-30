@@ -687,7 +687,10 @@ function longestRun(rows) {
 function habitStreaksFor(ids) {
   const out = {};
   for (const id of ids || []) {
-    out[id] = habitStreak(id);
+    const week = [];
+    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); week.push(isoDate(d)); }
+    const days = new Set(db.prepare("SELECT date FROM habit_completions WHERE task_id = ? AND date >= ?").all(id, week[0]).map((r) => r.date));
+    out[id] = { ...habitStreak(id), week: week.map((date) => ({ date, done: days.has(date) })) };
   }
   return out;
 }

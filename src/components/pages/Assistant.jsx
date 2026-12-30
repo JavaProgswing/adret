@@ -193,7 +193,7 @@ export default function Assistant({go}) {
       if(!result.ok)throw Error(result.error);
       thread.current=result.threadId;persisted.current=result.saved;
       if(result.warning)setNotice(result.warning);
-      setMessages(rows=>[...rows,{role:'assistant',content:result.content,id:result.replyId,draft:result.draft,model:result.model,provider:result.provider,sources:result.sources}]);
+      setMessages(rows=>[...rows,{role:'assistant',content:result.content,id:result.replyId,draft:result.draft,model:result.model,provider:result.provider,sources:result.sources,next:result.next}]);
     }catch(e){if(revision===generation.current){setError(e.message);setInput(pending.text);setMessages(rows=>rows.slice(0,-1));}}
     finally{if(revision===generation.current){if(work?.pending===pending)work=null;request.current='';setPartial('');setBusy(false);loadHistory();}}
   }
@@ -222,7 +222,7 @@ export default function Assistant({go}) {
       {showHistory&&<ChatRail archive={archive} current={thread.current} busy={busy||acting} onOpen={reopen} onDelete={removeChat} onNew={fresh} fresh={empty&&!input} onClose={()=>showRail(false)}/>}
       <section className="ask-pane" aria-label="Conversation" data-empty={empty||undefined}>
         {empty?<h2>{noteIds.length?'Ask about your notes':'What would you like to do?'}</h2>:<div className="ask-thread">
-          {messages.map(message=>message.role==='user'?(message.scheduled?null:<p key={message.id} className="journal-asked">{recapTitle(message.content)}</p>):<article key={message.id} className="ask-reply">
+          {messages.map((message,n)=>message.role==='user'?(message.scheduled?null:<p key={message.id} className="journal-asked">{recapTitle(message.content)}</p>):<article key={message.id} className="ask-reply">
             {message.draft?<ActionCard message={message} busy={acting||busy} perform={perform} go={go}/>:<>
               <MarkdownBlock text={message.content}/>
               <div className="reply-actions">
@@ -230,15 +230,16 @@ export default function Assistant({go}) {
                 <ReplyTask text={message.content} go={go}/>
                 {message.sources?.length>0&&<Options label="Sources" align="start" width={260}><div className="ask-sources">{message.sources.map(s=><span key={s.label}>{s.label}<small>{s.date||s.count}</small></span>)}</div></Options>}
               </div>
+              {n===messages.length-1&&!busy&&message.next?.length>0&&<div className="ask-next">{message.next.map(x=><button type="button" key={x.send} className="ghost small" onClick={()=>send(x.send)}>{x.label}</button>)}</div>}
             </>}
           </article>)}
-          {busy&&<ReplyProgress text={partial} onCancel={reset}/>}<div ref={bottom}/>
+          {busy&&<ReplyProgress text={partial} onCancel={reset}/>}<div ref={bottom} className="ask-end"/>
         </div>}
         <form className="ask-box" onSubmit={e=>{e.preventDefault();send();}}>
           <textarea ref={composer} rows={1} maxLength={2500} disabled={busy||acting} aria-label="Message" placeholder="Ask a question or say what to do" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send();}}}/>
           <div>
             {prefs?.workspace&&useWorkspace&&!noteIds.length&&<Options align="start" width={200} label="Actions" disabled={busy||acting}>
-              {close=><div className="menu-list">{[['New task','Add a task'],['Reminder','Remind me'],['Focus timer','Start a 25 minute focus timer'],['Break','Take a 5 minute break'],['New project','Create a project'],['Pin a task','Pin task'],['Complete a task','Complete task']].map(([label,prompt])=>
+              {close=><div className="menu-list">{[['Plan my day','Plan my day'],['New task','Add a task'],['Time block','Schedule'],['Reminder','Remind me'],['Focus timer','Start a 25 minute focus timer'],['Break','Take a 5 minute break'],['Break down a task','Break down'],['New project','Create a project']].map(([label,prompt])=>
                 <button type="button" className="ghost small" key={label} onClick={()=>{close();setInput(prompt+(input.trim()?' '+input.trim():' '));requestAnimationFrame(()=>composer.current?.focus());}}>{label}</button>)}</div>}
             </Options>}
             <Options label={scope} title="What it can use" width={330} align="start" disabled={busy||acting}>

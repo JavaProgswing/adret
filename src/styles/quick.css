@@ -69,11 +69,11 @@ html.capture-mode,body.capture-mode,body.capture-mode #root{background:transpare
 .app .change-list strong{flex:1;min-width:0;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app .change-list small{display:flex;gap:7px;flex:none;max-width:55%;font-size:13px;color:var(--text)}
 .app .change-list s{color:var(--text-dim)}.app .change-list b{font-weight:400;color:var(--text-dim)}
-.app .quick-bar .step-draft{display:grid;gap:6px;margin:0;padding:0;list-style:none;counter-reset:step}
-.app .quick-bar .step-draft li{display:flex;align-items:center;gap:10px;min-height:0;padding:0;cursor:auto;counter-increment:step}
+.app .step-draft{display:grid;gap:6px;margin:0;padding:0;list-style:none;counter-reset:step}
+.app .step-draft li{display:flex;align-items:center;gap:10px;min-height:0;padding:0;cursor:auto;counter-increment:step}
 .app .step-draft li::before{content:counter(step);flex:none;width:22px;text-align:center;font-size:13px;color:var(--text-dim)}
 .app .step-draft input{flex:1;min-width:0}
-.app .quick-bar .step-draft small{flex:none;width:46px;text-align:right}
+.app .step-draft small{flex:none;width:46px;text-align:right}
 .app .plan-ask{display:flex;gap:8px}.app .plan-ask input{flex:1;min-width:0}
 @media(prefers-reduced-motion:no-preference){
   @keyframes line-in{from{opacity:0;transform:translateY(6px)}}

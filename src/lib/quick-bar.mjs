@@ -87,6 +87,7 @@ function draftRow(draft) {
   const row = (title, detail, tile) => ({ type: "do", key: "draft", title, detail, tile, draft: true });
   if (!draft) return null;
   if (draft.kind === "reminder") return draft.title && row("Remind me: " + draft.title, draft.starts ? day(draft.starts) + (draft.cadence === "once" ? "" : " · " + draft.cadence) : "Add a time, for example at 6pm", "bell");
+  if (draft.kind === "event") return row("Schedule: " + draft.title, day(draft.date) + ", " + draft.start_time + " to " + draft.end_time + (draft.clash ? " · overlaps " + draft.clash : ""), "calendar");
   if (draft.kind === "timer") return row("Start " + draft.minutes + " min " + ({ rest: "break", leisure: "leisure" }[draft.mode] || "focus") + (["Focus", "Break", "Leisure"].includes(draft.title) ? "" : ": " + draft.title), "", "timer");
   if (draft.kind === "project") return draft.title && row("Create project: " + draft.title, draft.due ? "Due " + day(draft.due) : "", "cube");
   if (draft.kind === "task") return draft.title && row("Add task: " + draft.title, draft.due ? "Due " + day(draft.due) : "", "task");

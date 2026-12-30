@@ -1,5 +1,5 @@
 import {sure} from '../lib/ask.js';
-import RecapView,{Verdict,recapText as plain} from './workspace/RecapView.jsx';
+import RecapView,{Verdict} from './workspace/RecapView.jsx';
 import React,{useCallback,useEffect,useState} from 'react';
 import api from '../lib/api.js';
 import {Options} from './ui/Options.jsx';
@@ -40,7 +40,7 @@ export default function PastRecaps(){
     {sum.failed>0&&<div className="recap-failed"><span>{sum.failed} never got a summary</span><button type="button" className="ghost small" onClick={()=>clean('failed',REMOVE[0][2])}>Remove them</button></div>}
     <div className="recap-cards">{rows.map(r=><button type="button" key={r.id} onClick={()=>setOpen(r.id)}>
       {r.shot?<img src={r.shot} alt="" loading="lazy"/>:<i aria-hidden="true"/>}
-      <span><strong>{r.focus_task||'Screen recap'}</strong><small>{day(r.started_at)}, {clock(r.started_at)}<Verdict of={r.verdict}/></small><em>{plain(r.summary)}</em></span></button>)}</div>
+      <span><strong>{r.focus_task||'Screen recap'}</strong><small>{day(r.started_at)}, {clock(r.started_at)}<Verdict of={r.verdict}/></small><em>{r.summary}</em></span></button>)}</div>
     {(msg||rows.length<sum.count)&&<footer className="recap-foot">{msg&&<small role="status">{msg}</small>}{rows.length<sum.count&&<button type="button" className="ghost small" onClick={()=>setMore(more+STEP)}>Show more</button>}</footer>}
     {open&&<RecapView key={open} id={open} onClose={()=>setOpen(null)} onGone={()=>load().catch(()=>{})}/>}
   </section>;

@@ -9,7 +9,6 @@ function fixture({ singleOnly = false, fail = false } = {}) {
     api: {
       visionPrompt: (span, n, transcript, task) => `${span}: ${n} screens. ${task || ''}`,
       audioOnlyPrompt: (_span, text) => text,
-      reviewTail: task => task ? `VERDICT for ${task}` : '',
       audioSystem: 'Summarize audio',
       analyzeImages: async request => {
         attempts.push(request);
@@ -42,7 +41,7 @@ test('12 screenshots are all processed in order within small requests, then comb
   }
   assert.match(f.texts[0].user, /frame-0/);
   assert.match(f.texts[0].user, /frame-11/);
-  assert.match(f.texts[0].user, /VERDICT for Study CN/);
+  assert.doesNotMatch(f.texts[0].user, /VERDICT/);
 });
 
 test('context overflow retries smaller image batches without skipping screenshots', async () => {

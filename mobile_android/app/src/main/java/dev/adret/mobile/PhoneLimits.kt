@@ -29,11 +29,12 @@ class PhoneLimits(private val context: Context) {
         set(value) = change { putBoolean("puzzle", value) }
 
     /** When the limits were last changed, here or on the PC. */
-    val at: Long get() = prefs.getLong("at", if (prefs.all.keys.any { it != "extra" }) 1L else 0L)
+    val at: Long get() = prefs.getLong("at", if (prefs.all.keys.any { it != "extra" && it != "web" }) 1L else 0L)
     /** A change made here that the PC has not heard yet. */
     private val unsent: Boolean get() = at > prefs.getLong("sent", 0L)
 
     private fun change(edit: android.content.SharedPreferences.Editor.() -> Unit) {
+        if (FocusLock.until(context) > 0) return
         prefs.edit().apply(edit).putLong("at", System.currentTimeMillis()).apply()
         if (hasPc(context)) outside.launch { trade() }
     }
@@ -45,7 +46,8 @@ class PhoneLimits(private val context: Context) {
     suspend fun follow(theirs: Long = 0L, rest: Long = REST_MS): Boolean {
         val now = System.currentTimeMillis()
         val due = unsent || if (theirs > 0) theirs != at else now - asked > rest
-        if (!hasPc(context) || !due || now - asked < 12_000L) return false
+        // Nothing is loosened from the PC either while a block here is locked.
+        if (!hasPc(context) || !due || now - asked < 12_000L || FocusLock.until(context) > 0) return false
         asked = now
         val was = prefs.all
         withContext(Dispatchers.IO) { trade() }
@@ -141,13 +143,22 @@ class PhoneLimits(private val context: Context) {
             val g = groupOf(s.packageName) ?: continue
             out[g] = (out[g] ?: 0.0) + s.minutes
         }
+        val sites = web()
+        for (g in GROUPS) sites.optDouble(g.key, 0.0).takeIf { it > 0 }?.let { out[g.key] = (out[g.key] ?: 0.0) + it }
         return out
     }
+
+    // Time on the same sites in a browser, which Android only counts as time in the browser.
+    private fun web(): JSONObject {
+        val saved = runCatching { JSONObject(prefs.getString("web", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        return if (saved.optString("date") == LocalDate.now().toString()) saved else JSONObject().put("date", LocalDate.now().toString())
+    }
+    fun addWeb(key: String, minutes: Double) = prefs.edit().putString("web", web().let { it.put(key, it.optDouble(key, 0.0) + minutes) }.toString()).apply()
 
     companion object {
         /** Between two questions when the PC cannot say that something changed. */
         private const val REST_MS = 15 * 60_000L
-        private val STAMPS = setOf("at", "sent")
+        private val STAMPS = setOf("at", "sent", "web")
         @Volatile private var asked = 0L
         private val outside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         const val NONE = -1

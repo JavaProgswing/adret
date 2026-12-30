@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
-contextBridge.exposeInMainWorld("limit", {
-  onShow: (fn) => ipcRenderer.on("limit:show", (_e, info) => fn(info)),
-  puzzle: (input) => ipcRenderer.invoke("limit:puzzle", input),
-  act: (action) => ipcRenderer.send("limit:act", action),
+contextBridge.exposeInMainWorld("cover", {
+  onShow: (fn) => ipcRenderer.on("cover:show", (_e, info) => fn(info)),
+  puzzle: (input) => ipcRenderer.invoke("cover:puzzle", input),
+  act: (name) => ipcRenderer.send("cover:act", name),
 });

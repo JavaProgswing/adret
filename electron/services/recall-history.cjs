@@ -24,9 +24,17 @@ function review(rows){
 }
 const has=()=>!!db._db().prepare("SELECT 1 FROM sqlite_master WHERE name='recall_summaries'").get();
 const history=()=>has()?review(db._db().prepare(`SELECT started_at,ended_at,verdict,focus_task,${FAILED} failed,length(COALESCE(frames_json,''))+length(COALESCE(summary,''))+length(COALESCE(transcript,'')) bytes FROM recall_summaries ORDER BY started_at DESC`).all()):review([]);
+/** A recap without the line that was only for the app. */
+const words=s=>{
+  const text=String(s||'').replace(/\n?\s*VERDICT:[\s\S]*$/i,'').replace(/[*_#`]+/g,'').trim();
+  // Older recaps speak of "the user". It is your screen.
+  if(!/\bthe user\b/i.test(text)||/\bthe user (?!is\b|was\b|has\b)\w+s\b/i.test(text))return text;
+  return text.replace(/\bThe user's\b/g,'Your').replace(/\bthe user's\b/g,'your').replace(/\bThe user is\b/g,'You are').replace(/\bThe user was\b/g,'You were').replace(/\bThe user has\b/g,'You have').replace(/\bThe user\b/g,'You').replace(/\bthe user\b/g,'you')
+    .replace(/\bThey\b/g,'You').replace(/\bthey\b/g,'you').replace(/\bTheir\b/g,'Your').replace(/\btheir\b/g,'your');
+};
 /** Recaps with words in them, newest first. */
 const page=({limit=6,offset=0}={})=>has()?db._db().prepare(`SELECT id,started_at,ended_at,summary,focus_task,verdict,next_step,frames_json FROM recall_summaries WHERE NOT ${FAILED} ORDER BY started_at DESC LIMIT ? OFFSET ?`)
-  .all(Math.min(50,limit),Math.max(0,offset)).map(({frames_json,...r})=>{let shot=null;try{const f=JSON.parse(frames_json||'[]');shot=f[Math.floor(f.length/2)]||null;}catch{/* no picture */}return {...r,shot:shot?.b64?`data:${shot.mime||'image/jpeg'};base64,${shot.b64}`:null};}):[];
+  .all(Math.min(50,limit),Math.max(0,offset)).map(({frames_json,...r})=>{let shot=null;try{const f=JSON.parse(frames_json||'[]');shot=f[Math.floor(f.length/2)]||null;}catch{/* no picture */}return {...r,summary:words(r.summary),shot:shot?.b64?`data:${shot.mime||'image/jpeg'};base64,${shot.b64}`:null};}):[];
 
 /** Which rows a clean-up would take. `pictures` keeps the words and drops the screenshots. */
 function chosen(what,now=new Date()){
@@ -51,18 +59,19 @@ function blocks(list=[]){
   for(const b of (Array.isArray(list)?list:[]).slice(0,60)){
     if(!b?.start)continue;
     const row=find.get(b.start,b.start,b.end||b.start);
-    if(row)out[b.start]=row;
+    if(row)out[b.start]={...row,summary:words(row.summary)};
   }
   return out;
 }
 /** Everything kept about one recap: its pictures in order and, while the app log still has them, the apps in front. */
 function one(id){
-  const row=has()&&db._db().prepare('SELECT id,started_at,ended_at,summary,focus_task,verdict,next_step,frames_json FROM recall_summaries WHERE id=?').get(+id);
+  const row=has()&&db._db().prepare('SELECT * FROM recall_summaries WHERE id=?').get(+id);
   if(!row)return null;
-  const {frames_json,...rest}=row;
-  let shots=[],log=null;
+  const {id:key,started_at,ended_at,summary,focus_task,verdict,next_step,frames_json,chapters_json}=row;
+  let shots=[],log=null,chapters=null;
   try{shots=JSON.parse(frames_json||'[]').filter(f=>f?.b64).map(f=>({at:f.ts,src:`data:${f.mime||'image/jpeg'};base64,${f.b64}`}));}catch{/* no pictures */}
   try{log=require('./recall-focus.cjs').known(require('./attention.cjs').during(Date.parse(row.started_at),Date.parse(row.ended_at)));}catch{/* the words are still there */}
-  return {...rest,shots,log};
+  try{chapters=chapters_json?JSON.parse(chapters_json):null;}catch{/* written before pages were read */}
+  return {id:key,started_at,ended_at,summary:words(summary),focus_task,verdict,next_step,shots,log,chapters};
 }
-module.exports={review,history,page,one,blocks,clean,counts};
+module.exports={review,words,history,page,one,blocks,clean,counts};

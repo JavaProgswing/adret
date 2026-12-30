@@ -26,7 +26,7 @@ function template(state,act,icon=()=>undefined){
   if(s)menu.push({label:label(s.text,64),icon:icon(s.kind),click:()=>act.go(timer?'focus':'upcoming')},sep);
   if(timer)menu.push(
     item('Add 10 minutes','spark',()=>act.extend(timer,10)),
-    item(timer.category==='rest'?'End break':'Finish now','task',()=>act.stop(timer)));
+    ...(state.locked?[]:[item(timer.category==='rest'?'End break':'Finish now','task',()=>act.stop(timer))]));
   else menu.push({label:'Start focus',icon:icon('play'),submenu:[
     ...tasks.slice(0,5).map(t=>({label:label(t.title),click:()=>act.start(t,50)})),
     ...(tasks.length?[sep]:[]),
@@ -44,7 +44,7 @@ function template(state,act,icon=()=>undefined){
       {label:'For 3 hours',click:()=>act.pause(now+180*MIN)},
       {label:'Until tomorrow morning',click:()=>{const d=new Date(now);d.setDate(d.getDate()+1);d.setHours(7,0,0,0);act.pause(+d);}}]});
   menu.push({label:'Power saver',type:'checkbox',checked:!!state.saver,click:act.saver});
-  menu.push(sep,{label:'Quit',click:act.quit});
+  menu.push(sep,state.locked?{label:'Quit · locked until '+clock(Date.parse(state.locked)),enabled:false}:{label:'Quit',click:act.quit});
   return menu;
 }
 module.exports={template,tooltip,status,left};

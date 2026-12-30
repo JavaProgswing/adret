@@ -28,9 +28,9 @@ const spread=(frames,n=SHOWN)=>frames.length<=n?frames:Array.from({length:n},(_,
 const worth=(startedAt,now=Date.now())=>now-Date.parse(startedAt)>=LEAST_MS;
 
 /** What the app log says about a stretch of time: apps by minutes, window titles, time away and off task. */
-function known({apps=[],off=0}={},titles=[]){
+function known({apps=[],off=0,strip=[]}={},titles=[]){
   const used=apps.map(a=>({app:name(a.app),ms:a.active||0})).filter(a=>a.ms>=30_000).sort((a,b)=>b.ms-a.ms);
-  return {apps:used.slice(0,5),active:used.reduce((n,a)=>n+a.ms,0),away:apps.reduce((n,a)=>n+(a.idle||0),0),off,
+  return {apps:used.slice(0,5),active:used.reduce((n,a)=>n+a.ms,0),away:apps.reduce((n,a)=>n+(a.idle||0),0),off,strip,
     titles:[...new Set(titles.map(t=>String(t||'').trim()).filter(Boolean))].slice(0,8)};
 }
 const list=k=>k.apps.map(a=>`${a.app} ${Math.max(1,minutes(a.ms))} min`);
@@ -45,4 +45,6 @@ function plain(k){
 }
 /** On task or not, from the log alone. Says nothing when it saw too little. */
 const judge=k=>!k||k.active<LEAST_MS/2?null:k.off>k.active*.3?'drifted':'on-track';
-module.exports={carry,plan,thin,spread,worth,known,notes,plain,judge,EVERY_SEC,KEEP,SHOWN,SHORTEST};
+/** What stays of the pages that were read: names, times and a few headings. */
+const kept=chapters=>chapters.map(({at,to,app,site,name,heads,feed})=>({at,to,app,site,name,heads:heads.slice(0,3),...(feed?{feed:true}:{})}));
+module.exports={carry,plan,thin,spread,worth,known,notes,plain,judge,kept,EVERY_SEC,KEEP,SHOWN,SHORTEST};

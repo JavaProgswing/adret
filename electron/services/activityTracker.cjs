@@ -39,8 +39,14 @@ function idleAfterSec() {
   return settingMinutes('activity.idleThresholdMin', DEFAULT_IDLE_AFTER_MIN, 1, 60) * 60;
 }
 
-function idleSeconds() {
-  try { return powerMonitor.getSystemIdleTime() || 0; } catch { return 0; }
+// Watching needs no keyboard. While a video plays in front the person counts as here, for this long.
+const WATCH_MAX_SEC = 45 * 60;
+const PLAYER_RX = /^(vlc|mpv|mpc-hc(64)?|potplayer(mini64)?|wmplayer|microsoft\.media\.player|video\.ui|applicationframehost|zoom|ms-teams|teams)$/i;
+const watching = (fg, idle) => !!fg?.awake && idle < WATCH_MAX_SEC && (pages.isBrowser(fg.exe) || PLAYER_RX.test(String(fg.exe || '').replace(/\.exe$/i, '')));
+function idleSeconds(fg = foregroundProbe.get()) {
+  let idle = 0;
+  try { idle = powerMonitor.getSystemIdleTime() || 0; } catch { return 0; }
+  return watching(fg, idle) ? 0 : idle;
 }
 
 let timer = null,trackingStartedAt=0;
@@ -113,7 +119,7 @@ async function getForegroundWindow() {
   const sample = foregroundProbe.get();
   if (sample?.exe) {
     lastPsError = null;
-    return { hwnd:sample.hwnd, exe: sample.exe, title: sample.title || '' };
+    return { hwnd: sample.hwnd, exe: sample.exe, title: sample.title || '', awake: sample.awake };
   }
   try {
     const direct = await getForegroundWindowDirect();
@@ -141,16 +147,17 @@ function inferCategory(exe, title) {
   // A browser override is the default for ordinary pages. Feeds, streaming and
   // games keep their own label, or a whole browser would count as work.
   const web=pages.isBrowser(app),limited=()=>require('./limits.cjs').classify({exe:app,title});
-  if(cat)return web&&['productive','neutral'].includes(cat)&&limited()?'distraction':cat;
+  // The real title is judged here, also when the log keeps it hidden: a feed in a private window is still a feed.
+  const at=web?pages.site(title):null;
+  const pulls=!!at&&(!!limited()||at.group==='other'&&!pages.study(title)&&!pages.fits(title,taskNow()));
+  if(cat)return pulls&&['productive','neutral'].includes(cat)?'distraction':cat;
+  if(pulls)return 'distraction';
   if(app==='explorer')return 'neutral';
   const topic=attention.topic({exe:app,title});
   if(topic==='Window title hidden')return 'neutral';
   // One browser holds both sides, so each page is judged by its own site and title.
   if(web){
     if(topic==='Music')return 'leisure';
-    const at=pages.site(title);
-    if(limited())return 'distraction';
-    if(at?.group==='other')return pages.study(title)||pages.fits(title,taskNow())?'productive':'distraction';
     return at||pages.tool(title)||pages.study(title)||['Coursework','Research','Development','AI tools'].includes(topic)?'productive':'neutral';
   }
   if(['Coursework','Study video','Research','Development','Terminal','AI tools'].includes(topic))return 'productive';
@@ -620,11 +627,7 @@ async function currentWindow() {
   if (!fg || !fg.exe || isSystemProcess(fg.exe)) return null;
   const app = String(fg.exe);
   const title = fg.title || "";
-  return {
-    app,
-    title,
-    category: inferCategory(app, title),
-  };
+  return { app, title, hwnd: fg.hwnd, category: inferCategory(app, title) };
 }
 
 function toIsoDate(d) {
@@ -641,4 +644,4 @@ function sendRendererEvent(channel, payload) {
   } catch {}
 }
 
-module.exports = { start, stop, status, tick, glance, inferCategory, currentWindow, getVisibleWindows };
+module.exports = { start, stop, status, tick, glance, watching, inferCategory, currentWindow, getVisibleWindows };

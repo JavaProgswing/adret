@@ -33,14 +33,14 @@ test('the day plan never overlaps a contest or a class, and drops nothing silent
   app.settings['contests.upcoming']=JSON.stringify({items:[contest('soon',+now+HOUR)]});
   const add=app.d.prepare('INSERT INTO tasks(title,deadline,estimated_minutes) VALUES (?,?,?)');
   for(let i=0;i<12;i++)add.run('Task '+i,stamp(now),90);
-  const plan=app.get('insights').dayPlan(now,[{subject:'Compilers',start_time:'15:00',end_time:'16:00'}]);
+  const plan=app.get('day-plan').plan(now,{classes:[{subject:'Compilers',start_time:'15:00',end_time:'16:00'}]});
   for(let i=1;i<plan.rows.length;i++)assert.ok(plan.rows[i].start>=plan.rows[i-1].end,plan.rows[i].title);
   assert.ok(plan.rows.some(r=>r.title==='Compilers')&&plan.rows.some(r=>r.title==='Round soon'));
   assert.equal(plan.rows.filter(r=>!r.fixed).length+plan.left.length,12);
 });
 test('Assistant answers the starter questions itself and leaves the rest to the model',()=>{
   const {answer,report}=load().get('insights'),now=new Date();
-  for(const q of ['Plan the rest of my day','What am I behind on?','Where did my time go?'])assert.equal(typeof answer(q,now),'string',q);
-  for(const q of ['Explain attention','Write an email to my guide'])assert.equal(answer(q,now),null,q);
+  for(const q of ['What am I behind on?','Where did my time go?','How much did I focus today?','How many tasks did I finish this week?'])assert.equal(typeof answer(q,now),'string',q);
+  for(const q of ['Explain attention','Write an email to my guide','How much did I focus on the parser?'])assert.equal(answer(q,now),null,q);
   assert.deepEqual(report(now).totals,{timed:0,fun:0,phone:0,pc:0,tasks:0});
 });

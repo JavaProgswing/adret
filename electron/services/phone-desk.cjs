@@ -120,7 +120,59 @@ function shieldState() {
   return { mode: s.mode, only: s.only, groups: s.groups, blocked: s.blocked, allowed: s.allowed, fixed: s.fixed, focusing: s.focusing, now: s.session?.mode || null, pulls: s.pulls };
 }
 
+// ── the day's plan ───────────────────────────────────────────────────────────
+// What was last proposed to each phone, so "Add" saves exactly the rows that were shown.
+const plans = new Map();
+function planDay({ date }, { device }) {
+  const planner = require("./day-plan.cjs"), draft = planner.plan(new Date(), date ? { date } : {});
+  plans.set(device.id, draft);
+  return { date: draft.date, rows: draft.rows.map((r) => ({ title: r.title, detail: r.detail, kind: r.kind, start: r.from, end: r.to, fixed: !!r.fixed })), left: draft.left.map((l) => l.title) };
+}
+function planSave({ out }, { device, hooks }) {
+  const draft = plans.get(device.id);
+  if (!draft) throw fail(409, "Plan the day again first.");
+  const skip = new Set(Array.isArray(out) ? out.map(String) : []);
+  const ids = require("./day-plan.cjs").save({ date: draft.date, rows: draft.rows.filter((r) => !skip.has(r.from)) });
+  plans.delete(device.id);
+  hooks.onChange?.();
+  return { ids, blocks: require("./routine.cjs").dayForSync().blocks };
+}
+function planUndo({ ids }, { hooks }) {
+  require("./day-plan.cjs").undo((Array.isArray(ids) ? ids : []).map(Number).filter(Number.isInteger).slice(0, 20));
+  hooks.onChange?.();
+  return { blocks: require("./routine.cjs").dayForSync().blocks };
+}
+
+// Recaps, for the user's own phone: the words, how the time went and small pictures.
+const shared = () => db.getSetting("recall.sync") !== "0";
+const recaps = {
+  list({ offset }) {
+    if (!shared()) return { off: true, recaps: [] };
+    const live = require("./recall.cjs").status();
+    return { live: live.active ? live.focusTask || "your screen" : null,
+      recaps: require("./recall-history.cjs").page({ limit: 15, offset: +offset || 0 }).map(({ id, started_at, ended_at, summary, focus_task, verdict }) =>
+        ({ id, started_at, ended_at, title: focus_task || "", line: text(summary, 240), verdict })) };
+  },
+  open({ id }) {
+    const r = shared() && require("./recall-history.cjs").one(id);
+    if (!r) throw fail(404, "This recap was deleted.");
+    const from = Date.parse(r.started_at), total = Date.parse(r.ended_at) - from;
+    const pics = r.shots.map((s) => ({ ts: s.at, b64: s.src.split(",")[1] }));
+    return {
+      id: r.id, started_at: r.started_at, ended_at: r.ended_at, title: r.focus_task || "", summary: r.summary, verdict: r.verdict, next: r.next_step || "",
+      // How the time went, as parts of the whole.
+      strip: (r.focus_task && total > 0 && r.log?.strip || []).map((s) => ({ kind: s.kind, at: (s.from - from) / total, size: (s.to - s.from) / total, ms: s.to - s.from })),
+      pages: (r.chapters || []).slice(0, 12).map((p) => ({ at: p.at, name: p.name, heads: p.heads.filter((h) => h !== p.name).slice(0, 3).join(", ") })),
+      pictures: require("./recall-pictures.cjs").pick(pics, 5, require("./recall-pictures.cjs").SMALL).map(({ ts, b64 }) => ({ ts, b64 })),
+    };
+  },
+  remove({ id }) { require("./recall.cjs").deleteSummary(Number(id)); return { ok: true }; },
+  clear() { require("./recall.cjs").clearSummaries(); return { ok: true }; },
+};
+
 const calls = {
+  "recaps/list": (b) => recaps.list(b), "recaps/open": (b) => recaps.open(b), "recaps/remove": (b) => recaps.remove(b), "recaps/clear": () => recaps.clear(),
+  "plan/day": planDay, "plan/save": planSave, "plan/undo": planUndo,
   "notes/list": (b) => notes.list(b), "notes/open": (b) => notes.open(b), "notes/create": (b) => notes.create(b), "notes/save": (b) => notes.save(b),
   "notes/append": (b) => notes.append(b), "notes/line": (b) => notes.line(b), "notes/ask": (b) => notes.ask(b),
   day, time, log: (b, ctx) => { const r = log(b, ctx); ctx.hooks.onChange?.(); return r; },

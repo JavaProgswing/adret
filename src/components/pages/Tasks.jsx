@@ -12,6 +12,7 @@ import useListMotion from '../../hooks/useListMotion.js';
 import {editTask,lookOf,useTaskLists} from '../../hooks/useTaskLists.js';
 import {ruleLabel} from '../../lib/repeat.mjs';
 import {showUndo} from '../../lib/celebrate.js';
+import {taskDetail} from '../../lib/quick-bar.mjs';
 import BrainDumpModal from "../BrainDumpModal.jsx";
 import TaskTransferModal from "../TaskTransferModal.jsx";
 
@@ -32,11 +33,17 @@ const SORT_OPTIONS = [
 ];
 
 const GROUP_OPTIONS = [
-  { value: "none", label: "Flat" },
+  { value: "deadline", label: "By date" },
   { value: "category", label: "By category" },
-  { value: "deadline", label: "By when" },
   { value: "priority", label: "By priority" },
+  { value: "none", label: "One list" },
 ];
+// Tasks open by date. Habits and interests have none, so they stay one list.
+const viewOf = (kind) => {
+  const plain = { sortBy: "priority", groupBy: kind === "task" ? "deadline" : "none" };
+  try { return { ...plain, ...JSON.parse(localStorage.getItem("adret.tasks.view." + kind)) }; } catch { return plain; }
+};
+const GROUP_DAY = { Today: 0, Tomorrow: 1 };
 
 export default function Tasks({ embedded = false, go, selectedKind="task" }) {
   const [tasks, setTasks] = useState([]);
@@ -51,13 +58,15 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
     window.addEventListener('adret:find-task',find);
     return()=>window.removeEventListener('adret:find-task',find);
   },[selectedKind]);
-  const [sortBy, setSortBy] = useState("priority");
-  const [groupBy, setGroupBy] = useState("none");
+  const [view, setView] = useState(() => viewOf(selectedKind)), { sortBy, groupBy } = view;
+  const look = (patch) => { const next = { ...view, ...patch }; setView(next); localStorage.setItem("adret.tasks.view." + kind, JSON.stringify(next)); };
+  useEffect(() => { setView(viewOf(kind)); }, [kind]);
   const [showBrainDump, setShowBrainDump] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [importToast, setImportToast] = useState(null);
-  const [quickTitle, setQuickTitle] = useState("");
-  const lists = useTaskLists(), listRef = useListMotion();
+  const [quickTitle, setQuickTitle] = useState(""), [read, setRead] = useState(null);
+  const [streaks, setStreaks] = useState({});
+  const lists = useTaskLists(), listRef = useListMotion(), dragged = React.useRef(null);
 
 
   const {data:taskLog}=useSessionLog({withTasks:true});
@@ -66,8 +75,17 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
     if (completed !== null) filter.completed = completed;
     if (category) filter.category = category;
     if (q.trim()) filter.q = q.trim();
-    setTasks(await api.tasks.list(filter));
+    const rows = await api.tasks.list(filter);
+    setTasks(rows);
+    if (kind === "habit") setStreaks(await api.tasks.habitStreaksFor(rows.map((t) => t.id)).catch(() => ({})));
   }
+  // "Lab report friday 1h p1" says its own date, length and priority.
+  useEffect(() => {
+    if (kind !== "task" || !quickTitle.trim()) { setRead(null); return; }
+    let live = true;
+    const t = setTimeout(() => api.tasks.read(quickTitle).then((r) => live && setRead(r)).catch(() => {}), 120);
+    return () => { live = false; clearTimeout(t); };
+  }, [quickTitle, kind]);
   useEffect(() => {
     reload(); /* eslint-disable-next-line */
   }, [kind, completed, category, q]);
@@ -121,16 +139,18 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
 
   async function quickAdd(e) {
     e?.preventDefault?.();
-    const title = quickTitle.trim();
-    if (!title) return;
+    const typed = quickTitle.trim();
+    if (!typed) return;
+    const said = kind === "task" ? await api.tasks.read(typed).catch(() => null) : null;
     await api.tasks.create({
       kind,
-      title,
+      title: said?.title || typed,
       description: "",
-      priority: kind === "interest" ? 4 : 3,
-      category: category || (kind === "interest" ? "Project" : "Deep work"),
+      deadline: said?.due || null,
+      priority: kind === "interest" ? 4 : said?.priority || 3,
+      category: category || (said && said.category !== "Personal" ? said.category : kind === "interest" ? "Project" : "Deep work"),
       course_code: null,
-      estimated_minutes: kind === "interest" ? null : 25,
+      estimated_minutes: kind === "interest" ? null : said?.minutes || 25,
       recurrence_rule: kind === "habit" ? "daily" : null,
       tags: [],
       links: [],
@@ -193,14 +213,31 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
     completed === false ? "Open" : completed === true ? "Done" : "All",
     category || null,
     q.trim() ? `Search: ${q.trim()}` : null,
-    groupBy !== "none"
+    groupBy !== "none" && groupBy !== "deadline"
       ? GROUP_OPTIONS.find((o) => o.value === groupBy)?.label
       : null,
   ].filter(Boolean);
 
   // Sorted / grouped view of `tasks`
   const sorted = useMemo(() => sortTasks(tasks, sortBy), [tasks, sortBy]);
-  const groups = useMemo(() => groupTasks(sorted, groupBy), [sorted, groupBy]);
+  const groups = useMemo(() => groupTasks(sorted, groupBy) || [["", sorted]], [sorted, groupBy]);
+  const heads = groups.length > 1 || groupBy !== "none" && completed !== true;
+  const [drop, setDrop] = useState("");
+  async function moveTo(label) {
+    setDrop("");
+    const t = tasks.find((x) => x.id === dragged.current);
+    dragged.current = null;
+    if (!t || deadlineBucket(t) === label) return;
+    const day = new Date();
+    day.setDate(day.getDate() + (GROUP_DAY[label] ?? 0));
+    const old = t.deadline && t.deadline.length > 10 ? new Date(t.deadline) : null;
+    let deadline = null;
+    if (label in GROUP_DAY) {
+      deadline = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+      if (old) deadline = new Date(deadline + "T" + String(old.getHours()).padStart(2, "0") + ":" + String(old.getMinutes()).padStart(2, "0")).toISOString();
+    }
+    await change(label in GROUP_DAY ? `Moved to ${label.toLowerCase()}` : "Date removed", t.id, t.title, { deadline });
+  }
 
   return (
     <>
@@ -238,12 +275,13 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
         />
         {quickTitle.trim()&&<button className="primary" type="submit">Add</button>}
       </form>
-        <button className="ghost" onClick={()=>editTask({defaults:{kind,title:quickTitle.trim(),category:category||undefined}})}>New with details</button>
+        <button className="ghost" onClick={()=>editTask({defaults:{kind,title:(read?.title||quickTitle).trim(),category:category||undefined,...(read?.due?{deadline:read.due}:{}),...(read?.minutes?{estimated_minutes:read.minutes}:{})}})}>New with details</button>
       </div>
-      <div className="desk-row planner-query">
+      {read&&taskDetail(read)&&<p className="task-read" role="status"><strong>{read.title}</strong>{taskDetail(read)}</p>}
+      <div className="desk-row planner-query" data-bare={!stats.open||undefined}>
         {stats.open>0&&<span className="subtle">{stats.open} open{stats.overdue?' · '+stats.overdue+' overdue':''}{stats.dueToday?' · '+stats.dueToday+' due today':''}</span>}
         {(!!stats.open||q||completed!==false)&&<input type="search" className="spacer" aria-label="Search tasks" placeholder="Search" value={q} onChange={e=>setQ(e.target.value)}/>}
-        <Options label={activeFilters.filter(x=>x!=='Open'&&!x.startsWith('Search:')).join(' · ')||'Filters'} title="Task filters" active={!!category||completed!==false||sortBy!=='priority'||groupBy!=='none'}>
+        <Options label={activeFilters.filter(x=>x!=='Open'&&!x.startsWith('Search:')).join(' · ')||'Filters'} title="Task filters" active={!!category||completed!==false||sortBy!=='priority'||groupBy!==(kind==='task'?'deadline':'none')}>
           <label>
             <span>Status</span>
             <select
@@ -276,7 +314,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
           </label>
           <label>
             <span>Sort</span>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            <select value={sortBy} onChange={(e) => look({ sortBy: e.target.value })}>
               {SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -288,7 +326,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
             <span>Group</span>
             <select
               value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value)}
+              onChange={(e) => look({ groupBy: e.target.value })}
             >
               {GROUP_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -298,7 +336,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
             </select>
           </label>
 
-          <button className="ghost small" onClick={()=>{setCompleted(false);setCategory("");setGroupBy("none");setSortBy("priority");setQ("");}}>Reset filters</button>
+          <button className="ghost small" onClick={()=>{setCompleted(false);setCategory("");look({sortBy:"priority",groupBy:kind==="task"?"deadline":"none"});setQ("");}}>Reset filters</button>
         </Options>
         <Options label="Tools" width={225}>{close=><>
           <button className="ghost small" onClick={()=>{close();editTask({lists:true});}}>Edit lists</button>
@@ -312,13 +350,17 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
         <div className="planner-blank">{q||category||completed!==false?<Spot name="lens" title={`No matching ${kind}s`} action={<button className="ghost small" onClick={()=>{setQ('');setCategory('');setCompleted(false);}}>Show open {kind}s</button>}/>
           :<Spot name={{habit:'sprout',interest:'telescope'}[kind]||'summit'} title={{habit:'No habits yet',interest:'Curious about something?'}[kind]||'All clear'} action={<button className="ghost small" onClick={()=>setCompleted(true)}>View completed</button>}>
             {{habit:'Add something small to do each day.',interest:'Keep the things you want to look into one day.'}[kind]}</Spot>}</div>
-      ) : groupBy === "none" ? (
+      ) : (
         <div className="card list-motion" ref={listRef}>
-          {sorted.map((t) => (
+          {groups.flatMap(([label, rows]) => [heads && <h3 key={"g:" + label} className="task-group" data-late={label === "Overdue" || undefined} data-drop={drop === label || undefined}
+            onDragOver={(e) => { if (groupBy === "deadline" && (label in GROUP_DAY || label === "No deadline")) { e.preventDefault(); setDrop(label); } }}
+            onDragLeave={() => setDrop("")} onDrop={(e) => { e.preventDefault(); moveTo(label); }}>{label === "No deadline" ? "No date" : label}<small>{rows.length}</small></h3>, ...rows.map((t) => (
             <TaskRow
               key={t.id}
               t={t}
               go={go}
+              under={groupBy === "deadline" ? label : ""} streak={streaks[t.id]}
+              onDrag={groupBy === "deadline" ? (on) => { dragged.current = on ? t.id : null; } : null}
               taskSeconds={taskLog?.taskSeconds}
               onToggle={toggle}
               onEdit={(x) => editTask({ id: x.id })} lists={lists} saveSteps={saveSteps}
@@ -326,30 +368,8 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
               onSnooze={snooze}
               onBumpPriority={bumpPriority}
             />
-          ))}
+          ))])}
         </div>
-      ) : (
-        groups.map(([groupLabel, rows]) => (
-          <div key={groupLabel} className="card" style={{ marginBottom: 12 }}>
-            <div className="task-group-head">
-              <span className="task-group-label">{groupLabel}</span>
-              <small className="muted">{rows.length}</small>
-            </div>
-            {rows.map((t) => (
-              <TaskRow
-                key={t.id}
-                t={t}
-                go={go}
-                taskSeconds={taskLog?.taskSeconds}
-                onToggle={toggle}
-                onEdit={(x) => editTask({ id: x.id })} lists={lists} saveSteps={saveSteps}
-                onDelete={remove}
-                onSnooze={snooze}
-                onBumpPriority={bumpPriority}
-              />
-            ))}
-          </div>
-        ))
       )}
 
       <BrainDumpModal
@@ -378,7 +398,7 @@ export default function Tasks({ embedded = false, go, selectedKind="task" }) {
   );
 }
 
-function TaskRow({ t, lists, saveSteps, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpPriority, go }) {
+function TaskRow({ t, under, streak, onDrag, lists, saveSteps, taskSeconds, onToggle, onEdit, onDelete, onSnooze, onBumpPriority, go }) {
   const [showSteps, setShowSteps] = useState(false);
   const steps = t.steps || [];
   const isInterest = t.kind === "interest";
@@ -394,14 +414,16 @@ function TaskRow({ t, lists, saveSteps, taskSeconds, onToggle, onEdit, onDelete,
                 ? "amber"
                 : "gray";
         const txt =
-          d != null && d < 0 ? `overdue ${Math.abs(d)}d` : niceDate(t.deadline);
+          d != null && d < 0 ? (under === "Overdue" ? new Date(t.deadline).toLocaleDateString([], { day: "numeric", month: "short" }) : `overdue ${Math.abs(d)}d`) : niceDate(t.deadline);
+        // Under "Today" only the hour is news.
+        if (under === "Today" || under === "Tomorrow") return t.deadline.length > 10 ? { cls: "gray", txt: new Date(t.deadline).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) } : null;
         return { cls, txt };
       })()
     : null;
   const startTimer=()=>{sessionStorage.setItem('adret.focusTask',String(t.id));go?.('focus');};
 
   return (
-    <div data-row={t.id} className={"task-row" + (t.completed ? " done" : "")}>
+    <div data-row={t.id} className={"task-row" + (t.completed ? " done" : "")} draggable={!!onDrag && !t.completed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDrag?.(true); }} onDragEnd={() => onDrag?.(false)}>
       <div className="task-row-check">
         {!isInterest ? (
           <input
@@ -450,6 +472,7 @@ function TaskRow({ t, lists, saveSteps, taskSeconds, onToggle, onEdit, onDelete,
         )}
         {t.description && <div className="task-row-desc">{t.description}</div>}
       </button>
+      {streak?.week&&<span className="habit-week" title={streak.current>1?streak.current+' days in a row':''}>{streak.week.map(d=><i key={d.date} data-done={d.done||undefined} title={new Date(d.date+'T12:00:00').toLocaleDateString([],{weekday:'long'})+(d.done?': done':': not done')}/>)}{streak.current>1&&<small>{streak.current} days</small>}</span>}
       {steps.length>0&&<StepsButton steps={steps} open={showSteps} title={t.title} onClick={()=>setShowSteps(!showSteps)}/>}
 
       <Options dots label={'Options for '+t.title} width={190}>{close=><>

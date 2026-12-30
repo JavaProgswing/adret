@@ -1,5 +1,4 @@
 const $ = (id) => document.getElementById(id);
-const leave = () => window.limit.act("back");
 
 // Extra time is earned with a short puzzle; the PC checks the answers, not this page.
 function ask(q) {
@@ -17,7 +16,7 @@ function ask(q) {
     b.disabled = !!q.wait;
     b.onclick = async () => {
       for (const other of $("choices").children) other.disabled = true;
-      ask(await window.limit.puzzle({ id: q.id, choice }));
+      ask(await window.cover.puzzle({ id: q.id, choice }));
     };
     return b;
   }));
@@ -25,21 +24,26 @@ function ask(q) {
   if (q.wait) setTimeout(ready, q.wait); else ready();
 }
 
-window.limit.onShow((info) => {
+window.cover.onShow((info) => {
   const line = globalThis.adretQuote(info.quotes);
-  $("scene").innerHTML = globalThis.adretSummit({ share: info.day?.share });
-  $("head").textContent = info.limit ? `${info.label} · ${info.used} of ${info.limit} min used today` : `${info.label} · blocked on this PC`;
+  $("scene").innerHTML = globalThis.adretSummit({ share: info.share });
+  $("head").textContent = info.why;
   $("quote").textContent = line.text;
   $("by").textContent = line.by;
-  $("next").hidden = !info.next && !info.day?.text;
-  $("day").textContent = info.day?.text || "";
-  $("task").textContent = info.next ? "Next: " + info.next : "";
-  $("more").hidden = info.extensions < 1;
-  $("more").textContent = `10 more minutes (${info.extensions} left)`;
-  $("study").hidden = !info.study;
-  $("back").onclick = () => window.limit.act(info.next ? "next" : "back");
-  $("more").onclick = async () => ask(await window.limit.puzzle());
-  $("study").onclick = () => window.limit.act("study");
-  addEventListener("keydown", (e) => { if (e.key === "Escape") leave(); });
+  $("next").hidden = !info.task && !info.note;
+  $("day").textContent = info.note || "";
+  $("task").textContent = info.task || "";
+  const press = (name) => {
+    for (const b of document.querySelectorAll(".block-actions button")) b.disabled = true;
+    window.cover.act(name);
+  };
+  for (const [id, button] of [["back", info.main], ["other", info.other]]) {
+    $(id).hidden = !button;
+    if (button) { $(id).textContent = button.label; $(id).onclick = () => press(button.act); }
+  }
+  $("more").hidden = !info.puzzle;
+  $("more").textContent = info.puzzle || "";
+  $("more").onclick = async () => ask(await window.cover.puzzle());
+  addEventListener("keydown", (e) => { if (e.key === "Escape") press("back"); });
   $("back").focus();
 });

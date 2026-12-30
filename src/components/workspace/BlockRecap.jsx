@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import api from '../../lib/api.js';
-import RecapView,{Verdict,recapText} from './RecapView.jsx';
+import RecapView,{Verdict} from './RecapView.jsx';
 
 /** The recaps of these focus blocks, by when each began. `rows` need started_at or block_start. */
 export function useBlockRecaps(rows){
@@ -21,6 +21,6 @@ export function useBlockRecaps(rows){
 export default function BlockRecap({recap,writing,small}){
   const [open,setOpen]=useState(false),[gone,setGone]=useState(false);
   if(!recap||gone)return writing?<p className="block-recap" data-busy role="status">Writing the recap<i aria-hidden="true"/></p>:null;
-  return <><button type="button" className="block-recap" onClick={()=>setOpen(true)}><Verdict of={recap.verdict}/>{!small&&<span>{recapText(recap.summary)}</span>}<small>Open recap</small></button>
+  return <><button type="button" className="block-recap" onClick={()=>setOpen(true)}><Verdict of={recap.verdict}/>{!small&&<span>{recap.summary}</span>}<small>Open recap</small></button>
     {open&&createPortal(<RecapView id={recap.id} onClose={()=>setOpen(false)} onGone={()=>setGone(true)}/>,document.querySelector('.app')||document.body)}</>;
 }

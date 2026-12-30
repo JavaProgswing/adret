@@ -216,13 +216,22 @@ async function chat(input={}, {owner,canReadDiary,onToken,quick=false}={}) {
     // "push the lab report to friday" is a change to a saved task, shown for a yes first.
     const edit=tools&&(!asked||asked.kind==='complete')?require('./task-edit.cjs').propose(message)[0]:null;
     let draft=edit?.kind==='edit'?edit:asked;
-    if(tools&&!draft&&value.provider==='local'&&orders.sounds(message))
+    const guide=require('./task-guide.cjs'),here=tools&&value.date===workspace.day();
+    if(here&&!draft)draft=actions.forChat(message);
+    // "Plan my week" is worked out from saved tasks. The model is only asked what a longer request means.
+    let note='';
+    if(here&&!draft&&!require('./day-plan.cjs').asks(message)&&(guide.plainGoal(message,new Date())&&/\b(?:week|everything|tasks|list|on track)\b/i.test(message)||value.provider==='local'&&guide.wants(message)&&!/\?\s*$/.test(message))){
+      const plan=await guide.rearrange(message,new Date(),thread.controller.signal).catch(()=>null);
+      if(plan?.changes.length||plan?.add.length)draft=plan;
+      else if(plan)note=plan.note||'The plan already fits. Nothing needs to move.';
+    }
+    if(tools&&!draft&&!note&&value.provider==='local'&&orders.sounds(message))
       draft=await orders.read(message,opts=>reflection.request({provider:'local',fast:true,model:preferences().model||undefined,signal:thread.controller.signal,...opts}));
     const summarize=tools&&!draft&&recap.isRecap(message);
     const hello=!draft&&value.mode==='work'&&!value.noteIds.length?smallTalk(message,()=>tools&&value.date===workspace.day()?require('./insights.cjs').next():''):null;
     const courses=require('./course-context.cjs'),studied=code=>db.listCourseMaterials({code}).filter(m=>m.include_in_ai&&m.kind==='notes').map(m=>m.body).join('\n').slice(0,300_000);
     const body=tools&&!draft&&!summarize&&value.provider==='local'&&value.date===workspace.day()&&preferences().health?require('./health-brief.cjs').look(message,thread.messages.filter(m=>m.role==='user').at(-1)?.content):{};
-    const exact=hello||body.exact||(value.mode==='work'&&!draft&&!value.noteIds.length?require('./assistant-math.cjs').answer(message):null)||(tools&&!draft&&!summarize?(value.date===workspace.day()&&courses.answer(db._db(),message,value.date))||(value.provider==='local'&&value.date===workspace.day()&&require('./insights.cjs').answer(message))||recap.activityAnswer(message,value):null);
+    const exact=hello||note||body.exact||(value.mode==='work'&&!draft&&!value.noteIds.length?require('./assistant-math.cjs').answer(message):null)||(tools&&!draft&&!summarize?(value.date===workspace.day()&&(courses.answer(db._db(),message,value.date)||require('./day-plan.cjs').answer(message)))||(value.provider==='local'&&value.date===workspace.day()&&require('./insights.cjs').answer(message))||recap.activityAnswer(message,value):null);
     const scope=summarize?{...value,...recap.range(message,value)}:value;
     const short=!draft&&!exact&&!summarize&&value.mode==='work'&&value.provider==='local'&&!value.noteIds.length;
     let {evidence,sources}=draft||exact||short?{evidence:{},sources:[]}:contextFor(scope);
@@ -266,11 +275,12 @@ async function chat(input={}, {owner,canReadDiary,onToken,quick=false}={}) {
     if(!draft&&!exact&&value.mode==='work'&&orders.claims(result.content,message))result.content=orders.NOTHING;
     thread.messages.push({id:crypto.randomUUID(),role:'user',content:message},
       {id:crypto.randomUUID(),role:'assistant',content:result.content,sources,model:result.model,provider:result.provider,recap:summarize,draft});
+    const next=exact&&!hello&&here?require('./assistant-next.cjs').after(message,{exact}):[];
     let saved=false,warning='';
     try{saved=archive.write(thread);}catch{warning='Could not save this chat on this device.';}
     if(!saved&&thread.messages.length>40)thread.messages.splice(0,thread.messages.length-40);
     thread.expires=Date.now()+30*60000;
-    return {ok:true,saved,warning,draft,threadId:thread.id,content:result.content,replyId:thread.messages.at(-1).id,provider:result.provider,model:result.model,sources};
+    return {ok:true,saved,warning,draft,next,threadId:thread.id,content:result.content,replyId:thread.messages.at(-1).id,provider:result.provider,model:result.model,sources};
   }catch(e){if(created&&thread)conversations.delete(thread.id);return {ok:false,error:e.message};}
   finally{if(acquired)thread.busy=false;}
 }

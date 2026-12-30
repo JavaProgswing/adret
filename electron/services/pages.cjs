@@ -5,12 +5,14 @@ const norm=app=>String(app||'').trim().toLowerCase().replace(/\.exe$/,'');
 const isBrowser=app=>BROWSER.test(norm(app));
 
 // What browsers add after the page title, some with the profile behind it.
-const TAIL=/\s[-–—]\s(?:brave|(?:google chrome|chromium)(?:\s[-–—]\s.{1,40})?|(?:mozilla )?firefox(?: (?:nightly|developer edition))?|opera(?: gx)?|vivaldi|arc|zen browser|librewolf|waterfox|floorp|thorium|duckduckgo|comet)$/i;
+const TAIL=/\s[-–—]\s(?:brave|(?:google chrome|chromium)(?:\s[-–—]\s.{1,40})?|(?:mozilla )?firefox(?: (?:nightly|developer edition))?(?: private browsing)?|opera(?: gx)?|vivaldi|arc|zen browser|librewolf|waterfox|floorp|thorium|duckduckgo|comet)$/i;
 const EDGE=/\s[-–—]\smicrosoft\W*edge$/i;
+// A private window is still the same site.
+const PRIVATE=/\s*\((?:incognito|inprivate|guest|private(?: browsing| window)?(?: with tor)?)\)$/i;
 function strip(title){
-  let text=String(title||'').trim();
+  let text=String(title||'').trim().replace(PRIVATE,'');
   if(EDGE.test(text)){
-    text=text.replace(EDGE,'');
+    text=text.replace(EDGE,'').replace(/\s[-–—]\s\[inprivate\]$/i,'');
     // "Page and 3 more pages - Personal": the profile is not the site.
     text=text.replace(/\s+and \d+ more pages?(?:\s[-–—]\s.{1,40})?$/i,'').replace(/\s[-–—]\s(?:personal|work|school|guest|default|profile \d+)$/i,'');
   }
@@ -27,15 +29,22 @@ function siteOf(title){
 const SITES=[
   ['Instagram','social',/^instagram$/],['Facebook','social',/^facebook$/],['Snapchat','social',/^snapchat$/],['TikTok','social',/^tiktok$/],
   ['Threads','social',/^threads$/],['Reddit','social',/^reddit$/],['X','social',/^(x|twitter)$/],['Pinterest','social',/^pinterest$/],['9GAG','social',/^9gag$/],
+  ['Bluesky','social',/^bluesky$/],['Mastodon','social',/^mastodon$/],['ShareChat','social',/^sharechat$/],['BuzzFeed','social',/^buzzfeed$/],
   ['Netflix','movies',/^netflix$/],['Prime Video','movies',/^(amazon )?prime video$/],['JioHotstar','movies',/^(jio)?hotstar$/],['Disney+','movies',/^disney\+( hotstar)?$/],
-  ['Crunchyroll','movies',/^crunchyroll$/],['Streaming','movies',/^(jiocinema|sonyliv|sony liv|zee5|mx player|hulu|max)$/],
-  ['YouTube','video',/^youtube$/],['Twitch','video',/^twitch$/],['Kick','video',/^kick$/],
-  ['Chess','games',/^(chess\.com|lichess\.org)$/],['Browser games','games',/^(poki|crazygames|krunker.*|coolmath games|slither\.io|agar\.io)$/],
+  ['Crunchyroll','movies',/^crunchyroll$/],['Streaming','movies',/^(jiocinema|sonyliv|sony liv|zee5|mx player|hulu|(hbo )?max|apple tv\+?|peacock( tv)?|paramount\+|plex|tubi|discovery\+|mubi|viki|iqiyi|sun nxt|hoichoi|eros now)$/],
+  ['Anime','movies',/^(hianime(\.\w+)?|aniwatch(\.\w+)?|9anime(\.\w+)?|gogoanime|animepahe|animekai|miruro|animixplay)$/],
+  ['YouTube','video',/^youtube$/],['Twitch','video',/^twitch$/],['Kick','video',/^kick$/],['Dailymotion','video',/^dailymotion$/],['Rumble','video',/^rumble$/],['Bilibili','video',/^bilibili$/],
+  ['Chess','games',/^(chess\.com|lichess\.org)$/],['Browser games','games',/^(poki|crazygames.*|krunker.*|cool ?math games.*|(slither|agar|skribbl|diep|paper|zombsroyale|surviv|shellshock|moomoo|hole|ev|deeeep|gartic|wings|snake|smashkarts|bloxd|itch)\.io|1v1\.lol|miniclip(\.com)?|armor games|newgrounds(\.com)?|kongregate|y8(\.com)?|friv(\.com)?|geoguessr|now\.gg|gartic phone|geforce now|xbox cloud gaming.*)$/],
+  ['Roblox','games',/^roblox$/],['Steam','games',/^(welcome to )?steam$| on steam$/],['Epic Games','games',/^epic games store$/],
   ['Discord','other',/^discord$/],['LinkedIn','other',/^linkedin$/],['Quora','other',/^quora$/],['Hacker News','other',/^hacker news$/],['Imgur','other',/^imgur$/],['Tumblr','other',/^tumblr$/],
-  ['Shopping','other',/^(amazon(\.\w+)*|flipkart(\.com)?|myntra|ajio|nykaa|meesho|ebay|temu|shein)$/],['Betting','other',/^(dream11|bet365|stake\.com|stake)$/],
+  ['WhatsApp','other',/^whatsapp( web)?$/],['Telegram','other',/^telegram( web)?$/],['Messenger','other',/^messenger$/],
+  ['Sports','other',/^(cricbuzz(\.com)?|espncricinfo(\.com)?|espn(\.com|\.in)?|fotmob|sofascore|livescore(\.com)?|goal\.com|onefootball|bleacher report)$/],
+  ['Film and anime lists','other',/^(imdb|letterboxd|rotten tomatoes|myanimelist(\.net)?|anilist|bookmyshow)$/],['Comics','other',/^(mangadex|webtoon|mangakakalot(\.\w+)?|manganato(\.\w+)?|manga plus.*|tapas)$/],
+  ['Dating','other',/^(tinder|bumble|hinge|ometv|omegle)$/],['Adult site','other',/^(pornhub(\.com)?|xvideos(\.com)?|xnxx(\.com)?|xhamster|redgifs|onlyfans)$/],
+  ['Shopping','other',/^(amazon(\.\w+)*|flipkart(\.com)?|myntra|ajio|nykaa|meesho|ebay|temu|shein|aliexpress|snapdeal|croma|etsy)$/],['Betting','other',/^(dream11|bet365|stake\.com|stake)$/],
 ];
 // Sites that put their own name first, such as "Netflix - Watch TV".
-const FIRST=/^(instagram|netflix|jiohotstar|prime video|youtube|reddit|discord|twitch|amazon\.\w+|chess\.com|pinterest)$/;
+const FIRST=/^(instagram|netflix|jiohotstar|prime video|youtube|reddit|discord|twitch|amazon\.\w+|chess\.com|pinterest|cricbuzz(\.com)?|hianime|roblox|whatsapp|telegram web|pornhub(\.com)?|xvideos(\.com)?|cool ?math games|poki)$/;
 const WORK_SITE=/^(github|gitlab|bitbucket|wikipedia|stack overflow|stack exchange|geeksforgeeks|medium|dev community|mdn|arxiv|leetcode|codeforces|codechef|hackerrank|atcoder|kaggle|coursera|udemy|edx|nptel|swayam|youtube studio)$/;
 /** The distracting site a page belongs to, or null: {name,group,feed}. */
 function site(title){

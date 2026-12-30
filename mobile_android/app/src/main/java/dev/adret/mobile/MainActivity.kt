@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
     internal var playingFile: String? = null
     private lateinit var alarmSummary: TextView
     private var comingFold: Fold? = null
+    private var scheduleFold: Fold? = null
     private var journalWriting = false
     /** The question being answered, if writing started from one. It becomes the first line. */
     private var journalAsked: String? = null
@@ -701,6 +702,7 @@ class MainActivity : ComponentActivity() {
             role()
             pressable(.94f)
             setOnClickListener { hapticTap(this); addHere() }
+            setOnLongClickListener { addAnything(this); true }
         }
         renderNav()
         return LinearLayout(this).apply {
@@ -721,6 +723,16 @@ class MainActivity : ComponentActivity() {
         "activity" -> logSheet(if (activityTab.page == "Days") days.date else java.time.LocalDate.now()) { days.load() }
         else -> tasksTab.quickAdd()
     }
+
+    /** Holding the button: any of them, from any page. */
+    private fun addAnything(anchor: View) = menu(anchor, listOfNotNull(
+        Pick("Task") { tasksTab.quickAdd(if (currentTab == "today") "${java.time.LocalDate.now()}" else null) },
+        Pick("Journal entry") { selectTab("journal"); writeJournal(journalAsked) },
+        Pick("Note") { selectTab("notes"); notesTab.create() },
+        Pick("Past time") { logSheet(java.time.LocalDate.now()) { days.load() } },
+        Pick("Focus block", line = true) { selectTab("activity") }.takeUnless { focus.running },
+        Pick("Plan my day", line = focus.running) { openDayPlan() }.takeIf { lanLink.joined },
+    ))
 
     private fun renderNav() {
         val openCount = tasks.count { it.status != "done" && it.status != "archived" }
@@ -771,7 +783,7 @@ class MainActivity : ComponentActivity() {
             "journal" -> { renderJournal(); syncJournal(quiet = true) }
             "notes" -> notesTab.shown()
             "activity" -> { renderReadiness(); renderLocalUsage() }
-            "settings" -> { renderStoredState(); loadDevices() }
+            "settings" -> { renderStoredState(); loadDevices(); renderLocks(); renderReadiness() }
         }
     }
 
@@ -881,6 +893,10 @@ class MainActivity : ComponentActivity() {
         plan.body.addView(routineTiles)
         plan.body.addView(planBox)
         addView(plan.view)
+
+        val schedule = fold("today.schedule", "Schedule", open = true, list = true)
+        scheduleFold = schedule
+        addView(schedule.view)
 
         val next = fold("today.next", "Coming up", list = true)
         comingFold = next
@@ -1769,7 +1785,14 @@ class MainActivity : ComponentActivity() {
         }
         if (soonRows.childCount > 0) routineTiles.addView(soonRows.apply { (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(8) })
         rowsInto(planBox, planned.take(5))
-        if (planned.size > 5) planBox.addView(linkText("${planned.size - 5} more in Tasks") { selectTab("tasks") }.apply { setPadding(dp(16), dp(10), 0, 0) })
+        val blocks = currentRoutine?.blocks.orEmpty()
+        planBox.addView(LinearLayout(this).apply {
+            if (planned.size > 5) addView(linkText("${planned.size - 5} more in Tasks") { selectTab("tasks") }.apply { setPadding(dp(16), dp(10), dp(8), 0) })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            // The PC knows the timetable, so it does the fitting.
+            if (planned.isNotEmpty() && lanLink.joined && !plannedToday(blocks)) addView(linkText("Plan my day") { openDayPlan() }.apply { setPadding(dp(8), dp(10), dp(16), 0) })
+        })
+        scheduleFold?.let { fillSchedule(it, blocks) }
         val count = planned.size + soonRows.childCount
         var offered = emptyList<AdretTask>()
         if (count == 0 && tasksLoaded) {
@@ -1792,6 +1815,13 @@ class MainActivity : ComponentActivity() {
             f.view.visibility = if (n == 0) View.GONE else View.VISIBLE
             f.summary.text = if (offered.isEmpty()) "$n this week" else "$n more"
         }
+    }
+
+    /** The PC sends its schedule back with every change to it. */
+    internal fun takeBlocks(json: JSONObject) {
+        val rows = json.optJSONArray("blocks") ?: return
+        currentRoutine = currentRoutine?.copy(blocks = readBlocks(rows))
+        renderTodayPlan()
     }
 
     private fun contestTime(start: String): String = TaskReminderScheduler.parseDue(start)?.let {
@@ -2046,6 +2076,8 @@ class MainActivity : ComponentActivity() {
     // One list of settings. Connection details stay folded; anything that needs a
     // permission shows up under Permissions with a tap to fix it.
     private fun buildSettingsTab(): LinearLayout = tabColumn {
+        lockable.clear()
+        lockedUntil = FocusLock.until(this@MainActivity)
         val paired = !store.token.isNullOrBlank()
         addView(collapsibleCard("Desktop", if (paired) "Connected" else if (lanLink.linked) lanLink.hubName ?: "Linked" else "Not linked", false) {
             pairBadge = label("", 12.5f, textColor, false)
@@ -2070,7 +2102,9 @@ class MainActivity : ComponentActivity() {
                     setPadding(dp(12), dp(12), 0, dp(12))
                     setOnClickListener {
                         hapticTap(this)
-                        if (lanLink.linked) { lanLink.forget(); if (unlinked) recreate() else { renderLanLink(); statusText.text = "Link removed." } } else showLanCodeDialog()
+                        val held = FocusLock.onPc(this@MainActivity)
+                        if (held > 0) statusText.text = FocusLock.says(held)
+                        else if (lanLink.linked) { lanLink.forget(); if (unlinked) recreate() else { renderLanLink(); statusText.text = "Link removed." } } else showLanCodeDialog()
                     }
                 }
                 addView(lanAction)
@@ -2166,6 +2200,8 @@ class MainActivity : ComponentActivity() {
             fun draw() {
                 val rows = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
                 all.removeAllViews()
+                val locked = FocusLock.until(this@MainActivity)
+                if (locked > 0) all.addView(lockedLine(locked))
                 all.addView(toggleRow("Stop apps at their limit", "", limits.enabled) { on ->
                     limits.enabled = on
                     ZenWatchService.ensure(this@MainActivity)
@@ -2175,23 +2211,35 @@ class MainActivity : ComponentActivity() {
                 all.addView(space(6))
                 all.addView(rows)
                 renderLimits(rows)
+                // The line that says until when stays clear.
+                if (locked > 0) for (i in 1 until all.childCount) hold(all.getChildAt(i))
             }
             draw()
+            lockable += ::draw
             // The PC may have changed them since.
             scope.launch { if (limits.follow(rest = 0)) draw() }
         })
         addView(collapsibleCard("Focus", "", false) {
-            addView(toggleRow("Block apps during desktop focus", "", store.blockerEnabled) { on ->
-                store.blockerEnabled = on
-                ZenWatchService.ensure(this@MainActivity)
-                if (on) {
-                    // Background safety-net so the guard survives the app being
-                    // closed even when background sync is off.
-                    if (!unlinked) WellbeingSyncWorker.enqueue(this@MainActivity)
-                    checkFocusState()
-                }
-                renderReadiness()
-            })
+            val all = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            addView(all)
+            fun draw() {
+                all.removeAllViews()
+                val locked = FocusLock.until(this@MainActivity)
+                if (locked > 0) all.addView(lockedLine(locked))
+                all.addView(toggleRow("Follow blocks on your PC", "Its rules cover apps here too", store.blockerEnabled) { on ->
+                    store.blockerEnabled = on
+                    ZenWatchService.ensure(this@MainActivity)
+                    if (on) {
+                        // Background safety-net so the guard survives the app being
+                        // closed even when background sync is off.
+                        if (!unlinked) WellbeingSyncWorker.enqueue(this@MainActivity)
+                        checkFocusState()
+                    }
+                    renderReadiness()
+                }.also { if (locked > 0) hold(it) })
+            }
+            draw()
+            lockable += ::draw
         })
         addView(heading("Access"))
         addView(collapsibleCard("Permissions", "", false) {
@@ -2383,6 +2431,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun unlinkDevice(d: DeviceInfo, isSelf: Boolean) {
+        FocusLock.onPc(this).takeIf { it > 0 }?.let { statusText.text = FocusLock.says(it); return }
         runTask(if (isSelf) "Unpairing this phone..." else "Unlinking ${d.name}...") {
             client().revokeDevice(d.id)
             if (isSelf) {
@@ -2795,6 +2844,38 @@ class MainActivity : ComponentActivity() {
         if (tries.none { runCatching { startActivity(it) }.isSuccess }) cheers.show("Your phone has no page for this", "", "Look for Adret in the system settings.", red)
     }
 
+    // Cards that a locked block puts to rest. Drawn again when the lock comes or goes.
+    private val lockable = ArrayList<() -> Unit>()
+    private var lockedUntil = 0L
+    internal fun renderLocks() {
+        val until = FocusLock.until(this)
+        if (until == lockedUntil) return
+        lockedUntil = until
+        lockable.forEach { it() }
+    }
+    internal fun lockedLine(until: Long) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(44)
+        addView(android.widget.ImageView(context).apply { setImageResource(R.drawable.ic_kind_lock); imageTintList = ColorStateList.valueOf(muted) }, LinearLayout.LayoutParams(dp(18), dp(18)).also { it.marginEnd = dp(8) })
+        addView(label(FocusLock.says(until), 14f, muted, false))
+    }
+    /** Still readable, but nothing in it can be changed. */
+    internal fun hold(view: View, outer: Boolean = true) {
+        if (outer) view.alpha = .55f
+        view.isEnabled = false
+        view.isClickable = false
+        if (view is ViewGroup) for (i in 0 until view.childCount) hold(view.getChildAt(i), false)
+    }
+
+    /** Android asks for this one on a page of its own, so say first what it is for and where to tap. */
+    private fun explainSites() {
+        val go = { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS, own = false) }
+        if (Sites.canSee(this)) { go(); return }
+        android.app.AlertDialog.Builder(this).setTitle("Cover sites in browsers too")
+            .setMessage(getString(R.string.browser_watch_why) + "\n\nOn the next page open “" + getString(R.string.browser_watch) + "” and turn it on.")
+            .setPositiveButton("Continue") { _, _ -> go() }.setNegativeButton("Not now", null).show()
+    }
+
     private fun renderReadiness() {
         if (!::readinessBox.isInitialized) return
         readinessBox.removeAllViews()
@@ -2810,6 +2891,7 @@ class MainActivity : ComponentActivity() {
         }
         row("Screen time access", WellbeingReader.hasUsageAccess(this)) { open(Settings.ACTION_USAGE_ACCESS_SETTINGS, own = false) }
         row("Display over other apps", Settings.canDrawOverlays(this)) { open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
+        row("Sites in browsers", Sites.canSee(this)) { explainSites() }
         val awake = pm.isIgnoringBatteryOptimizations(packageName)
         row("Run in the background", awake) {
             @Suppress("BatteryLife")
@@ -3150,7 +3232,7 @@ class MainActivity : ComponentActivity() {
     // A section that folds, with its count or state on the right. The choice is
     // remembered, so a page looks the way it was left.
     private val foldIcons = mapOf(
-        "today.next" to "calendar", "today.alarms" to "bell", "journal.past" to "book",
+        "today.schedule" to "timer", "today.next" to "calendar", "today.alarms" to "bell", "journal.past" to "book",
         "activity.days" to "calendar", "activity.focus" to "timer", "activity.screen" to "phone", "activity.points" to "medal", "activity.recaps" to "laptop",
         "settings.Desktop" to "laptop", "settings.Reminders" to "bell", "settings.Daily limits" to "phone",
         "settings.Focus" to "timer", "settings.Permissions" to "lock", "settings.Privacy" to "shield", "settings.Answer Lens" to "help",

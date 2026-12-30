@@ -3,6 +3,7 @@ import {SegmentedTabs} from './ui/ProductUI.jsx';
 import {Card,Row,Switch,ToggleRow} from './ui/Rows.jsx';
 import React,{useEffect,useState} from 'react';
 import api from '../lib/api.js';
+import {Held} from './ui/Held.jsx';
 import useAccountability from '../hooks/useAccountability.js';
 const LENGTHS=[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[120,'2 hours'],[180,'3 hours']];
 const until=value=>new Date(value).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -29,7 +30,7 @@ export default function AccountabilityPanel({go,onSettingsTab,showRoutine=false,
   <div className="desk-row"><SegmentedTabs label="Reminder view" value={tab} onChange={setTab} items={[{key:'settings',label:'Focus checks'},{key:'timing',label:'Activity & recap'},{key:'alerts',label:'Notifications'}]}/>
   <button className="ghost small spacer" onClick={()=>window.dispatchEvent(new Event('adret:open-reminders'))}>My reminders</button></div>
   {tab==='alerts'&&<NotificationSettings onChanged={load}/>}
-  {tab==='settings'&&<div className="card-pair">
+  {tab==='settings'&&<Held><div className="card-pair">
    <Card title="Check-ins">
     {prefs&&<><ToggleRow label="Reminders" sub="Turns everything here on or off." disabled={busy} checked={prefs.enabled} onChange={on=>save({enabled:on})}/>
     <ToggleRow label="Work reminders" sub="For planned work. Quiet in classes, breaks and time off." disabled={busy||!prefs.enabled} checked={prefs.workPrompts} onChange={on=>save({workPrompts:on})}/>
@@ -44,7 +45,7 @@ export default function AccountabilityPanel({go,onSettingsTab,showRoutine=false,
     {go&&<Row label="Reminder hours and time off"><button className="ghost small" onClick={()=>{sessionStorage.setItem('adret.schedule.timeOff','1');go('plan-schedule');}}>Change</button></Row>}
     {go&&<Row label="Break and distraction alerts"><button className="ghost small" onClick={()=>openSettings('tracking')}>Change</button></Row>}
    </Card>
-  </div>}
+  </div></Held>}
   {tab==='timing'&&prefs&&<div className="card-pair">
     <Card title="From your activity">
       <ToggleRow label="Adapt to my habits" sub="Waits for your usual start time and spaces out after you dismiss a few." disabled={busy} checked={prefs.adaptive} onChange={adaptive=>save({adaptive})}/>

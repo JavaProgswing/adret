@@ -75,7 +75,7 @@ class ZenWatchService : Service() {
             if (focusActive || (limits.enabled && isScreenOn())) checkForeground()
             // Snappy teardown: while the block card is up, re-check quickly so it
             // disappears the moment the user leaves for an allowed app / home.
-            handler.postDelayed(this, if (blockOverlay != null) OVERLAY_CHECK_MS else CHECK_MS)
+            handler.postDelayed(this, if (blockOverlay != null) OVERLAY_CHECK_MS else if (inBrowser) BROWSER_CHECK_MS else CHECK_MS)
         }
     }
     private val poller = object : Runnable {
@@ -97,6 +97,8 @@ class ZenWatchService : Service() {
         WellbeingReader.categoryOverrides = store.categoryOverrides // honour user overrides
         // The phone may have closed the app in the middle of a block and taken its clock along.
         FocusDesk.restore(this)
+        // Another window in a browser: look now, not at the next round.
+        look = { if (focusActive || limits.enabled) { handler.removeCallbacks(watcher); handler.postDelayed(watcher, 400) } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -122,6 +124,7 @@ class ZenWatchService : Service() {
     }
 
     override fun onDestroy() {
+        look = null
         handler.removeCallbacksAndMessages(null)
         hideBlockOverlay()
         scope.cancel()
@@ -197,8 +200,11 @@ class ZenWatchService : Service() {
         // just freshly-opened apps.
         val pkg = WellbeingReader.currentForegroundPackage(this, FG_WINDOW_MS)
         // Not on a distraction app (or back in Adret) → tear the overlay down.
-        val group = pkg?.let { limits.groupOf(it) }
-        if (pkg == null || pkg == packageName || (group == null && WellbeingReader.categoryFor(pkg) != "distraction")) {
+        inBrowser = pkg != null && Sites.isBrowser(pkg)
+        val site = if (inBrowser) BrowserWatch.site(pkg!!) else null
+        val group = if (site != null) site.group else pkg?.let { limits.groupOf(it) }
+        countSite(site)
+        if (pkg == null || pkg == packageName || (site == null && group == null && WellbeingReader.categoryFor(pkg) != "distraction")) {
             hideBlockOverlay()
             strayPkg = ""
             clearNudge()
@@ -206,25 +212,28 @@ class ZenWatchService : Service() {
         }
 
         val now = System.currentTimeMillis()
-        val appLabel = try {
+        // One site in a browser is in the way, not the browser and the other pages in it.
+        val place = if (site != null) "$pkg|${site.name}" else pkg
+        val leave: () -> Unit = if (site != null) ({ leaveSite(pkg) }) else ({ goHomeFromOverlay() })
+        val appLabel = site?.name ?: try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
         } catch (_: Exception) { pkg.substringAfterLast('.') }
         // Outside a focus block only the daily limits apply.
-        if (group != null && limits.enabled && checkLimit(group, appLabel, now)) return
+        if (group != null && limits.enabled && checkLimit(group, appLabel, now, leave)) return
         if (!focusActive) { hideBlockOverlay(); return }
 
         val enf = enforcementFor(intensity)
 
         if (enf.bounce) {
-            if (!enf.bounceEveryCheck && (excused[pkg] ?: 0L) > now) { hideBlockOverlay(); return }
+            if (!enf.bounceEveryCheck && (excused[place] ?: 0L) > now) { hideBlockOverlay(); return }
             // The reliable enforcement: a full-screen overlay covering the
             // distraction app. startActivity(HOME) is silently denied from a
             // background service on aggressive OEMs (ColorOS/MIUI etc.) — the
             // overlay always renders because SYSTEM_ALERT_WINDOW is granted.
             if (Settings.canDrawOverlays(this)) {
-                showBlockOverlay(appLabel, locked = enf.bounceEveryCheck, way = if (enf.bounceEveryCheck) null else WayOut(
+                showBlockOverlay(appLabel, locked = enf.bounceEveryCheck, leave = leave, way = if (enf.bounceEveryCheck) null else WayOut(
                     "Open it for 5 minutes", Puzzle.needed(0),
-                ) { excused[pkg] = System.currentTimeMillis() + 5 * 60_000L; hideBlockOverlay() })
+                ) { excused[place] = System.currentTimeMillis() + 5 * 60_000L; hideBlockOverlay() })
                 return // overlay IS the nudge; no need for a notification too
             }
             // Best-effort legacy bounce when overlay isn't granted (works on
@@ -238,14 +247,14 @@ class ZenWatchService : Service() {
         }
 
         if (!enf.bounce) {
-            if ((excused[pkg] ?: 0L) > now) return
+            if ((excused[place] ?: 0L) > now) return
             // A quick look at something is fine. Ask once it has gone on for a bit.
-            if (strayPkg != pkg) { strayPkg = pkg; straySince = now }
+            if (strayPkg != place) { strayPkg = place; straySince = now }
             if (now - straySince < if (enf.loud) 10_000L else 40_000L) return
         }
-        val onCooldown = pkg == lastNudgePkg && now - lastNudgeAt < enf.cooldownMs
+        val onCooldown = place == lastNudgePkg && now - lastNudgeAt < enf.cooldownMs
         if (onCooldown) return
-        lastNudgePkg = pkg; lastNudgeAt = now
+        lastNudgePkg = place; lastNudgeAt = now
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         // It has to alert again, even when the last one is still in the shade.
         manager.cancel(NUDGE_ID)
@@ -260,8 +269,8 @@ class ZenWatchService : Service() {
                     Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)))
                 if (!enf.bounce) {
-                    addAction(answer("5 more min", excuse(pkg, 5, 7407)))
-                    addAction(answer("It’s for this", excuse(pkg, 0, 7408)))
+                    addAction(answer("5 more min", excuse(place, 5, 7407)))
+                    addAction(answer("It’s for this", excuse(place, 0, 7408)))
                 }
             }
             .setAutoCancel(true)
@@ -290,7 +299,7 @@ class ZenWatchService : Service() {
     private val warnedFor = HashSet<String>()
 
     // Returns true when the limit is reached and the screen is covered.
-    private fun checkLimit(group: String, appLabel: String, now: Long): Boolean {
+    private fun checkLimit(group: String, appLabel: String, now: Long, leave: () -> Unit): Boolean {
         val allowance = limits.allowance(group)
         if (allowance == PhoneLimits.NONE) return false
         // Reading the day's events is the expensive part, so once a minute and
@@ -313,7 +322,7 @@ class ZenWatchService : Service() {
         }
         if (Settings.canDrawOverlays(this)) {
             val left = limits.extrasLeft(group)
-            showBlockOverlay(appLabel, locked = false,
+            showBlockOverlay(appLabel, locked = false, leave = leave,
                 spent = if (allowance == 0) "Blocked on this phone" else "${PhoneLimits.time(used.toInt())} used, limit ${PhoneLimits.time(allowance)}",
                 way = if (left == 0) null else WayOut("${PhoneLimits.EXTRA_MINUTES} more minutes ($left left)", Puzzle.needed(PhoneLimits.EXTRA_MAX - left)) {
                     if (limits.extend(group)) hideBlockOverlay()
@@ -345,7 +354,7 @@ class ZenWatchService : Service() {
     private var blockOverlay: View? = null
     private var overlayForApp: String = ""
 
-    private fun showBlockOverlay(appLabel: String, locked: Boolean, spent: String? = null, way: WayOut? = null) {
+    private fun showBlockOverlay(appLabel: String, locked: Boolean, leave: () -> Unit, spent: String? = null, way: WayOut? = null) {
         val key = appLabel + if (spent != null) "|limit" else ""
         if (blockOverlay != null && overlayForApp == key) return // already up for this app
         hideBlockOverlay()
@@ -391,7 +400,8 @@ class ZenWatchService : Service() {
             background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.WHITE) }
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                goHomeFromOverlay()
+                isEnabled = false
+                leave()
             }
             role()
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
@@ -488,6 +498,27 @@ class ZenWatchService : Service() {
         if (today.optString("date") == java.time.LocalDate.now().toString()) today.optInt("total").toFloat() / json.optInt("goal", 80).coerceAtLeast(1) else 0f
     }.getOrDefault(0f)
 
+    // Back, page by page, until the site is gone. The browser and its other tabs stay.
+    private fun leaveSite(pkg: String, tries: Int = 8) {
+        if (!BrowserWatch.back()) { goHomeFromOverlay(); return }
+        handler.postDelayed({
+            if (BrowserWatch.front() != pkg || BrowserWatch.site(pkg) == null) hideBlockOverlay()
+            else if (tries > 1) leaveSite(pkg, tries - 1)
+            else goHomeFromOverlay()
+        }, 450)
+    }
+
+    private var inBrowser = false
+    private var siteGroup: String? = null
+    private var siteAt = 0L
+    // Android counts this as time in the browser, so the limits count it themselves.
+    private fun countSite(site: Site?) {
+        val now = System.currentTimeMillis()
+        val group = site?.group?.takeIf { blockOverlay == null && isScreenOn() }
+        if (group != null && group == siteGroup && now - siteAt in 1..30_000L) limits.addWeb(group, (now - siteAt) / 60_000.0)
+        siteGroup = group; siteAt = now
+    }
+
     private fun goHomeFromOverlay() {
         hideBlockOverlay()
         try {
@@ -508,58 +539,58 @@ class ZenWatchService : Service() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
 
+    /** A block to keep an eye on. */
+    private data class Watched(val title: String, val mode: String, val startsAt: Long, val endsAt: Long)
+    private var onPc: Watched? = null
+
     private fun refreshFocus() {
         // A block timed here needs no connection to be guarded.
         val own = FocusDesk.live(this)
         // The end alarm was lost with the app, so the block is closed here.
         if (own != null && System.currentTimeMillis() - own.endsAt > 3_000) { FocusDesk.restore(this); return }
-        if (own != null) {
-            val wasActive = focusActive
-            focusActive = !own.isBreak
-            title = own.title; intensity = "relaxed"; endsAt = own.endsAt; startsAt = own.startedAt
-            if (focusActive && !wasActive) { excused.clear(); strayPkg = "" }
-            if (!focusActive && wasActive) { hideBlockOverlay(); clearNudge() }
-            updateNotification()
-            return
-        }
-        if (!mirrorsDesktop(this, store)) {
-            if (focusActive) { focusActive = false; hideBlockOverlay(); clearNudge(); updateNotification() }
-            return
-        }
+        val here = own?.takeIf { !it.isBreak }?.let { Watched(it.title, if (it.guarded) it.mode else "relaxed", it.startedAt, it.endsAt) }
+        if (!mirrorsDesktop(this, store)) { onPc = null; watch(here); return }
+        if (onPc == null) FocusLock.onPc(this).takeIf { it > 0 }?.let { onPc = Watched("Focus", "locked", System.currentTimeMillis(), it) }
+        watch(stricter(here, onPc))
         scope.launch {
             val state = try {
                 AdretApiClient.forStore(applicationContext, store).focus()
             } catch (_: Throwable) { return@launch } // offline: keep last known state
             showPc(state)
             if (limits.follow(state.limitsAt)) { hideBlockOverlay(); updateNotification() }
-            if (FocusDesk.live(this@ZenWatchService) != null) return@launch
-
-            val wasActive = focusActive
             // A phone block is over once this phone has none, even when the server has not heard yet.
-            if (state.active && state.mode != "phone") {
-                focusActive = true
-                title = state.title ?: "Focus"
-                // mode-derived: a plain focus timer (mode="timer") enforces as
-                // "notify" (gentle), Zen modes as themselves. Fixes the bug
-                // where every block behaved like strict.
-                intensity = state.effectiveIntensity
+            onPc = if (state.active && state.mode != "phone") Watched(
+                state.title ?: "Focus",
+                // A plain focus timer enforces as "notify" (gentle), protected blocks as themselves.
+                state.effectiveIntensity, onPc?.startsAt ?: System.currentTimeMillis(),
                 state.endsAt?.let { iso ->
-                    val ms = runCatching { java.time.Instant.parse(iso).toEpochMilli() }
+                    runCatching { java.time.Instant.parse(iso).toEpochMilli() }
                         .getOrElse { runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrDefault(0L) }
-                    endsAt = if (ms > 0) ms else 0L
-                } ?: run { endsAt = 0L }
-                // A fresh block just started — enforce immediately rather than
-                // waiting up to CHECK_MS.
-                if (!wasActive) startsAt = System.currentTimeMillis()
-                if (!wasActive) { excused.clear(); strayPkg = ""; updateNotification(); warnIfToothless(); checkForeground() }
-                else updateNotification()
-            } else if (wasActive) {
-                focusActive = false
-                hideBlockOverlay()
-                clearNudge()
-                updateNotification()
-            }
+                } ?: 0L,
+            ) else null
+            FocusLock.fromPc(this@ZenWatchService, onPc?.takeIf { it.mode == "locked" }?.endsAt ?: 0L)
+            watch(stricter(here, onPc))
         }
+    }
+
+    // A gentle timer here does not soften a protected block on the PC, nor the other way round.
+    private fun stricter(a: Watched?, b: Watched?): Watched? {
+        val order = listOf("notify", "relaxed", "strict", "locked")
+        return listOfNotNull(a, b).maxByOrNull { order.indexOf(it.mode) }
+    }
+
+    private fun watch(block: Watched?) {
+        val wasActive = focusActive
+        if (block == null) {
+            if (wasActive) { focusActive = false; hideBlockOverlay(); clearNudge(); updateNotification() }
+            return
+        }
+        val changed = !wasActive || block.mode != intensity || block.title != title
+        focusActive = true
+        title = block.title; intensity = block.mode; startsAt = block.startsAt; endsAt = block.endsAt
+        // A fresh block just started: act on it now instead of at the next look.
+        if (!wasActive) { excused.clear(); strayPkg = ""; warnIfToothless(); checkForeground() }
+        if (changed) updateNotification()
     }
 
     // When a bounce-level block (strict/locked) starts but overlay permission
@@ -633,6 +664,8 @@ class ZenWatchService : Service() {
         /** A block runs, here or on the PC. */
         @Volatile internal var focusing = false
             private set
+        /** Asks the running guard to look at the screen now. */
+        @Volatile internal var look: (() -> Unit)? = null
         // v2: recreated at IMPORTANCE_MIN. A channel's importance can't be
         // lowered after creation, so the quieter guard needs a fresh id.
         private const val ACTION_EXCUSE = "dev.adret.EXCUSE"
@@ -641,6 +674,7 @@ class ZenWatchService : Service() {
         private const val REMIND_CHANNEL_ID = "adret_focus_remind"
         private const val FG_ID = 7402
         private const val NUDGE_ID = 7403
+        private const val BROWSER_CHECK_MS = 2_500L  // one tap away from another site
         private const val CHECK_MS = 5_000L          // foreground-app scan while active
         private const val OVERLAY_CHECK_MS = 700L    // fast re-check while the card is up
         private const val POLL_ACTIVE_MS = 10_000L   // /focus poll while a block is live

@@ -49,7 +49,7 @@ function permitted(now){for(const key of ['notifications.enabled','notifications
 function blocked(now,context){
   const day=workspace.day(now),clock=now.toTimeString().slice(0,5);
   return schedule.breaksOn(day).some(b=>b.scope==='all')||
-    [...(context.classes||[]),...schedule.events(day)].some(c=>c.start_time<=clock&&c.end_time>clock&&c.override_status!=='cancelled');
+    [...(context.classes||[]),...schedule.events(day).filter(e=>!e.task_id)].some(c=>c.start_time<=clock&&c.end_time>clock&&c.override_status!=='cancelled');
 }
 // The unfinished block you just stepped away from comes before the plan.
 function interrupted(now=new Date()){
@@ -59,8 +59,11 @@ function interrupted(now=new Date()){
     return row&&{title:trim(row.title,120),task_id:row.task_id,lane_id:row.task_id?null:row.lane_id,step:trim(row.outcome,160)};
   }catch{return null;}
 }
-function targetFor(day){
+function targetFor(day,clock=''){
   const data=workspace.list();
+  // What was put in the schedule for right now comes first.
+  const block=clock&&schedule.events(day).find(e=>e.task_id&&!e.task_done&&e.start_time<=clock&&e.end_time>clock);
+  if(block)return {title:trim(block.title,120),task_id:block.task_id};
   const task=data.tasks.find(t=>!t.completed&&data.picks.includes(t.id));
   if(task)return {title:trim(task.title,120),task_id:task.id};
   const lane=workspace.daily(day).rows.find(r=>r.lane.status==='active'&&['not_started','in_progress'].includes(r.progress.status))?.lane;
@@ -88,7 +91,7 @@ function due(now=new Date(),context={}){
   const canPrompt=!timer&&pref.workPrompts&&hours&&context.category!=='productive';
   const lastWork=canPrompt&&connection().prepare("SELECT at FROM accountability_events WHERE type IN ('work_prompt','browse_prompt','return_prompt','overrun_prompt') ORDER BY at DESC LIMIT 1").get();
   const cooled=!lastWork||ms-Date.parse(lastWork.at)>=pref.interval*60000;
-  const target=canPrompt&&(cooled||away)?targetFor(day):null;
+  const target=canPrompt&&(cooled||away)?targetFor(day,clock):null;
   if(away&&(timer||target)){
     const name=timer?trim(timer.title,120):target.title;
     return {id:'return:'+ms,type:'return_prompt',title:'Welcome back',

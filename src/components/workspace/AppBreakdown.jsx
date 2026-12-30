@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {useLock} from '../ui/Held.jsx';
 import AppIcon from '../ui/AppIcon.jsx';
 import {Donut} from '../ui/Art.jsx';
 import {prettyAppName} from '../../lib/appName.js';
@@ -63,6 +64,7 @@ export function ReviewControls(){
 
 function CategoryRule({app}){
   const key='activity.overrides.'+app;
+  const locked=useLock();
   const [rule,setRule]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{
     let live=true;
@@ -82,7 +84,7 @@ function CategoryRule({app}){
   }
   return <div className="app-category-rule">
     <label>Future activity in {appTitle(app)}
-      <select value={rule??''} disabled={rule===null||busy} onChange={e=>change(e.target.value)}>
+      <select value={rule??''} disabled={rule===null||busy||!!locked} onChange={e=>change(e.target.value)}>
         <option value="">Auto by window</option>
         <option value="productive">Always productive</option>
         <option value="neutral">Always neutral</option>
