@@ -416,8 +416,10 @@ test("USB recording is scoped to one device and cleaned up on disconnect", () =>
     [1, 1],
   );
 });
-test("a picture that stalls halfway starts the recording over, a whole one does not", async () => {
-  const picture = [0, 0, 0, 1, 0x65, 9, 9], pause = () => new Promise((r) => setTimeout(r, 25));
+test("a picture that stalls halfway starts the recording over, a whole one does not", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const step = () => new Promise((r) => setImmediate(r)), pause = async () => { await step(); t.mock.timers.tick(10); await step(); };
+  const picture = [0, 0, 0, 1, 0x65, 9, 9];
   const { children, ended } = fakeFeed({ quiet: 10 });
   const [decoder, phone] = children;
   phone.stdout.write(Buffer.from(picture));
@@ -429,6 +431,21 @@ test("a picture that stalls halfway starts the recording over, a whole one does 
   await pause();
   phone.stdout.write(Buffer.from([7, 7]));
   assert.equal(ended[0].reason, "Phone stream stalled");
+});
+test("a busy moment in the app is not taken for a stalled picture", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { children, ended } = fakeFeed({ quiet: 10 }), [decoder, phone] = children;
+  const step = () => new Promise((r) => setImmediate(r));
+  phone.stdout.write(Buffer.from([0, 0, 0, 1, 0x41, 9]));
+  t.mock.timers.tick(10);
+  phone.stdout.write(Buffer.from([7, 7]));
+  await step();
+  assert.deepEqual([...decoder.stdin.read()], [0, 0, 0, 1, 0x41, 9, 7, 7], "nothing is put between the two parts");
+  phone.stdout.write(Buffer.from([8, 8]));
+  assert.equal(ended.length, 0);
+  t.mock.timers.tick(10);
+  await step();
+  assert.deepEqual([...decoder.stdin.read()].slice(0, 6), [8, 8, 0, 0, 0, 1], "a picture that really ended is closed");
 });
 test("a page nobody touches is no lost phone while the phone answers", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

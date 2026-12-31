@@ -435,7 +435,7 @@ function startFeed(s) {
     onGray: (f, ms) => onGray(s, f, ms),
     adb: adb.command(),
     serial,
-    quiet: s.wifi ? s.quiet : undefined,
+    quiet: s.quiet,
     alive: () => adbShot(serial, "echo on", s.abort.signal).then((out) => /on/.test(out), () => false),
     onFrame(jpeg, ms) {
       if (run !== s) return;
@@ -480,8 +480,9 @@ function startFeed(s) {
       s.fps = null;
       s.sampleAt = 0;
       const sleeping = reason === "Unlock phone";
-      if (reason === "Phone stream stalled") s.quiet = Math.min(1000, s.quiet * 2);
-      if (sleeping) {
+      const stalled = reason === "Phone stream stalled";
+      if (stalled) s.quiet = Math.min(1000, s.quiet * 2);
+      if (sleeping || stalled) {
         lastError = null;
         s.feedFailures = 0;
       } else if (!frames && s.unlimited) {
@@ -529,7 +530,7 @@ async function grabPhone(s) {
     s.link?.stop();
     s.link = s.linkMarks = null;
     s.markers = false;
-    Object.assign(s, { phone: phone.id, serial: phone.serial, wifi: phone.wifi });
+    Object.assign(s, { phone: phone.id, serial: phone.serial, wifi: phone.wifi, quiet: phone.wifi ? 150 : 40 });
     wireless.seen(phone);
   }
   attachMarkers(s);
@@ -1659,7 +1660,7 @@ function start() {
     history: [],
     epoch: 0,
     feedFailures: 0,
-    quiet: 150,
+    quiet: 40,
     reconnectAt: 0,
     stillUntil: 0,
     lines: [],

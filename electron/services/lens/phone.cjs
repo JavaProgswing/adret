@@ -91,7 +91,7 @@ const startsPicture = (b) => b[0] === 0 && (b.length < 2 || b[1] === 0) && (b.le
 function openFeed({adb,serial,onFrame,onGray,onEnd,launch=spawn,ffmpeg,seconds=165,quiet=40,alive}) {
   const t0 = performance.now();
   const options = {windowsHide:true,stdio:["pipe","pipe","ignore"]};
-  let encoder,decoder,ended=false,frames=0,watch,idle,closed=false;
+  let encoder,decoder,ended=false,frames=0,watch,idle,parts=0,closed=false;
   // Android may stop producing new frames on a static page. An Annex B
   // access unit delimiter lets the parser release the last complete picture.
   const delimiter = Buffer.from([0,0,0,1,9,0xf0]);
@@ -111,16 +111,19 @@ function openFeed({adb,serial,onFrame,onGray,onEnd,launch=spawn,ffmpeg,seconds=1
       video=true;
       header=null;
     }
-    // Over Wi-Fi a picture can stall halfway. Its rest is then taken for a new one and everything after it is
+    // A picture can stall halfway, above all over Wi-Fi. Its rest is then taken for a new one and everything after it is
     // damaged, so the recording has to start over, with more patience.
     if (closed && !startsPicture(chunk)) return finish("Phone stream stalled");
     closed=false;
     clearTimeout(idle);
-    idle=setTimeout(()=>{
+    const part=++parts;
+    // The time may have passed because this app was busy, with the rest of the picture already waiting. The step in
+    // between lets it be read first.
+    idle=setTimeout(()=>setImmediate(()=>{
       const input=decoder.stdin;
-      if (!ended && !input.destroyed && !input.writableEnded &&
+      if (!ended && part===parts && !input.destroyed && !input.writableEnded &&
           !input.writableNeedDrain && !encoder.stdout.isPaused()) { input.write(delimiter); closed=true; }
-    },quiet);
+    }),quiet);
   }
   function finish(reason,notify=true) {
     if (ended) return;
