@@ -71,17 +71,23 @@ const gate=[
 stub(serviceRoot+"lens/phone.cjs",{openFeed(opts){
   // Reject buffered frames from the previous case using the corner swatch.
   const objects=[];
+  let held;
+  const check=frame=>{
+    // The newest picture waits when the check is behind: a page that stands still sends no other.
+    if(objects.length>=3){held=frame;return}
+    objects.push(frame);
+    const length=Buffer.alloc(4);length.writeUInt32LE(frame.jpeg.length);proc.stdin.write(length);proc.stdin.write(frame.jpeg);
+  };
   const reader=createInterface({input:proc.stdout});
   reader.on("line",line=>{
     const frame=objects.shift(), info=JSON.parse(line);
+    if(held){const next=held;held=null;check(next)}
     if (!frame || !info || !live || live.i!==info.idx || live!==frame.current || live.finished) return;
     if(!live.first){live.first=frame.time;live.rows=info.rows}
     opts.onFrame(frame.jpeg,frame.ms);
   });
   return phone.openFeed({...opts,onFrame(jpeg,ms){
-    if(!live || live.finished || objects.length>=3)return;
-    objects.push({jpeg,ms,current:live,time:Date.now()});
-    const length=Buffer.alloc(4);length.writeUInt32LE(jpeg.length);proc.stdin.write(length);proc.stdin.write(jpeg);
+    if(live && !live.finished)check({jpeg,ms,current:live,time:Date.now()});
   },onEnd(info){
     reader.close();
     if(stopping)return;
@@ -136,7 +142,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(op==="shown"&&cases[i]){
     const c=live={i,start:Date.now(),response:res};
-    c.timer=setTimeout(()=>{console.log("timeout",lens.status().state,lens.status().mode,lens.status().marks,lens.status().error||"");finish(c)},4000);
+    c.timer=setTimeout(()=>{console.log("timeout",lens.status().state,lens.status().mode,lens.status().marks,lens.status().error||"");finish(c)},Number(process.env.LENS_WAIT)||4000);
     return;
   }
   if(op==="elapsed"&&live?.i===i){
