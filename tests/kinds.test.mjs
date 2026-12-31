@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupHue, hueOf, kindOf, skyAt, timeAt } from '../src/lib/kinds.mjs';
+import { groupHue, hueOf, kindOf, skyAt } from '../src/lib/kinds.mjs';
+import { clock } from '../src/lib/shortTime.mjs';
 
 test('titles get the icon of their subject, sites before subjects', () => {
   assert.equal(kindOf('Codeforces Round 1144 (Div. 2)'), 'codeforces');
@@ -34,9 +35,11 @@ test('the real sunrise and sunset move the sky, unless the sun hardly sets', () 
 });
 test('a place far away has its own clock and its own sky', () => {
   const noon = new Date('2026-06-01T12:00:00Z'), sun = { rise: '2026-05-31T19:26:00Z', set: '2026-06-01T09:27:00Z', offset: 9 * 3600 };
-  assert.equal(timeAt(noon, sun.offset), '21:00');
-  assert.equal(timeAt(sun.rise, sun.offset), '04:26');
+  assert.equal(clock(noon, sun.offset), '21:00');
+  assert.equal(clock(sun.rise, sun.offset), '04:26');
   assert.equal(skyAt(noon, sun).phase, 'night');
   assert.equal(skyAt(new Date('2026-06-01T03:00:00Z'), sun).phase, 'day');
-  assert.match(timeAt(noon), /^\d\d:\d\d$/);
+  assert.match(clock(noon), /^\d\d:\d\d$/);
+  assert.equal(clock('2026-05-04T21:05:00'), '21:05');
+  assert.equal(clock(undefined), '');
 });

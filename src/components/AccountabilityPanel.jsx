@@ -6,7 +6,7 @@ import api from '../lib/api.js';
 import {Held} from './ui/Held.jsx';
 import useAccountability from '../hooks/useAccountability.js';
 const LENGTHS=[[15,'15 min'],[30,'30 min'],[60,'1 hour'],[120,'2 hours'],[180,'3 hours']];
-const until=value=>new Date(value).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const until=value=>new Date(value).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export default function AccountabilityPanel({go,onSettingsTab,showRoutine=false,section,notifications}){
  const {state,error:loadError,load}=useAccountability();
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');

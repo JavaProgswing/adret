@@ -4,7 +4,7 @@ import {keepSky,onScene,realSky} from '../../lib/scene-prefs.js';
 import {Options} from './Options.jsx';
 import {Row} from './Rows.jsx';
 import {Glyph} from './Art.jsx';
-import {timeAt} from '../../lib/kinds.mjs';
+import {clock as timeAt} from '../../lib/shortTime.mjs';
 
 export function useWeather(){
   const [w,set]=useState(realSky);

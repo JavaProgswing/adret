@@ -3,11 +3,11 @@ import RecapView,{Verdict} from './workspace/RecapView.jsx';
 import React,{useCallback,useEffect,useState} from 'react';
 import api from '../lib/api.js';
 import {Options} from './ui/Options.jsx';
+import {clock} from '../lib/shortTime.mjs';
 
 const STEP=4;
 const hours=m=>m<60?`${m} min`:`${Math.floor(m/60)}h${m%60?` ${m%60}m`:''}`;
 const day=at=>new Date(at).toLocaleDateString([],{day:'numeric',month:'short'});
-const clock=at=>new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 const size=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
 const REMOVE=[['failed','Remove those that failed',n=>`Remove ${n} recaps that have no text?`],['pictures','Remove screenshots, keep the text',n=>`Remove the screenshots of ${n} recaps? The text stays.`],
   ['quarter','Remove older than 3 months',n=>`Remove ${n} recaps older than 3 months?`],['month','Remove older than 30 days',n=>`Remove ${n} recaps older than 30 days?`],['all','Remove all',n=>`Remove all ${n} recaps, here and on the phone? This can’t be undone.`]];

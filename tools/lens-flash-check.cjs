@@ -150,7 +150,7 @@ async function service(){
   stub(root+"lens/phone.cjs",{...phone,openFeed:o=>phone.openFeed({...o,launch:(cmd,args,opts)=>cmd==="fixture"?source:spawn(cmd,args,opts)})});
   stub(root+"lens/markers.cjs",{...require(root+"lens/markers.cjs"),bridge:()=>({update(marks){const t=marks[0]?.text??"";if(t!==posts.at(-1)?.text)posts.push({text:t,at:performance.now()})},stop(){}})});
   stub(root+"db.cjs",{getSetting:k=>({"lens.enabled":"1","lens.source":"phone"})[k]});
-  stub(root+"wellbeing.cjs",{devices:async()=>[{serial:"usb"}],resolveAdb:()=>({command:"fixture"})});
+  stub(root+"adb.cjs",{phones:async()=>[{id:"usb",serial:"usb",wifi:false}],command:()=>"fixture"});
   stub(root+"foregroundProbe.cjs",{});
   stub(root+"ollama.cjs",{listModels:async()=>({models:[]}),chat:async()=>({ok:false,error:"none"}),chatStream:async()=>({ok:false})});
   class Window extends EventEmitter{constructor(){super();this.webContents=Object.assign(new EventEmitter(),{send(){},setWindowOpenHandler(){}})}

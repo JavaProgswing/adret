@@ -1,0 +1,26 @@
+# GitHub sometimes has no Mac free and cancels a job before its first step. This starts such jobs again, up to three
+# times. A job that ran and failed is left alone: that one has something to say.
+name: Retry
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: Number of the Builds run, required: true }
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RUN: "${{ inputs.run }}" }
+    steps:
+      - run: |
+          sleep 300
+          left=$(gh run view "$RUN" --json jobs --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length')
+          branch=$(gh run view "$RUN" --json headBranch --jq .headBranch)
+          newest=$(gh run list --workflow builds.yml --branch "$branch" --limit 1 --json databaseId --jq '.[0].databaseId')
+          # A newer push cancels the run before it. Starting that one again would cancel the newer one.
+          if [ "$left" = 0 ] || [ "$newest" != "$RUN" ]; then echo "Nothing to start again."; exit 0; fi
+          gh run rerun "$RUN" --failed

@@ -34,8 +34,6 @@ const GROUP_HUES = {
 export const groupHue = (name) => GROUP_HUES[String(name || "").toLowerCase()] ?? 218;
 /** A steady colour for a name, for people without a picture. */
 export const hueOf = (name) => [...String(name || "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-/** A moment on the clock of a place, whose offset is given in seconds. Without one, on this computer's. */
-export const timeAt = (at, offset) => offset == null ? new Date(at).toTimeString().slice(0, 5) : new Date(+new Date(at) + offset * 1000).toISOString().slice(11, 16);
 /** Which sky to draw, and how far the sun or moon has travelled (0 to 1). `sun` holds today's real sunrise and sunset, and the offset of that place's clock in seconds. */
 export function skyAt(date, sun) {
   // A chosen city can be far away. It is dark in the picture when it is dark there.

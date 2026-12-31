@@ -4,11 +4,12 @@ import api from '../lib/api.js';
 import {Options} from './ui/Options.jsx';
 import {Switch} from './ui/Rows.jsx';
 import {Tile} from './ui/Art.jsx';
+import {clock} from '../lib/shortTime.mjs';
 
 const day=iso=>new Date(iso+'T12:00:00').toLocaleDateString([],{day:'numeric',month:'short'});
 function ago(iso){
   const when=new Date(iso),today=when.toDateString()===new Date().toDateString();
-  return today?when.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):when.toLocaleDateString([],{day:'numeric',month:'short'});
+  return today?clock(when):when.toLocaleDateString([],{day:'numeric',month:'short'});
 }
 const GIVES={classes:'classes',days:'day orders',tasks:'assignments'};
 const words=list=>list.length<2?list.join(''):list.slice(0,-1).join(', ')+' and '+list.at(-1);

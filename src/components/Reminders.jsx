@@ -5,10 +5,11 @@ import api from '../lib/api.js';
 import {SegmentedTabs} from './ui/ProductUI.jsx';
 import {usePage} from './ui/Options.jsx';
 import {Card,Row,Switch,ToggleRow} from './ui/Rows.jsx';
+import {clock} from '../lib/shortTime.mjs';
 
 const repeats={once:'Once',daily:'Daily',weekdays:'Weekdays',weekly:'Weekly'};
 const label={followup:'Follow-up',deadline:'Task',project:'Project',practice:'Practice',contest:'Contest',personal:'Reminder'};
-const fmt=row=>new Date(row.when).toLocaleString([],{month:'short',day:'numeric',...(!row.allDay?{hour:'2-digit',minute:'2-digit'}:{})});
+const fmt=row=>new Date(row.when).toLocaleString([],{month:'short',day:'numeric',...(!row.allDay?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})});
 const local=value=>{const d=new Date(value);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 // What can be announced, in the groups people look for it.
 const prefGroups=[
@@ -44,7 +45,7 @@ export function NotificationSettings({onChanged}){
   return <div className="notify-prefs">
     <Card>
       <Row label="Desktop notifications" sub={msg||(failed?status.lastDelivery.error||'The last alert did not show.':undefined)} alert={!msg&&failed}>
-        {status.pausedUntil>0&&<button className="ghost small" disabled={busy} onClick={()=>run(()=>api.notifier.pause(0))}>Paused until {new Date(status.pausedUntil).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}. Resume</button>}
+        {status.pausedUntil>0&&<button className="ghost small" disabled={busy} onClick={()=>run(()=>api.notifier.pause(0))}>Paused until {clock(status.pausedUntil)}. Resume</button>}
         <button className="ghost small" disabled={busy||!status.enabled} onClick={async()=>{const result=await run(()=>api.notifier.test());if(result)tell(result.channel==='popup'?'Sent as a card.':'Windows took it. If nothing showed, choose the card.');}}>Test</button>
         <Switch label="Desktop notifications" checked={status.enabled} disabled={busy} onChange={v=>run(()=>api.notifier.setEnabled(v))}/></Row>
       <Row label="Shown as" sub={status.windows==='on'?undefined:'Notifications are off in Windows.'+(status.method==='windows'?'':' Cards are used.')}>

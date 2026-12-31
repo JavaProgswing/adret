@@ -66,7 +66,7 @@ select option{color:var(--text);background:var(--bg-elev)}
 .activity-panels section {padding:16px;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--bg-elev)}
 .activity-panels header {justify-content:space-between;margin-bottom:12px}
 .activity-panels header input {width:min(100%,200px)}
-.activity-selects select {flex:1 1 100px;width:auto}
+.activity-selects select {flex:1 1 128px;width:auto}
 .activity-clear {margin:0 0 8px}
 .activity-breakdown .attention-columns {display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(42px,.31fr));align-items:center;gap:6px;text-align:right;width:100%;font-variant-numeric:tabular-nums}
 .activity-breakdown .attention-columns>:first-child {text-align:left;min-width:0;overflow-wrap:anywhere}

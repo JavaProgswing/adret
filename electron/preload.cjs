@@ -372,6 +372,7 @@ contextBridge.exposeInMainWorld("adret", {
     setEnabled: (on) => invoke("lens:setEnabled", !!on),
     setConfig: (patch) => invoke("lens:setConfig", patch),
     toggle: () => invoke("lens:toggle"),
+    phone: (action, data) => invoke("lens:phone", action, data),
     study: (clear=false) => invoke("lens:study", clear),
     onUpdate: (h) => on("lens:update", h),
   },
@@ -646,10 +647,6 @@ contextBridge.exposeInMainWorld("adret", {
     onUpdate: (h) => on("folderLock:update", h),
   },
   wellbeing: {
-    devices: () => invoke("wellbeing:devices"),
-    diagnose: () => invoke("wellbeing:diagnose"),
-    syncNow: () => invoke("wellbeing:syncNow"),
-    // Cloud (no-USB) phone-usage sync via the shared sync API.
     cloudStatus: () => invoke("wellbeing:cloudStatus"),
     pullCloud: (opts) => invoke("wellbeing:pullCloud", opts),
     setCloudAuto: (on) => invoke("wellbeing:setCloudAuto", on),

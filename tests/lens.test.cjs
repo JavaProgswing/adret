@@ -361,7 +361,7 @@ test("mobile decoder handles split markers and drops superseded frames", () => {
   assert.throws(() => read(Buffer.alloc(8 * 1024 * 1024 + 1)), /Oversized/);
 });
 
-function fakeFeed() {
+function fakeFeed(more) {
   const children = [],
     ended = [],
     frames = [];
@@ -387,6 +387,7 @@ function fakeFeed() {
     },
     onFrame: (image) => frames.push(image),
     onEnd: (e) => ended.push(e),
+    ...more,
   });
   return { feed, children, ended, frames };
 }
@@ -414,6 +415,34 @@ test("USB recording is scoped to one device and cleaned up on disconnect", () =>
     children.map((c) => c.kills),
     [1, 1],
   );
+});
+test("a picture that stalls halfway starts the recording over, a whole one does not", async () => {
+  const picture = [0, 0, 0, 1, 0x65, 9, 9], pause = () => new Promise((r) => setTimeout(r, 25));
+  const { children, ended } = fakeFeed({ quiet: 10 });
+  const [decoder, phone] = children;
+  phone.stdout.write(Buffer.from(picture));
+  await pause();
+  assert.equal(decoder.stdin.read().at(-2), 9, "the still picture is closed, so that it is shown");
+  phone.stdout.write(Buffer.from(picture));
+  phone.stdout.write(Buffer.from([7, 7]));
+  assert.equal(ended.length, 0, "a picture may come in parts");
+  await pause();
+  phone.stdout.write(Buffer.from([7, 7]));
+  assert.equal(ended[0].reason, "Phone stream stalled");
+});
+test("a page nobody touches is no lost phone while the phone answers", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let there = true, asked = 0;
+  const { children, ended } = fakeFeed({ alive: async () => (asked++, there) });
+  children[0].stdout.write(jpeg(8));
+  const quiet = async () => { t.mock.timers.tick(12000); for (let i = 0; i < 5; i++) await null; };
+  await quiet();
+  await quiet();
+  assert.equal(asked, 2);
+  assert.equal(ended.length, 0);
+  there = false;
+  await quiet();
+  assert.equal(ended[0].reason, "Phone stream timed out");
 });
 test("stopping Lens never requests a reconnect", () => {
   const { feed, children, ended } = fakeFeed();

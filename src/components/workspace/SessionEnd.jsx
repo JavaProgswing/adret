@@ -2,9 +2,9 @@ import React,{useState} from 'react';
 import {Tile} from '../ui/Art.jsx';
 import {duration} from '../../hooks/useSessionLog.js';
 import BlockRecap,{useBlockRecaps} from './BlockRecap.jsx';
+import {clock} from '../../lib/shortTime.mjs';
 
 const RECENT=12*3600e3;
-const clock=at=>new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 /** Only a session that just ended is worth asking about. */
 export const justEnded=(row,now=Date.now())=>!!row&&now-Date.parse(row.started_at)<RECENT;
 

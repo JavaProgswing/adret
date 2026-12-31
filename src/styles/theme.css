@@ -186,6 +186,7 @@ button.primary{color:var(--primary-label,#080b10)!important}
 
 /* ── Explore and the repository window ────────────────────────────────── */
 .app .explore-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:0 44px;margin-top:22px}
+.app .explore-home:has(>aside:empty){grid-template-columns:minmax(0,1fr)}
 .app .explore-home .app-fold+.work-list{margin-top:30px}
 .app .explore-home aside select{width:100%;margin-top:6px}
 .app .topic-links{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px}

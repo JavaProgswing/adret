@@ -25,6 +25,7 @@ import OverlaySettings, { SegPick } from "../workspace/OverlaySettings.jsx";
 import {Row,Switch,ToggleRow,NumberRow,TextRow,Card,LinkCard,More} from "../ui/Rows.jsx";
 import {Held,useLock} from "../ui/Held.jsx";
 import SentinelPanel from "../SentinelPanel.jsx"; // [sentinel]
+import { clock } from "../../lib/shortTime.mjs";
 
 const TABS = [
   {key:'general',icon:'sun',label:'Appearance'},
@@ -628,7 +629,7 @@ function LanHubPanel({ setMsg }) {
   const { s, busy, run } = usePhones((text) => setMsg("Phone: " + text));
   if (!s) return null;
   const phones = s.devices || [];
-  const time = (value) => new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const time = (value) => new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return (
     <div className="card set-group">
       {s.running && <Row label="Link a phone">
@@ -747,7 +748,7 @@ function CloudWellbeingPanel({ save, setMsg }) {
   }
 
   const paired = !!status?.paired;
-  const time = (value) => new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const time = (value) => new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const ready = !!apiBase && !!adminToken;
 
   return (
@@ -766,7 +767,7 @@ function CloudWellbeingPanel({ save, setMsg }) {
           <div className="pairing-qr-info">
             <strong>Scan this with the phone app</strong>
             <div className="pairing-qr-code">{code.code}</div>
-            <small className="muted">Works once, until {new Date(code.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
+            <small className="muted">Works once, until {clock(code.expires_at)}</small>
           </div>
         </div>
       )}
@@ -958,7 +959,7 @@ function BackupTab({ setMsg }) {
     else if (!res.canceled) setMsg("Error: " + (res.error || "unknown"));
   }
 
-  const when = (value) => new Date(value).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = (value) => new Date(value).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return (
     <div className="card set-group">
       <Row label="Back up" sub={[last && "Last backup " + when(last), dbInfo?.sizeBytes && (dbInfo.sizeBytes / 1048576).toFixed(0) + " MB"].filter(Boolean).join(", ")}>

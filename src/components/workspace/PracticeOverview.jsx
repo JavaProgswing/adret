@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import api from '../../lib/api.js';
 import {Spot,Tile} from '../ui/Art.jsx';
+import {clock} from '../../lib/shortTime.mjs';
 
 /** Topics to practise, with how many are solved once there is something to count. */
 export function TopicMap({topics,active,onPick,onClear}){
@@ -31,6 +32,6 @@ export function NextContests(){
   if(!rows.length)return null;
   return <section className="next-contests"><h3>Next contests</h3>
     {rows.map(c=>{const at=new Date(c.start);return <button key={c.id} type="button" onClick={()=>api.ext.open(c.url)}><Tile kind={c.id.startsWith('cf-')?'codeforces':'leetcode'}/>
-      <span><strong>{c.name}</strong><small>{at.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})}, {at.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · {c.minutes} min</small></span></button>;})}
+      <span><strong>{c.name}</strong><small>{at.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})}, {clock(at)} · {c.minutes} min</small></span></button>;})}
   </section>;
 }

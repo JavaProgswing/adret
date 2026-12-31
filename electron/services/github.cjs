@@ -72,7 +72,7 @@ async function gh(pathname, opts = {}) {
   if (res.status === 403 || res.status === 429) {
     const err = new Error(
       `GitHub rate-limited (${rem ?? '?'} remaining). Resets at ${
-        reset ? new Date(+reset * 1000).toLocaleTimeString() : 'soon'
+        reset ? new Date(+reset * 1000).toTimeString().slice(0, 5) : 'soon'
       }. Add a token in Settings → GitHub.`
     );
     err.code = 'RATE_LIMIT';
@@ -114,7 +114,7 @@ async function ghConditional(pathname, extract) {
   if (res.status === 403 || res.status === 429) {
     const err = new Error(
       `GitHub rate-limited (${rem ?? '?'} remaining). Resets at ${
-        reset ? new Date(+reset * 1000).toLocaleTimeString() : 'soon'
+        reset ? new Date(+reset * 1000).toTimeString().slice(0, 5) : 'soon'
       }. Add a token in Settings → GitHub.`
     );
     err.code = 'RATE_LIMIT';

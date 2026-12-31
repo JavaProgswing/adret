@@ -14,6 +14,7 @@ import Insights from './Insights.jsx';
 import DayStep from '../ui/DayStep.jsx';
 import {localDay} from '../workspace/WorkspaceControls.jsx';
 import {PageHeader,SegmentedTabs} from '../ui/ProductUI.jsx';
+import {clock} from '../../lib/shortTime.mjs';
 
 const VIEWS=[{key:'focus',label:'Timer'},{key:'sessions',label:'Session history'},{key:'shield',label:'Protection'},{key:'activity',label:'App activity'},{key:'accountability',label:'Reminders'}];
 export default function TimeHub({go,route}) {
@@ -43,7 +44,7 @@ export default function TimeHub({go,route}) {
   return <div className="product-page time-hub"><PageHeader eyebrow="Time & focus"><SegmentedTabs items={VIEWS} value={view} onChange={setView} label="Time workspace"/></PageHeader>
     {(failure||error)&&<div className="product-notice error" role="alert">{failure||error}</div>}
     {timer&&view!=='focus'&&<div className="time-running" data-kind={timer.category}><i/><div><strong>{timer.title}</strong>{names[timer.category]!==timer.title&&<span>{names[timer.category]}</span>}</div><time>{focusClock(timer,now)}</time><button className="primary small" onClick={()=>setView('focus')}>Open timer</button></div>}
-    {accountability?.exceptions.length>0&&view!=='accountability'&&<div className="time-exception-strip"><span>Reminders paused until {new Date(accountability.exceptions.at(-1).expires_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span><button className="ghost small" onClick={()=>api.accountability.resume()}>Resume</button></div>}
+    {accountability?.exceptions.length>0&&view!=='accountability'&&<div className="time-exception-strip"><span>Reminders paused until {clock(accountability.exceptions.at(-1).expires_at)}</span><button className="ghost small" onClick={()=>api.accountability.resume()}>Resume</button></div>}
     {view==='shield'&&<div className="shield-view"><Shield/><DailyLimits/></div>}
     {view==='accountability'&&<AccountabilityPanel go={go}/>}
     {view==='focus'&&<Focus go={navigate} log={log} timer={timer}/>}

@@ -25,7 +25,7 @@ export default function ChatRail({archive,current,busy,onOpen,onDelete,onNew,fre
   const found=archive.chats.filter(c=>c.title.toLowerCase().includes(query.trim().toLowerCase()));
   const chats=found.filter(c=>!c.recap),recaps=found.filter(c=>c.recap);
   const row=c=><div key={c.id} className={'rail-item'+(c.id===current?' active':'')}>
-    <button type="button" title={c.title+'\n'+new Date(c.updated).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+(c.provider==='cloud'?' · Cloud':'')} aria-current={c.id===current?'page':undefined} disabled={busy||c.unavailable} onClick={()=>onOpen(c.id)}>{c.recap?shortRecap(c):c.title}</button>
+    <button type="button" title={c.title+'\n'+new Date(c.updated).toLocaleString([],{dateStyle:'medium',timeStyle:'short',hourCycle:'h23'})+(c.provider==='cloud'?' · Cloud':'')} aria-current={c.id===current?'page':undefined} disabled={busy||c.unavailable} onClick={()=>onOpen(c.id)}>{c.recap?shortRecap(c):c.title}</button>
     <button type="button" className="rail-remove" disabled={busy} title="Delete chat" aria-label={'Delete '+c.title} onClick={()=>onDelete(c.id)}>×</button>
   </div>;
   return <aside className="ask-rail" aria-label="Chat history">

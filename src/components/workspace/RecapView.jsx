@@ -4,8 +4,8 @@ import {sure} from '../../lib/ask.js';
 import {prettyAppName} from '../../lib/appName.js';
 import AppIcon from '../ui/AppIcon.jsx';
 import {duration} from '../../hooks/useSessionLog.js';
+import {clock} from '../../lib/shortTime.mjs';
 
-const clock=at=>new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 const day=at=>new Date(at).toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'});
 export const Verdict=({of})=>of?<b className="recap-verdict" data-off={of==='drifted'||undefined}>{of==='drifted'?'Drifted':'On track'}</b>:null;
 

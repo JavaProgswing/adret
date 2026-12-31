@@ -1,4 +1,4 @@
-// Send only normalized positions and the answer itself, as hex. Start the companion on the selected USB device.
+// Send only normalized positions and the answer itself, as hex. Start the companion on the selected phone.
 // Android overlay permission stays under user control. No taps or accessibility actions are sent.
 const {execFile,spawn}=require("node:child_process");
 const pkg="dev.adret.mobile";
@@ -23,7 +23,7 @@ function rows(marks,size,text=true) {
 // One serialised ADB channel per Lens session. The command is fixed and
 // only positions, numbers and hex are accepted, so no page or model text can
 // reach the shell as itself.
-function markerSender(launch=spawn, fallback=execFile) {
+function markerSender(launch=spawn, fallback=execFile, patience=950) {
   let channel=null, pending=null, disabled=false;
   function close(){
     const child=channel;
@@ -50,11 +50,11 @@ function markerSender(launch=spawn, fallback=execFile) {
     if(pending || !/^(?:stop|[pl]_n_\d{1,3}_-?\d{1,9}(?:\.\d{1,4})?|[pl]_t_\d{1,3}_(?:[0-9a-f]{2}){1,60}|[pl](?:_\d{1,3}){0,10})$/.test(payload))
       return done(Error("Invalid marker request"));
     pending={cmd,args,opts,done,stop:payload==="stop",
-      timer:setTimeout(()=>finish(Error("USB acknowledgement timeout")),950)};
+      timer:setTimeout(()=>finish(Error("No answer from the phone")),patience)};
     try {
       if(!channel){
         const child=channel=launch(cmd,["-s",args[1],"shell","-T"],{windowsHide:true,stdio:["pipe","pipe","ignore"]});
-        const fail=()=>{if(channel===child){close();finish(Error("USB disconnected"))}};
+        const fail=()=>{if(channel===child){close();finish(Error("Phone disconnected"))}};
         child.on("error",fail);
         child.on("close",fail);
         child.stdin.on("error",fail);
@@ -72,7 +72,9 @@ function markerSender(launch=spawn, fallback=execFile) {
     }catch(error){finish(error)}
   };
 }
-function bridge(adb,serial,onStatus,send=markerSender()) {
+// Wi-Fi takes longer to answer than the cable, most of all when the phone rests its radio.
+function bridge(adb,serial,onStatus,send,wifi=false) {
+  send ??= markerSender(spawn,execFile,wifi?2500:950);
   let attempted=false;
   let text=true, seen=null, latest="p", sent="", busy=false, active=false, stopped=false, timer;
   function post(force=false) {
@@ -84,7 +86,7 @@ function bridge(adb,serial,onStatus,send=markerSender()) {
     sent=payload;
     send(adb,["-s",serial,"shell","am","broadcast","--receiver-foreground",
       "-a",pkg+".LENS_MARKS","-p",pkg,"--es","rows",payload],
-      {windowsHide:true,timeout:2000,maxBuffer:8192},(err,out)=>{
+      {windowsHide:true,timeout:wifi?5000:2000,maxBuffer:8192},(err,out)=>{
         busy=false;
         const ok=!err && /result=43\b/.test(out);
         // An older companion app does not know written answers.
@@ -103,7 +105,7 @@ function bridge(adb,serial,onStatus,send=markerSender()) {
           attempted=true;
           busy=true;
           send(adb,["-s",serial,"shell","am","start-foreground-service","-n",pkg+"/.LensMarkerService"],
-            {windowsHide:true,timeout:3500,maxBuffer:8192},()=>{
+            {windowsHide:true,timeout:wifi?7000:3500,maxBuffer:8192},()=>{
               busy=false;
               if (stopped) return post();
               timer=setTimeout(()=>post(true),280);

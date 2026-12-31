@@ -9,6 +9,7 @@ import JournalSide from '../workspace/JournalSide.jsx';
 import {matchAudio,Moments,Writer} from '../workspace/JournalMoments.jsx';
 import {follow,open as openMoment,openNew,split,write} from '../../lib/journal-blocks.mjs';
 import { announceProgress, burst, cheer, celebrateOncePerDay, fromElement } from "../../lib/celebrate.js";
+import { clock } from "../../lib/shortTime.mjs";
 
 // Journal: one entry per day, saved as you type. The private flag keeps an
 // entry out of AI summaries; the journal itself never leaves this machine
@@ -666,7 +667,7 @@ export default function Journal({ go }) {
     saveState === "saving" ? "Saving…"
       : saveState === "dirty" ? "Editing…"
         : saveState === "error" ? "Not saved"
-          : savedAt ? `Saved ${savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+          : savedAt ? `Saved ${clock(savedAt)}`
             : "";
   const recordLabel = `■ Stop ${fmtClock(recordSeconds)}${recordPart > 1 ? ` · part ${recordPart}` : ""} · ${(recordBytes / 1024 / 1024).toFixed(1)} MB`;
 

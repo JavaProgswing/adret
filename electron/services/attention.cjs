@@ -339,7 +339,7 @@ async function checkWindow(fg,timer,idle,now=Date.now()){
     if(!stillCurrent()||!['on_track','off_track','uncertain'].includes(flag))return;
     connection().prepare('UPDATE attention_samples SET assessment=? WHERE start_ms=(SELECT max(start_ms) FROM attention_samples WHERE app=? AND topic=? AND mode=? AND end_ms>=? AND start_ms<=?)')
       .run(flag,normalize(fg.exe),topic(fg),'productive',Math.max(now-45000,Date.parse(timer.started_at)+1),now);
-    lastCheck=normalize(fg.exe)+' · '+flag.replaceAll('_',' ')+' · '+new Date().toLocaleTimeString();
+    lastCheck=normalize(fg.exe)+' · '+flag.replaceAll('_',' ')+' · '+new Date().toTimeString().slice(0,8);
   }catch{lastCheck='Could not assess this window.';}
   finally{checking=false;if(token!==revision)lastCheck='';}
 }

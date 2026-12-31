@@ -84,10 +84,14 @@ function jpegReader(onFrame) {
   };
 }
 
-function openFeed({adb,serial,onFrame,onGray,onEnd,launch=spawn,ffmpeg,seconds=165}) {
+// Every new picture begins with this. The bytes of a picture never hold it.
+const startsPicture = (b) => b[0] === 0 && (b.length < 2 || b[1] === 0) && (b.length < 3 || b[2] === 1 || (b[2] === 0 && (b.length < 4 || b[3] === 1)));
+
+// `quiet` is how long nothing may come before a picture counts as complete, `alive` asks the phone whether it is there.
+function openFeed({adb,serial,onFrame,onGray,onEnd,launch=spawn,ffmpeg,seconds=165,quiet=40,alive}) {
   const t0 = performance.now();
   const options = {windowsHide:true,stdio:["pipe","pipe","ignore"]};
-  let encoder,decoder,ended=false,frames=0,watch,idle;
+  let encoder,decoder,ended=false,frames=0,watch,idle,closed=false;
   // Android may stop producing new frames on a static page. An Annex B
   // access unit delimiter lets the parser release the last complete picture.
   const delimiter = Buffer.from([0,0,0,1,9,0xf0]);
@@ -107,13 +111,16 @@ function openFeed({adb,serial,onFrame,onGray,onEnd,launch=spawn,ffmpeg,seconds=1
       video=true;
       header=null;
     }
-    if (serial.includes(":")) return;
+    // Over Wi-Fi a picture can stall halfway. Its rest is then taken for a new one and everything after it is
+    // damaged, so the recording has to start over, with more patience.
+    if (closed && !startsPicture(chunk)) return finish("Phone stream stalled");
+    closed=false;
     clearTimeout(idle);
     idle=setTimeout(()=>{
       const input=decoder.stdin;
       if (!ended && !input.destroyed && !input.writableEnded &&
-          !input.writableNeedDrain && !encoder.stdout.isPaused()) input.write(delimiter);
-    },40);
+          !input.writableNeedDrain && !encoder.stdout.isPaused()) { input.write(delimiter); closed=true; }
+    },quiet);
   }
   function finish(reason,notify=true) {
     if (ended) return;
@@ -131,7 +138,13 @@ function openFeed({adb,serial,onFrame,onGray,onEnd,launch=spawn,ffmpeg,seconds=1
   }
   function watchdog(ms) {
     clearTimeout(watch);
-    watch=setTimeout(()=>finish("Phone stream timed out"),ms);
+    // A page nobody touches sends no pictures. That is no reason to start over while the phone still answers.
+    watch=setTimeout(async()=>{
+      const seen=frames, there=seen && alive && await alive();
+      if (ended || frames!==seen) return;
+      if (there) watchdog(ms);
+      else finish("Phone stream timed out");
+    },ms);
   }
   function start(cmd,args,opts=options) {
     const proc=launch(cmd,args,opts);
@@ -158,7 +171,7 @@ function openFeed({adb,serial,onFrame,onGray,onEnd,launch=spawn,ffmpeg,seconds=1
       "--bit-rate","6000000","--time-limit",String(seconds),"-"]);
     const read=jpegReader((jpeg)=>{
       frames++;
-      watchdog(30000);
+      watchdog(alive ? 12000 : 30000);
       onFrame(jpeg,Math.round(performance.now()-t0));
     });
     decoder.stdout.on("data",chunk=>{

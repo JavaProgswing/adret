@@ -136,7 +136,7 @@ function start({ source = "desktop", minutes = null } = {}) {
   });
   notify({
     title: "Sentinel is listening",
-    body: `${source === "phone" ? "Started from your phone. " : ""}Saving Indian-language speech to ${cfg.dir}. Stops by ${new Date(state.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`,
+    body: `${source === "phone" ? "Started from your phone. " : ""}Saving Indian-language speech to ${cfg.dir}. Stops by ${new Date(state.until).toTimeString().slice(0, 5)}.`,
   });
 
   let buf = "";

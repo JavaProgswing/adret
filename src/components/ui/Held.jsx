@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api from "../../lib/api.js";
 import { Glyph } from "./Art.jsx";
+import { clock } from "../../lib/shortTime.mjs";
 
 /** When the running locked block ends, or null. */
 export function useLock() {
@@ -15,7 +16,7 @@ export function useLock() {
   return until;
 }
 export function LockedNote({ until }) {
-  return <span className="shield-fixed"><Glyph kind="lock" size={16} />Locked until {new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>;
+  return <span className="shield-fixed"><Glyph kind="lock" size={16} />Locked until {clock(until)}</span>;
 }
 /** Settings a locked block depends on: still readable, but nothing in here can be changed. */
 export function Held({ children }) {

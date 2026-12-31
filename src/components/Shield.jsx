@@ -5,6 +5,7 @@ import AppIcon from "./ui/AppIcon.jsx";
 import { Glyph, Tile } from "./ui/Art.jsx";
 import { Options } from "./ui/Options.jsx";
 import { SegmentedTabs } from "./ui/ProductUI.jsx";
+import { clock } from "../lib/shortTime.mjs";
 
 export const SHIELD_MODES = [
   { key: "off", label: "Off", text: "Nothing is blocked" },
@@ -13,7 +14,6 @@ export const SHIELD_MODES = [
   { key: "locked", label: "Lock", text: "Blocks, and the timer cannot be stopped" },
 ];
 const KINDS = { social: "chat", video: "video", games: "pad" };
-const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** What each level does, drawn: a window, a note on it, the mountain over it, the mountain with a lock. */
 function Scene({ mode }) {

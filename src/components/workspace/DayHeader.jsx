@@ -50,7 +50,7 @@ export default function DayHeader({tab,openSchedule,children,setGoal}){
       <DayScene key={peek} now={now} points={points?.total} goal={points?.goal} scene={peek||undefined}/>
       <div><h2>{greeting}</h2><p>{[occasion?.name,clock,points&&points.total+' of '+points.goal+' points'].filter(Boolean).join(' · ')}</p></div>
     <div className="today-tools">{next&&<button className="ghost small banner-chip" onClick={openSchedule}><Glyph kind="book" size={15}/>{(next.start_time<=clock?'Now · ':'Next · '+next.start_time+' ')+next.subject}</button>}
-      {contest&&<button className="ghost small banner-chip" title="Open the contest page to register" onClick={()=>api.ext.open(contest.url)}><Glyph kind={site} size={15}/>{new Date(contest.when).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'})+' · '+contest.title+' ↗'}</button>}
+      {contest&&<button className="ghost small banner-chip" title="Open the contest page to register" onClick={()=>api.ext.open(contest.url)}><Glyph kind={site} size={15}/>{new Date(contest.when).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' · '+contest.title+' ↗'}</button>}
       <WeatherChip/></div></section>}{error&&<p role="alert">{error}</p>}
   </>;
 }

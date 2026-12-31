@@ -10,7 +10,7 @@ function until(now=Date.now()){
   try{session=db.activeZenSession?.();}catch{/* the database is not open yet */}
   return session?.mode==='locked'&&Date.parse(session.ends_at)>now?session.ends_at:null;
 }
-const words=at=>'Locked until '+new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const words=at=>'Locked until '+new Date(at).toTimeString().slice(0,5);
 /** The answer to give instead of making the change, or null when the change is fine. */
 function refuse(now){
   const at=until(now);

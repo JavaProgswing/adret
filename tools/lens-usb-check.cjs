@@ -1,6 +1,6 @@
-// node tools/lens-usb-check.cjs. ADB, Python/Pillow, Windows OCR, local
+// electron tools/lens-usb-check.cjs. ADB, Python/Pillow, Windows OCR, local
 // Ollama. No captures are stored. Only marked fixture frames are admitted.
-// Replaces Electron's window and image adapter, not the solver or USB bridge.
+// Replaces only Electron's window, not the solver or the way to the phone.
 const {execFileSync,spawn}=require("node:child_process");
 const http=require("node:http"),path=require("node:path");
 const {EventEmitter,once}=require("node:events");
@@ -9,8 +9,10 @@ const {randomUUID}=require("node:crypto");
 const {setTimeout:sleep}=require("node:timers/promises");
 const adb=(...args)=>execFileSync("adb",args,{encoding:"utf8",windowsHide:true,timeout:6000}).trim();
 const devices=adb("devices").split(/\r?\n/).filter(l=>/\sdevice$/.test(l.trim()));
-if(devices.length!==1) throw Error("Connect exactly one phone.");
-const serial=devices[0].split(/\s/)[0];
+// With several phones, ANDROID_SERIAL names one. An address there checks the link without the cable.
+const serial=process.env.ANDROID_SERIAL||(devices.length===1&&devices[0].split(/\s/)[0]);
+if(!serial||!devices.some(l=>l.split(/\s/)[0]===serial)) throw Error("Connect one phone, or name one with ANDROID_SERIAL.");
+const wifi=/:\d+$|_adb-tls/.test(serial);
 const device=(...args)=>adb("-s",serial,...args);
 const installed=device("shell","dumpsys","package","dev.adret.mobile");
 if(!(Number(installed.match(/versionCode=(\d+)/)?.[1])>=23))
@@ -27,7 +29,7 @@ const page='<!doctype html><meta name="viewport" content="width=device-width,ini
 'async function run(){for(let i=0;;i++){const q=await (await fetch("case/"+i)).json();if(!q){view.textContent="Check complete. You can close this tab.";break}'+
 'await new Promise(resolve=>requestAnimationFrame(()=>{view.style.top=(i===9?7:i===12?28:i===13?12:18)+"vh";view.innerHTML="<header><span style=float:right;width:4%;height:100%;background:rgb("+[i*16,i*16,i*16].join(",")+")></span></header><h2>"+(i+1)+". "+q[0]+"</h2>"+q.slice(1).map((a,k)=>"<p><b></b>"+"ABC"[k]+") "+a+"</p>").join("");resolve()}));'+
 'const start=performance.now();await (await fetch("shown/"+i)).text();await fetch("elapsed/"+i+"/"+Math.round(performance.now()-start));await new Promise(r=>setTimeout(r,450));}}run().catch(()=>view.textContent="Test stopped.");</script>';
-let live, port, lens, mapped=false, frameMeta, proc, stopping=false;
+let live, port, lens, mapped=false, proc, stopping=false;
 const results=[];
 const serviceRoot="../electron/services/";
 function stub(id,exports){const f=require.resolve(id);require.cache[f]={id:f,filename:f,loaded:true,exports}}
@@ -36,23 +38,17 @@ class TestWindow extends EventEmitter {
   constructor(){super();this.webContents=Object.assign(new EventEmitter(),{send(){},setWindowOpenHandler(){}})}
   setContentProtection(){} loadFile(){} isDestroyed(){return false} destroy(){this.emit("closed")}
 }
-stub("electron",{BrowserWindow:TestWindow,ipcMain:{handle:(name,fn)=>handlers[name]=fn,on(){}},
+const electron=require("electron");
+stub("electron",{...electron,BrowserWindow:TestWindow,ipcMain:{handle:(name,fn)=>handlers[name]=fn,on(){}},
   dialog:{showOpenDialog:async()=>({filePaths:[path.resolve(__dirname,"lens-usb-fixture.md")]})},
-  screen:{getCursorScreenPoint(){},getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:1280,height:960}})},
-  nativeImage:{createFromBuffer(jpeg){
-    const {w,h,thumb}=frameMeta;
-    return {isEmpty:()=>false,getSize:()=>({width:w,height:h}),toJPEG:()=>jpeg,
-      resize:({width})=>({toBitmap:()=>Buffer.from(thumb,"base64"),
-       toJPEG:()=>execFileSync(require("ffmpeg-static"),["-loglevel","error","-i","pipe:0","-vf","scale="+width+":-2","-frames:v","1","-q:v","3","-f","mjpeg","pipe:1"],{windowsHide:true,input:jpeg,maxBuffer:8000000})})};
-  }}
-});
+  nativeImage:electron.nativeImage,screen:electron.screen});
 stub(serviceRoot+"db.cjs",{getSetting:k=>({"lens.enabled":"1","lens.source":"phone"})[k]});
-stub(serviceRoot+"wellbeing.cjs",{devices:async()=>[{serial}],resolveAdb:()=>({command:"adb"})});
+stub(serviceRoot+"adb.cjs",{phones:async()=>[{id:serial,serial,wifi}],command:()=>"adb"});
 const fetchLocal=global.fetch;
 global.fetch=(u,o)=>{if(new URL(u).hostname!=="127.0.0.1")throw Error("Local inference only");return fetchLocal(u,o)};
 const phone=require(serviceRoot+"lens/phone.cjs"),markers=require(serviceRoot+"lens/markers.cjs");
 const gate=[
-'from PIL import Image','import sys,io,json,base64,struct',
+'from PIL import Image','import sys,io,json,struct',
 'stream=sys.stdin.buffer',
 'while True:',
 ' head=stream.read(4)',
@@ -70,8 +66,7 @@ const gate=[
 ' if not banner or len(rows)!=3: print("null",flush=True); continue',
 ' center=[round((a+b)*500/h) for a,b in rows]',
 ' if not all(55<y-x<116 for x,y in zip(center,center[1:])): print("null",flush=True);continue',
-' thumb=im.resize((192,288),Image.Resampling.BILINEAR).convert("RGBA").tobytes()',
-' print(json.dumps(dict(w=w,h=h,idx=round(px[98*w//100,banner+8][0]/16),rows=center,thumb=base64.b64encode(thumb).decode())),flush=True)'
+' print(json.dumps(dict(w=w,h=h,idx=round(px[98*w//100,banner+8][0]/16),rows=center)),flush=True)'
 ].join("\n");
 stub(serviceRoot+"lens/phone.cjs",{openFeed(opts){
   // Reject buffered frames from the previous case using the corner swatch.
@@ -81,20 +76,26 @@ stub(serviceRoot+"lens/phone.cjs",{openFeed(opts){
     const frame=objects.shift(), info=JSON.parse(line);
     if (!frame || !info || !live || live.i!==info.idx || live!==frame.current || live.finished) return;
     if(!live.first){live.first=frame.time;live.rows=info.rows}
-    frameMeta=info;opts.onFrame(frame.jpeg,frame.ms);
+    opts.onFrame(frame.jpeg,frame.ms);
   });
   return phone.openFeed({...opts,onFrame(jpeg,ms){
     if(!live || live.finished || objects.length>=3)return;
     objects.push({jpeg,ms,current:live,time:Date.now()});
     const length=Buffer.alloc(4);length.writeUInt32LE(jpeg.length);proc.stdin.write(length);proc.stdin.write(jpeg);
-  },onEnd(info){reader.close();if(!stopping)end(Error(info.reason))}});
+  },onEnd(info){
+    reader.close();
+    if(stopping)return;
+    // Over Wi-Fi the service starts the picture again by itself.
+    if(!wifi)return end(Error(info.reason));
+    console.log("Picture started again:",info.reason);opts.onEnd(info);
+  }});
 }});
 function finish(c){
   if(c.finished)return;
   c.finished=true;clearTimeout(c.timer);
   c.response.end("done");
 }
-stub(serviceRoot+"lens/markers.cjs",{bridge(a,s,notify){
+stub(serviceRoot+"lens/markers.cjs",{...markers,bridge(a,s,notify){
   const send=markers.markerSender();
   return markers.bridge(a,s,notify,(cmd,args,opts,cb)=>{
     const current=live, payload=args.at(-1),sent=Date.now();
@@ -106,7 +107,8 @@ stub(serviceRoot+"lens/markers.cjs",{bridge(a,s,notify){
       current.ack=/result=43\b/.test(out);
       current.hit=current.rows.findIndex(y=>Math.abs(y-pos)<23);
       current.delta=pos-current.rows[cases[current.i][4]];
-      finish(current);
+      // The mark before this one stays until the new page is read, so a wrong one has until the timeout to be put right.
+      if(current.hit===cases[current.i][4])finish(current);else current.late=true;
     });
   });
 }});
@@ -134,12 +136,12 @@ const server=http.createServer(async(req,res)=>{
   }
   if(op==="shown"&&cases[i]){
     const c=live={i,start:Date.now(),response:res};
-    c.timer=setTimeout(()=>{console.log("timeout",lens.status().state,lens.status().mode,lens.status().marks);finish(c)},4000);
+    c.timer=setTimeout(()=>{console.log("timeout",lens.status().state,lens.status().mode,lens.status().marks,lens.status().error||"");finish(c)},4000);
     return;
   }
   if(op==="elapsed"&&live?.i===i){
     const c=live,correct=c.hit===cases[i][4];
-    const record={n:i+1,ms:+elapsed,capture:c.first-c.start,solve:c.solve,usb:c.delivery,mode:c.mode,ack:c.ack,correct,delta:c.delta};
+    const record={n:i+1,ms:+elapsed,capture:c.first-c.start,solve:c.solve,usb:c.delivery,mode:c.mode,ack:c.ack,correct,delta:c.delta,late:c.late};
     console.log(JSON.stringify(record));results.push(record);live=null;
   }
   res.end("ok");
@@ -164,4 +166,4 @@ async function main(){
   handlers["lens:toggle"]();setTimeout(()=>end(Error("Fixture deadline")),process.argv.includes("--hold")?130000:90000);
 }
 process.on("SIGINT",()=>end(Error("Interrupted")));
-main().catch(end);
+electron.app.whenReady().then(main).catch(end);

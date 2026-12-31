@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api from "../lib/api.js";
 import "../styles/sentinel.css";
+import { clock } from "../lib/shortTime.mjs";
 
 // Always-visible marker while Sentinel is listening, wherever the user is in
 // the app. Clicking it opens Settings → Sentinel.
@@ -17,7 +18,7 @@ export default function SentinelIndicator({ go }) {
       type="button"
       className={"sentinel-indicator" + (s.speaking ? " speaking" : "")}
       onClick={() => { try { sessionStorage.setItem("adret.settings.tab", "sentinel"); } catch { /* ignore */ } go("settings"); }}
-      title={`Sentinel listening · ${s.saved} saved · stops ${new Date(s.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}
+      title={`Sentinel listening · ${s.saved} saved · stops ${clock(s.until)}`}
     >
       <i aria-hidden /> Sentinel{s.saved ? ` · ${s.saved}` : ""}
     </button>

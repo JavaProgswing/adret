@@ -7,6 +7,7 @@ import {duration as timeSpent} from '../../hooks/useSessionLog.js';
 import React, { useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import { EmptyState, SegmentedTabs } from "../ui/ProductUI.jsx";
+import { clock } from "../../lib/shortTime.mjs";
 
 // Insights: where the time went, how it compares with the previous period,
 // which hours you focus (or drift) in, and the apps behind it - with the
@@ -45,7 +46,7 @@ function fmt(value) {
 function hourLabel(hour) {
   const d = new Date();
   d.setHours(hour % 24, 0, 0, 0);
-  return d.toLocaleTimeString([], { hour: "numeric" });
+  return clock(d);
 }
 function sumCats(rows, keys) {
   const out = Object.fromEntries(keys.map((k) => [k, 0]));

@@ -4,11 +4,9 @@ import AppIcon from '../ui/AppIcon.jsx';
 import {Tile} from '../ui/Art.jsx';
 import {prettyAppName} from '../../lib/appName.js';
 import {showUndo} from '../../lib/celebrate.js';
-import {shortTime as duration} from '../../lib/shortTime.mjs';
+import {shortTime as duration,clock} from '../../lib/shortTime.mjs';
 
 const HOUR=3600000;
-const clock=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-const hour=ms=>new Date(ms).toLocaleTimeString([],{hour:'numeric'});
 const said=e=>String(e?.message||e).replace(/^.*?Error: /,'');
 
 /** The day as two lines: what the PC saw, and what the timers covered. */
@@ -20,7 +18,7 @@ function Strip({day}){
   const bar=(rows,name)=><div className="day-line"><span>{name}</span><div>{rows.map(s=><i key={s.from+s.kind} data-kind={s.kind} title={clock(s.from)+' to '+clock(s.to)} style={{left:at(s.from),width:'calc('+(s.to-s.from)/(to-from)*100+'% - 1px)'}}/>)}</div></div>;
   return <div className="day-strip" role="img" aria-label={duration(day.work)+' of work and '+duration(day.play)+' of leisure on this PC'}>
     {day.strip.length>0&&bar(day.strip,'On this PC')}{bar(day.timers,'Timers')}
-    <div className="day-line day-hours"><span/><div>{Array.from({length:Math.floor(hours/step)+1},(_,i)=>from+i*step*HOUR).filter(ms=>ms<to).map(ms=><small key={ms} style={{left:at(ms)}}>{hour(ms)}</small>)}</div></div>
+    <div className="day-line day-hours"><span/><div>{Array.from({length:Math.floor(hours/step)+1},(_,i)=>from+i*step*HOUR).filter(ms=>ms<to).map(ms=><small key={ms} style={{left:at(ms)}}>{clock(ms)}</small>)}</div></div>
     {day.strip.length>0&&<p><span data-kind="work">Work {duration(day.work)}</span><span data-kind="play">Leisure {duration(day.play)}</span></p>}
   </div>;
 }

@@ -12,6 +12,7 @@ import {SHIELD_MODES} from '../Shield.jsx';
 import Fold from '../ui/Fold.jsx';
 import SessionEnd,{justEnded} from './SessionEnd.jsx';
 import PastTime,{localTime} from './PastTime.jsx';
+import {clock} from '../../lib/shortTime.mjs';
 
 const modes=[
   {key:'focus',label:'Focus',minutes:25,choices:[15,25,45,60]},
@@ -129,7 +130,7 @@ export default function QuickFocus({go,tasks=[],areas=[],request,log,pageBusy=fa
   {!asking&&<section className="block-panel" ref={panel} aria-label="Session timer" data-kind={timer?.category||(work?'productive':mode)}>
     {timer?<div className="block-running">
       <div className="timer-scene" data-tall={full||undefined}><DayScene now={now?new Date(now):new Date()} points={current.fraction} goal={1} shape={full?'tall':'side'} turn={2} task={['rest','leisure'].includes(timer.category)?'rest':kindOf(timer.title,intention?.outcome)}/>
-      <span className="block-kind"><SymbolIcon type={timer.category}/>{names[timer.category]||'Timer'} · ends {new Date(current.end).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
+      <span className="block-kind"><SymbolIcon type={timer.category}/>{names[timer.category]||'Timer'} · ends {clock(current.end)}</span>
       <h2>{timer.title}</h2>
       {intention?.outcome&&intention.outcome!==timer.title&&<p>{intention.outcome}</p>}
       <strong className="ws-clock">{focusClock(timer,now)}</strong><small>of {duration(current.planned)}</small>

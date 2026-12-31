@@ -73,7 +73,7 @@ function addRecording(date, payload = {}) {
   if (!ext || typeof payload.base64 !== 'string' || payload.base64.length > MAX_BYTES * 4 / 3 + 16 ||
       !/^[A-Za-z0-9+/]+={0,2}$/.test(payload.base64)) throw new Error('Invalid audio recording');
   const bytes = Buffer.from(payload.base64, 'base64');
-  return add(date, { name: `Recording ${new Date().toLocaleTimeString().replace(/[:]/g, '-')}${ext}`,
+  return add(date, { name: `Recording ${new Date().toTimeString().slice(0, 8).replaceAll(':', '-')}${ext}`,
     mime, kind: 'audio', bytes });
 }
 function recordingFormat(mimeValue) {
@@ -87,7 +87,7 @@ function beginRecording(date, mimeValue) {
   const { mime, ext } = recordingFormat(mimeValue);
   const database = db._db();
   const id = crypto.randomUUID();
-  const name = `Recording ${new Date().toLocaleTimeString().replace(/[:]/g, '-')}${ext}`;
+  const name = `Recording ${new Date().toTimeString().slice(0, 8).replaceAll(':', '-')}${ext}`;
   database.transaction(() => {
     database.prepare(`INSERT OR IGNORE INTO day_notes(date) VALUES (?)`).run(date);
     const count = database.prepare(`SELECT COUNT(*) AS n FROM day_note_attachments WHERE date = ?`).get(date).n;

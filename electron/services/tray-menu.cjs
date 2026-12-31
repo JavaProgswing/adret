@@ -4,7 +4,7 @@ const MIN=60000;
 const short=(s,n=44)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).trimEnd()+'…':s;};
 // Windows menus read "&" as a shortcut marker.
 const label=(s,n)=>short(s,n).replaceAll('&','&&');
-const clock=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const clock=ms=>new Date(ms).toTimeString().slice(0,5);
 
 function left(timer,now){
   const total=((+timer.planned_minutes||0)+(+timer.extended_minutes||0))*MIN;

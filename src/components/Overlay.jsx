@@ -3,11 +3,11 @@ import api from '../lib/api.js';
 import useFocusState,{focusClock} from '../hooks/useFocusState.js';
 import {duration,names,resumePayload,timing,useClock,useSessionLog,currentTotals} from '../hooks/useSessionLog.js';
 import {Hud,hudPrefs} from './Hud.jsx';
+import {clock} from '../lib/shortTime.mjs';
 
 const saved=(key,fallback)=>Number(localStorage.getItem('adret.block.'+key)??fallback)||fallback;
 const checkin=()=>Number(localStorage.getItem('adret.block.check')??10);
 const short=(s=0)=>{const m=Math.floor(s/60);return m<60?m+'m':Math.floor(m/60)+'h '+m%60+'m';};
-const clock=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
 
 /** Two soft notes, made on the spot so there is no sound file to load. */
 function chime(){

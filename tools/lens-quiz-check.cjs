@@ -48,7 +48,7 @@ async function main() {
     require("electron").desktopCapturer.getSources = async () => [{ display_id: "", thumbnail: shot }];
   }
   stub("db", { getSetting: (k) => ({ "lens.enabled": "1",  "lens.source": onScreen ? "screen" : "phone" })[k], setSetting() {} });
-  stub("wellbeing", { devices: async () => [{ serial: "fixture" }], resolveAdb: () => ({ command: "fixture" }) });
+  stub("adb", { phones: async () => [{ id: "fixture", serial: "fixture", wifi: false }], command: () => "fixture" });
   stub("lens/markers", { ...require("../electron/services/lens/markers.cjs"), bridge: () => ({ update() {}, stop() {} }) });
   stub("lens/phone", { openFeed: (opts) => { feed = opts; return { stop() { feed = null; } }; } });
   const calls = {}, handle = ipcMain.handle.bind(ipcMain);

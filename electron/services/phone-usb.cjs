@@ -1,20 +1,12 @@
-// The phone on the cable, through Android's own adb. Everything here runs only when the user asks for it.
-const {execFile}=require('node:child_process');
+// What the phone does for a watch, through adb. Everything here runs only when the user asks for it.
+const {run:adb,phones:reach,MISSING}=require('./adb.cjs');
 
 const WATCH_APPS=['com.xiaomi.wearable','com.mi.health'];
-function adb(args){
-  const {command}=require('./wellbeing.cjs').resolveAdb();
-  return new Promise((done,fail)=>execFile(command,args,{windowsHide:true,timeout:40000,maxBuffer:16*1024*1024},(error,out)=>{
-    // The error of a failed command carries its output, so it goes no further.
-    if(error)fail(Error(error.code==='ENOENT'?'This PC has no Android platform tools. Paste the key instead.':'The phone did not answer. Unlock it, then try again.'));else done(String(out));
-  }));
-}
-/** Phones that are plugged in and allow this PC. */
+/** Phones that are plugged in, or linked over Wi-Fi, and allow this PC. */
 async function phones(run=adb){
-  const rows=(await run(['devices'])).split(/\r?\n/).slice(1).map(l=>l.trim().split(/\s+/)).filter(([id])=>id);
-  const ready=rows.filter(([,state])=>state==='device').map(([id])=>id);
-  if(!ready.length)throw Error(rows.some(([,state])=>state==='unauthorized')?'Tap Allow on the phone, then try again.':'No phone found. Plug it in and turn on USB debugging.');
-  return ready;
+  const ready=await reach(run).catch(e=>{throw e.missing?Error(MISSING+' Paste the key instead.'):e;});
+  if(!ready.length)throw Error(ready.locked?'Tap Allow on the phone, then try again.':'No phone found. Plug it in and turn on USB debugging.');
+  return ready.map(p=>p.serial);
 }
 const IS_ON='[ "$(settings get global bluetooth_on)" != 0 ]';
 // A busy phone may kill either command, and turning on is ignored while it is still turning off. So: until it is on.

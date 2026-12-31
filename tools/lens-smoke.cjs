@@ -75,7 +75,7 @@ async function main() {
   if (process.argv.includes("--usb")) await usb();
   const config={"lens.enabled":"1","lens.source":"phone","lens.solver":"cloud"};
   stub("db",{getSetting:k=>config[k]});
-  stub("wellbeing",{devices:async()=>[{serial:"fixture"}],resolveAdb:()=>({command:"fixture"})});
+  stub("adb",{phones:async()=>[{id:"fixture",serial:"fixture",wifi:false}],command:()=>"fixture"});
   stub("recall-model",{hasGeminiKey:()=>true,geminiKey:()=>{throw Error("Cloud is forbidden")}});
   const originalFetch=global.fetch;
   global.fetch=(url,opts)=>{

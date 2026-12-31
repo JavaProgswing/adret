@@ -22,7 +22,8 @@ const ollama = require("./ollama.cjs");
 const { indexStudy } = require("./lens/retrieve.cjs");
 const { bridge, rows, popup } = require("./lens/markers.cjs");
 let study = null;
-const wellbeing = require("./wellbeing.cjs");
+const adb = require("./adb.cjs");
+const wireless = require("./lens/wireless.cjs");
 const { openFeed } = require("./lens/phone.cjs");
 const core = require("./lens/core.cjs");
 const arithmetic = require("./lens/arithmetic.cjs");
@@ -54,6 +55,7 @@ function status() {
     marks: run?.marks.length || 0,
     error: lastError,
     transport: run?.transport || null,
+    phone: wireless.status(),
     firstFrameMs: run?.firstFrameMs ?? null,
     firstMarkMs: run?.firstMarkMs ?? null,
     config: config(),
@@ -147,7 +149,7 @@ async function grabScreen(s) {
 const adbShot = (serial, cmd, signal) =>
   new Promise((resolve, reject) =>
     execFile(
-      wellbeing.resolveAdb().command,
+      adb.command(),
       ["-s", serial, "exec-out", cmd],
       {
         encoding: "buffer",
@@ -431,8 +433,10 @@ function startFeed(s) {
   s.feed = openFeed({
     seconds: s.unlimited ? 0 : undefined,
     onGray: (f, ms) => onGray(s, f, ms),
-    adb: wellbeing.resolveAdb().command,
+    adb: adb.command(),
     serial,
+    quiet: s.wifi ? s.quiet : undefined,
+    alive: () => adbShot(serial, "echo on", s.abort.signal).then((out) => /on/.test(out), () => false),
     onFrame(jpeg, ms) {
       if (run !== s) return;
       const now = Date.now();
@@ -476,6 +480,7 @@ function startFeed(s) {
       s.fps = null;
       s.sampleAt = 0;
       const sleeping = reason === "Unlock phone";
+      if (reason === "Phone stream stalled") s.quiet = Math.min(1000, s.quiet * 2);
       if (sleeping) {
         lastError = null;
         s.feedFailures = 0;
@@ -492,11 +497,11 @@ function startFeed(s) {
 }
 function attachMarkers(s) {
   if (s.useMarkers && !s.link) {
-    s.link = bridge(wellbeing.resolveAdb().command, s.serial, (connected) => {
+    s.link = bridge(adb.command(), s.serial, (connected) => {
       if (run !== s) return;
       s.markers = connected;
       emit("lens:update", status());
-    });
+    }, undefined, s.wifi);
     s.link.update(s.marks, s.size);
   }
 }
@@ -509,14 +514,24 @@ async function grabPhone(s) {
     return s.latest?.img;
   }
   if (Date.now() < s.reconnectAt) return;
-  const devices = await wellbeing.devices();
+  const phones = await adb.phones();
   if (run !== s) return;
-  if (!s.serial && devices.length > 1)
+  if (!s.phone && phones.length > 1)
     throw Error("Connect just one phone to use Lens");
-  const device = devices.find((d) => !s.serial || d.serial === s.serial);
-  if (!device) throw Error("Connect your phone and allow USB debugging");
-  // Never hop to another device when the original one disconnects.
-  s.serial = device.serial;
+  // Never hop to another phone when the first one disconnects. The same phone may come back the other way.
+  const phone = phones.find((p) => !s.phone || p.id === s.phone);
+  if (!phone) {
+    if (await wireless.again(s.phone)) return;
+    throw Error(phones.locked ? "Tap Allow on the phone" : "No phone. Plug it in, or connect it over Wi-Fi in Settings");
+  }
+  if (run !== s) return;
+  if (s.serial !== phone.serial) {
+    s.link?.stop();
+    s.link = s.linkMarks = null;
+    s.markers = false;
+    Object.assign(s, { phone: phone.id, serial: phone.serial, wifi: phone.wifi });
+    wireless.seen(phone);
+  }
   attachMarkers(s);
   // Newer Android records without the three-minute limit, so nothing is missed
   // while a new recording starts.
@@ -1609,7 +1624,7 @@ function draw(s) {
     ...(s.source === "phone" && s.lastSent !== s.frame
       ? { frame: s.frame }
       : {}),
-    transport: s.transport,
+    transport: s.transport && (s.wifi ? "Wi-Fi" : "Cable") + (s.feed ? "" : ", slow"),
     firstMarkMs: s.firstMarkMs,
   });
   s.lastSent = s.frame;
@@ -1644,6 +1659,7 @@ function start() {
     history: [],
     epoch: 0,
     feedFailures: 0,
+    quiet: 150,
     reconnectAt: 0,
     stillUntil: 0,
     lines: [],
@@ -1785,6 +1801,8 @@ async function changeStudy(clear) {
 
 function register(opts = {}) {
   emit = opts.emit || emit;
+  wireless.onChange(() => emit("lens:update", status()));
+  ipcMain.handle("lens:phone", (_e, action, data) => wireless.act(action, data).then(status));
   ipcMain.handle("lens:status", status);
   ipcMain.handle("lens:setEnabled", (_e, on) => setEnabled(on));
   ipcMain.handle("lens:setConfig", (_e, patch) => setConfig(patch));

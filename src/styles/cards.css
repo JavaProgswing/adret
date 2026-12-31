@@ -17,6 +17,11 @@
 .app .link-card .link-head small{font-size:12.5px;line-height:1.45;color:var(--text-dim);font-weight:400}
 .app .link-card .link-body{margin:2px 0 14px;padding:4px 14px;border-radius:12px;background:color-mix(in srgb,var(--bg) 72%,transparent)}
 .app .link-card .link-body>.set-group+.set-group{border-top:1px solid var(--border)}
+.app .lens-digits{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 0 14px}
+.app .lens-digits>button:last-child{margin-left:auto}
+.app .lens-digits p{flex-basis:100%;margin:0;font-size:13.5px;color:var(--text-dim)}
+.app .lens-digits input{width:190px;min-width:0;min-height:32px;margin:0;padding:4px 10px;font-variant-numeric:tabular-nums}
+.app .lens-digits input[inputmode]{width:110px}
 .app .lens-code{padding:6px 0 12px;display:grid;gap:8px;justify-items:start}
 .app .lens-code pre{width:100%;box-sizing:border-box;max-height:260px;margin:0;padding:12px;overflow:auto;border-radius:10px;background:var(--inset);font-size:12.5px;white-space:pre}
 .app .about-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding:14px 0 12px}
@@ -52,7 +57,7 @@
 .app .wrap-hero{position:relative;overflow:hidden;isolation:isolate;display:grid;align-content:end;gap:2px;min-height:172px;padding:18px 22px;border-radius:16px;color:#fff;text-shadow:0 1px 8px #0a123080}
 .app .wrap-hero h2{margin:0;font-size:15px;font-weight:500;color:#ffffffe6}
 .app .wrap-hero :is(p,strong,li){color:#fff}
-.app .wrap-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0a1230b0,#0a123000 62%)!important}
+.app .wrap-hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0a1230c0,#0a1230a0 180px,#0a123000 max(62%,440px))!important}
 .app .wrap-hero p{margin:0;font-size:17px}
 .app .wrap-hero p strong{font-size:42px;font-weight:650;letter-spacing:-.03em;line-height:1.15;font-variant-numeric:tabular-nums}
 .app .wrap-live{margin-left:10px;padding:2px 9px;border-radius:9px;background:#0c173ab8;font-size:12.5px;text-shadow:none}

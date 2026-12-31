@@ -3,6 +3,7 @@ import {SegmentedTabs} from './ui/ProductUI.jsx';
 import {Options,usePage} from './ui/Options.jsx';
 import React,{useEffect,useMemo,useState} from 'react';
 import api from '../lib/api.js';
+import {clock} from '../lib/shortTime.mjs';
 
 const RANGES=[[1,'24h'],[7,'7d'],[30,'30d'],[90,'90d']];
 const SIZE=9;
@@ -53,7 +54,7 @@ export default function ActivityFeed({onOpenPerson,onOpenRepo,onFollowUp,onProje
           return <React.Fragment key={r.id}>{head&&<h3>{label}</h3>}
             <button type="button" aria-current={r===repo?'true':undefined} onClick={()=>choose(r.id)}>
               <Face src={r.avatar_url} name={r.person_name} size={34}/>
-              <span><strong>{nameOf(r)}</strong><small>{r.person_name}</small></span><time>{clock(r.pushed_at)}</time></button></React.Fragment>;
+              <span><strong>{nameOf(r)}</strong><small>{r.person_name}</small></span><time>{pushed(r.pushed_at)}</time></button></React.Fragment>;
         })}{pager}
       </aside>
       <Repo key={repo.id+':'+days} r={repo} days={days} person={()=>onOpenPerson?.({id:repo.person_id,name:repo.person_name,github_username:repo.github_username,avatar_url:repo.avatar_url,tags:repo.person_tags})}
@@ -104,7 +105,7 @@ function Repo({r,days,person,open,project,follow}){
     </ol>}
   </article>;
 }
-const clock=iso=>{const d=new Date(iso);if(Number.isNaN(+d))return '';return ['Today','Yesterday'].includes(dayKey(iso))?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';};
+const pushed=iso=>{const d=new Date(iso);if(Number.isNaN(+d))return '';return ['Today','Yesterday'].includes(dayKey(iso))?clock(d):'';};
 function dayKey(iso) {
   if (!iso) return "-";
   const d = new Date(iso);

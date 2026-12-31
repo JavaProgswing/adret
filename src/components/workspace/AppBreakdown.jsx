@@ -101,7 +101,7 @@ function Timeline({bins,days,selected,select}){
   const [hover,setHover]=useState(null);
   const peak=Math.max(1,...bins.map(b=>b.active+b.idle));
   const highlighted=bins[hover??selected];
-  const label=b=>(days===90?'Week from ':'')+new Date(b.start).toLocaleString([],days===1?{hour:'numeric',minute:'2-digit'}:days===365?{month:'long',year:'numeric'}:days===90?{month:'short',day:'numeric'}:{weekday:'short',month:'short',day:'numeric'});
+  const label=b=>(days===90?'Week from ':'')+new Date(b.start).toLocaleString([],days===1?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:days===365?{month:'long',year:'numeric'}:days===90?{month:'short',day:'numeric'}:{weekday:'short',month:'short',day:'numeric'});
   const describe=b=>label(b)+' · '+time(b.active)+' active · '+time(b.idle)+' idle';
   return <section className="activity-timeline">
     <header>

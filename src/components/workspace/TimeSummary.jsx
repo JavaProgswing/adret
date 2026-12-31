@@ -7,6 +7,7 @@ import AppIcon from '../ui/AppIcon.jsx';
 import {Tile} from '../ui/Art.jsx';
 import {prettyAppName} from '../../lib/appName.js';
 import {duration,names,useClock,currentTotals,timerSecondsOn} from '../../hooks/useSessionLog.js';
+import {clock} from '../../lib/shortTime.mjs';
 
 export function SymbolIcon({type,size=18}){
   const shapes={
@@ -44,7 +45,6 @@ export function TimeSummary({log,timer,goal,compact=false,date,children}){
 /** What a session says about itself, and starting it again. */
 function useSession(r,{go,timer,onStarted,recap}){
   const date=new Date(r.started_at), end=new Date(r.block_end||r.ended_at);
-  const fmt=d=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   const [error,fail]=useState(''),[busy,wait]=useState(false);
   const saving=useRef(false);
   const {minutes,resume}=sessionChoice(r);
@@ -64,9 +64,9 @@ function useSession(r,{go,timer,onStarted,recap}){
     }catch(e){fail(e.message.replace(/^.*?Error: /,''));}
     finally{saving.current=false;wait(false);}
   }
-  return {fmt,date,end,about,seen,error,facts:<>
+  return {date,end,about,seen,error,facts:<>
       {r.outcome&&r.outcome!==r.title&&<p>{r.outcome}</p>}{r.result&&r.result!==r.outcome&&<p>{r.result}</p>}
-      <ul><li>{fmt(new Date(r.block_start))} to {fmt(end)}</li>
+      <ul><li>{clock(new Date(r.block_start))} to {clock(end)}</li>
         {seen?.app&&<li><AppIcon app={seen.app} size={18}/>{prettyAppName(seen.app)||seen.app}</li>}
         {seen?.idle>=60000&&<li>{duration(seen.idle/1000)} away</li>}
         {seen?.drift>=60000&&<li data-warn>{duration(seen.drift/1000)} off task</li>}</ul>
@@ -79,10 +79,10 @@ function useSession(r,{go,timer,onStarted,recap}){
       {error&&<p role="alert">{error}</p>}</>};
 }
 function Session({r,compact,go,timer}){
-  const [open,expand]=useState(false),{fmt,date,about,facts}=useSession(r,{go,timer,onStarted:()=>expand(false)});
+  const [open,expand]=useState(false),{date,about,facts}=useSession(r,{go,timer,onStarted:()=>expand(false)});
   return <article data-kind={r.category} data-open={open||undefined}>
     <button type="button" className="record-toggle" aria-expanded={open} onClick={()=>expand(!open)}>
-      <time>{fmt(date)}{!compact&&<small>{date.toLocaleDateString([],{month:'short',day:'numeric'})}</small>}</time>
+      <time>{clock(date)}{!compact&&<small>{date.toLocaleDateString([],{month:'short',day:'numeric'})}</small>}</time>
       <SymbolIcon type={r.category}/>
       <span><strong>{r.title}</strong>{about&&<small>{about}</small>}</span>
       <b>{duration(r.seconds)}{!compact&&r.planned_seconds>r.seconds+59&&<small>of {duration(r.planned_seconds)}</small>}</b>
@@ -105,10 +105,10 @@ function follow(e){
 }
 /** One session in the strip: a slim card that opens sideways under the pointer, on focus, or for good on a click. */
 function SessionCard({r,go,timer,open,onOpen,recap}){
-  const {fmt,date,about,facts}=useSession(r,{go,timer,recap}),planned=Math.max(r.planned_seconds||0,r.seconds,1);
+  const {date,about,facts}=useSession(r,{go,timer,recap}),planned=Math.max(r.planned_seconds||0,r.seconds,1);
   return <article className="strip-card" data-kind={r.category} data-open={open||undefined} onPointerEnter={follow} onFocus={follow}>
     <button type="button" aria-expanded={open} onClick={onOpen}>
-      <span><SymbolIcon type={r.category} size={20}/><time>{fmt(date)}</time></span>
+      <span><SymbolIcon type={r.category} size={20}/><time>{clock(date)}</time></span>
       <b>{duration(r.seconds)}</b><strong>{r.title}</strong><small>{about}</small>
       <i aria-hidden="true"><u style={{width:100*r.seconds/planned+'%'}}/></i></button>
     <div className="strip-more record-detail">{facts}</div>
@@ -138,7 +138,7 @@ export function SessionStrip({rows=[],ticked=[],plain=false,timer,go}){
   const card=r=><SessionCard key={r.id} r={r} recap={found[r.block_start]} go={go} timer={timer} open={open===r.id} onOpen={()=>setOpen(open===r.id?null:r.id)}/>;
   if(plain)return <div className="session-strip" ref={strip}><section><div>
     {[...rows.map(r=>[r.started_at,card(r)]),...ticked.map(t=>[t.completed_at,<article className="strip-card strip-done" data-kind="tasks" key={'t'+t.id}><div>
-      <span><SymbolIcon type="tasks" size={20}/><time>{new Date(t.completed_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time></span><b>Done</b><strong title={t.title}>{t.title}</strong></div></article>])]
+      <span><SymbolIcon type="tasks" size={20}/><time>{clock(t.completed_at)}</time></span><b>Done</b><strong title={t.title}>{t.title}</strong></div></article>])]
       .sort((a,b)=>new Date(b[0])-new Date(a[0])).map(([,c])=>c)}</div></section></div>;
   return <div className="session-strip" ref={strip}>{days.map(d=>{
     const work=d.rows.filter(r=>r.category==='productive').reduce((n,r)=>n+r.seconds,0),date=new Date(d.day);

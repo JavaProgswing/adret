@@ -15,6 +15,7 @@ import {showUndo} from '../../lib/celebrate.js';
 import {taskDetail} from '../../lib/quick-bar.mjs';
 import BrainDumpModal from "../BrainDumpModal.jsx";
 import TaskTransferModal from "../TaskTransferModal.jsx";
+import { clock } from "../../lib/shortTime.mjs";
 
 // `kind` is the top-level tab: task / habit / interest. Course work goes under
 // `category=Academics` with `course_code`; interests used to live on their own
@@ -416,7 +417,7 @@ function TaskRow({ t, under, streak, onDrag, lists, saveSteps, taskSeconds, onTo
         const txt =
           d != null && d < 0 ? (under === "Overdue" ? new Date(t.deadline).toLocaleDateString([], { day: "numeric", month: "short" }) : `overdue ${Math.abs(d)}d`) : niceDate(t.deadline);
         // Under "Today" only the hour is news.
-        if (under === "Today" || under === "Tomorrow") return t.deadline.length > 10 ? { cls: "gray", txt: new Date(t.deadline).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) } : null;
+        if (under === "Today" || under === "Tomorrow") return t.deadline.length > 10 ? { cls: "gray", txt: clock(t.deadline) } : null;
         return { cls, txt };
       })()
     : null;

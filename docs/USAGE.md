@@ -260,7 +260,15 @@ A locked block keeps blocked apps shut, and with them the settings that could op
 
 ## Answer Lens
 
-An optional tool for self-study, off by default. Turn it on in **Settings > Connections > Answer Lens** and press **Ctrl+Alt+A**. It reads questions on your screen, or on a phone connected by USB, and marks the answer beside them. Amber means unsure. It can use a local vision model or Gemini with your own key. Do not use it where outside help is not allowed.
+An optional tool for self-study, off by default. Turn it on in **Settings > Connections > Answer Lens** and press **Ctrl+Alt+A**. It reads questions on your screen or on an Android phone and marks the answer beside them. Amber means unsure. Text is read and sums are worked out on this PC, and other questions go to your local model. Do not use it where outside help is not allowed.
+
+A phone needs **USB debugging**, which Android keeps in its developer options. Connect the cable and allow this PC when the phone asks. It also works without the cable, on Android 11 and later:
+
+- **Cable first**: with the phone still connected, press **Use without the cable** and allow it on the phone. Then unplug.
+- **QR code**: press **Connect over Wi-Fi**. On the phone open **Developer options > Wireless debugging > Pair device with QR code** and scan the code. If that does not work, choose **Pair device with pairing code** there and type the address and six digits it shows.
+- The phone and the PC must be on the same network. A PC that gets its internet from the phone's USB tethering is not on the phone's Wi-Fi, so connect it to that Wi-Fi first.
+- A paired phone connects by itself the next time wireless debugging is on. Android turns it off when the phone leaves that Wi-Fi. With the cable in, Adret uses the cable, which is faster.
+- **Turn off** ends the link. Leave wireless debugging off on networks you do not trust.
 
 ## Plugins
 

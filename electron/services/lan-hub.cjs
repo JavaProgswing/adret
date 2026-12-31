@@ -509,7 +509,7 @@ function forPhone(d) {
   const when = d.starts || d.due;
   if (d.kind === "event") return { kind: "do", title: d.title, detail: slotLine(d), tile: "calendar" };
   if (["task", "reminder", "project"].includes(d.kind)) return { kind: "do", title: d.title, tile: { task: "task", reminder: "bell", project: "cube" }[d.kind],
-    detail: { task: "New task", reminder: "Reminder", project: "New project" }[d.kind] + (when ? ", " + new Date(when.length === 10 ? when + "T12:00:00" : when).toLocaleString([], { weekday: "short", day: "numeric", month: "short", ...(when.length > 10 ? { hour: "2-digit", minute: "2-digit" } : {}) }) : "") };
+    detail: { task: "New task", reminder: "Reminder", project: "New project" }[d.kind] + (when ? ", " + new Date(when.length === 10 ? when + "T12:00:00" : when).toLocaleString([], { weekday: "short", day: "numeric", month: "short", ...(when.length > 10 ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}) }) : "") };
   return { kind: "none", title: d.title };
 }
 

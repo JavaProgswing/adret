@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import api from "../lib/api.js";
 import "../styles/sentinel.css";
+import { clock } from "../lib/shortTime.mjs";
 
 // Settings → Sentinel (test feature). Start/stop, live state, recent clips
 // with transcript + playback, and the few options that matter. Everything is
@@ -12,10 +13,6 @@ function ago(iso) {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m < 1 ? "just now" : m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ${m % 60}m ago`;
 }
-function clock(iso) {
-  return iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-}
-
 export default function SentinelPanel({ setMsg }) {
   const [s, setS] = useState(null);
   const [clips, setClips] = useState([]);

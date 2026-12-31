@@ -13,6 +13,7 @@ import TopicsPanel from "../TopicsPanel.jsx";
 import { SegmentedTabs,PageHeader } from "../ui/ProductUI.jsx";
 import { MarkdownBlock } from "../../lib/markdown.jsx";
 import { uniquePeers, buildCpIndex, networkComparison, weekSolves, cfTone, displayTags } from "../../lib/network.js";
+import { clock } from "../../lib/shortTime.mjs";
 
 // Links saved for "Import from links", kept in `ui.linkPresets`.
 function loadUserLinkPresets() {
@@ -511,7 +512,7 @@ export default function People({go}) {
         <div className="card rose" style={{ margin: "6px 0" }}>
           GitHub rate-limited. Resets{" "}
           {ghSync.resetAt
-            ? "at " + new Date(ghSync.resetAt).toLocaleTimeString()
+            ? "at " + clock(ghSync.resetAt)
             : "soon"}
           . Add a token in Settings → GitHub.
         </div>

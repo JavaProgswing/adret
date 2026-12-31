@@ -3502,7 +3502,7 @@ function emergencyStopFocus(reason = "emergency") {
     // A phone that already cleared its own copy learns that the block goes on.
     pushShield(zen);
     broadcastZen(zen);
-    return { ok: false, error: `Today's emergency stops are used up. This block ends at ${new Date(zen.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` };
+    return { ok: false, error: `Today's emergency stops are used up. This block ends at ${new Date(zen.ends_at).toTimeString().slice(0, 5)}.` };
   }
   if (zen) {
     // force:true → ends a locked Zen too; stopTimer:true also clears the timer.
@@ -3656,12 +3656,7 @@ ipcMain.handle("folderLock:addFolder", async () => {
 });
 ipcMain.handle("folderLock:removeFolder", lock.guard((_e, p) => { folderLock.removeFolder(p); return folderLock.status(); }));
 
-// --- mobile wellbeing (ADB) ---
-ipcMain.handle("wellbeing:devices", () => wellbeing.devices());
-ipcMain.handle("wellbeing:diagnose", () => wellbeing.diagnose());
-ipcMain.handle("wellbeing:syncNow", () => wellbeing.syncNow());
-
-// --- mobile wellbeing (cloud — no USB) ---
+// --- time spent on the phone ---
 // Pulls the phone's Digital Wellbeing usage from the shared sync API and
 // writes it into activity_sessions(source='mobile'). Credentials are shared
 // with the routine guard's desktop pairing.

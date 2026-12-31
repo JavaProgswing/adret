@@ -1,6 +1,7 @@
 // What the quick bar offers for a line of text. No drawing and no writing here.
 import { MODULES } from "./modules.mjs";
 import { searchSettings } from "./settings-index.mjs";
+import { clock } from "./shortTime.mjs";
 
 const PREFIX = [["ask", /^\?\s*/], ["focus", /^(?:f|focus):\s*/i], ["daily", /^(?:d|log):\s*/i], ["journal", /^(?:j|journal):\s*/i], ["note", /^(?:n|note):\s*/i], ["task", /^(?:t|task):\s*/i]];
 /** "note: buy lamp" → { kind: "note", body: "buy lamp" }; no prefix → { kind: "", body }. */
@@ -50,7 +51,7 @@ const day = (value) => {
   if (!value) return "";
   const whole = value.length === 10, d = new Date(whole ? value + "T12:00:00" : value);
   if (!Number.isFinite(+d)) return "";
-  return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + (whole ? "" : ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + (whole ? "" : ", " + clock(d));
 };
 /** A deadline the way people say it. */
 export function due(value, now = new Date()) {
@@ -59,7 +60,7 @@ export function due(value, now = new Date()) {
   const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
   const days = Math.round((start(d) - start(now)) / 864e5);
   if (days < 0) return days === -1 ? "Was due yesterday" : "Was due " + d.toLocaleDateString([], { day: "numeric", month: "short" });
-  if (days < 2) return (days ? "Due tomorrow" : "Due today") + (value.length === 10 ? "" : ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  if (days < 2) return (days ? "Due tomorrow" : "Due today") + (value.length === 10 ? "" : ", " + clock(d));
   return "Due " + d.toLocaleDateString([], days < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
 }
 /** Deadlines worth showing before anything is typed: this fortnight's, and what was picked for today. */

@@ -26,7 +26,7 @@ export const SETTINGS_INDEX = [
   { tab: "tracking", label: "App categories (productive / distraction)", find: "App categories", keys: "category reclassify productive distraction app rules" },
   { tab: "mobile", label: "Phone pairing & sync", find: "Sync phone screen time", keys: "phone android pair sync cloud qr" },
   { tab: "integrations", label: "Obsidian daily notes & reviews", find: "Obsidian", keys: "obsidian vault daily notes weekly review markdown" },
-  { tab: "integrations", label: "Answer Lens", find: "Answer Lens", keys: "overlay mcq questions answers screen phone adb solve tick" },
+  { tab: "integrations", label: "Answer Lens", find: "Answer Lens", keys: "overlay mcq questions answers screen phone adb wireless debugging wifi pair cable solve tick" },
   { tab: "assistant", label: "Power saver", find: "Power saver", keys: "battery performance game slow heat memory low power" },
   { tab: "assistant", label: "Ollama", find: "Local AI", keys: "ai llm model ollama host local auto-start" },
   { tab: "integrations", label: "Your name", find: "Your name", keys: "profile display name greeting personalize today" },
