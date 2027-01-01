@@ -1856,7 +1856,7 @@ test('popup escapes its content, does not take focus, and only its open link rou
       this.webContents.setWindowOpenHandler=()=>{};window=this;
     }
     loadURL(value){this.html=decodeURIComponent(value);this.emit('ready-to-show');return Promise.resolve();}
-    setBounds(){}showInactive(){visible=true;}
+    setBounds(){}setAlwaysOnTop(){}showInactive(){visible=true;}
     isDestroyed(){return this.closed;}
     destroy(){this.closed=true;this.emit('closed');}
   }
@@ -1872,6 +1872,13 @@ test('popup escapes its content, does not take focus, and only its open link rou
   const click=path=>window.webContents.emit('will-navigate',{preventDefault(){}},'https://adret.invalid/'+path);
   click('dismiss');assert.equal(opened,0);assert(window.closed);
   await show();click('open');assert.equal(opened,1);assert(window.closed);
+  // A link that can be dragged swallows the click as soon as the mouse moves a little.
+  assert.match(window.html,/a,img\{-webkit-user-drag:none\}/);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const lasts=async input=>{await popup({title:'a',body:'b',...input},()=>{});let s=0;while(!window.closed&&s<100){t.mock.timers.tick(1000);s++;}return s;};
+  const actions=[{id:'dismiss',label:'Back to it'}];
+  assert.equal(await lasts({}),15);assert.equal(await lasts({actions}),45);
+  assert.equal(await lasts({actions,stay:15000}),15);
 });
 
 test('untimed leisure activity never asks for another leisure or rest break',t=>{

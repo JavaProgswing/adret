@@ -45,7 +45,7 @@ const watchTimer=fn=>{_timerSeen=fn;};
 // Set by main.cjs: true while a film, a game or a talk fills the screen.
 let _screenTaken=()=>false;
 const watchScreen=fn=>{_screenTaken=fn;};
-function dispatch({title,body,kind,payload,actions,tag,ring,time},result){
+function dispatch({title,body,kind,payload,actions,tag,ring,time,stay},result){
   const allowed=()=>kind==='test'||(_enabled&&!pausedUntil()&&_kindEnabled(switchOf(kind,payload)));
   if(!allowed()||!available())return false;
   const mode=method();
@@ -59,7 +59,7 @@ function dispatch({title,body,kind,payload,actions,tag,ring,time},result){
   const show=async()=>{
     if(asks){
       if(mine)try{require('electron').shell.beep();}catch{}
-      return _popup({...display(),actions,tag,colors,...(db.getSetting('notifications.private')==='1'?{}:{ring,time})},click);
+      return _popup({...display(),actions,tag,colors,stay,...(db.getSetting('notifications.private')==='1'?{}:{ring,time})},click);
     }
     // Windows says "shown" even while its own notifications are off, so that is asked first.
     const off=mode!=='popup'&&toasts.state()!=='on';

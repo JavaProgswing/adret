@@ -38,7 +38,7 @@ function page({title,body,image,actions=[],ring=false,time='',tall},c){
   const asks=actions.length>0;
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
     <style>${typeface()?`@font-face{font-family:Inter;font-weight:100 900;src:url(${typeface()})}`:''}
-    *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:transparent;user-select:none}
+    *{box-sizing:border-box}a,img{-webkit-user-drag:none}html,body{height:100%;margin:0;overflow:hidden;background:transparent;user-select:none}
     body{padding:${EDGE}px;font:12px/1.4 Inter,"Segoe UI",sans-serif;color:${c.text}}
     main{position:relative;height:${tall}px;border:1px solid ${c.line};border-radius:16px;background:${c.bg};box-shadow:0 3px 12px rgb(0 0 0/.26);overflow:hidden}
     .open{display:flex;align-items:center;gap:11px;height:${tall-(asks?42:0)-2}px;padding:0 34px 0 10px;color:inherit;text-decoration:none}
@@ -49,7 +49,7 @@ function page({title,body,image,actions=[],ring=false,time='',tall},c){
     div{flex:1;min-width:0}strong{display:block;font-size:13.5px;font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
     span{color:${c.dim};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
     time{flex:none;font-size:20px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
-    .close{position:absolute;right:5px;top:4px;width:24px;height:24px;border-radius:8px;text-align:center;font-size:16px;line-height:23px;color:${c.dim};text-decoration:none}
+    .close{position:absolute;right:5px;top:4px;width:24px;height:24px;border-radius:8px;text-align:center;font-size:16px;line-height:23px;color:${c.dim};text-decoration:none}.close::after{content:'';position:absolute;inset:-4px -5px -8px -6px}
     .close:hover{background:${c.fill};color:${c.text}}
     nav{display:flex;gap:6px;padding:0 10px}nav a{flex:1;padding:6px;border-radius:9px;background:color-mix(in srgb,${c.text} 9%,transparent);color:inherit;font-weight:500;font-size:12.5px;text-align:center;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     nav a:hover{background:color-mix(in srgb,${c.text} 16%,transparent)}nav .main{background:${c.main};color:${c.label}}nav .main:hover{background:color-mix(in srgb,${c.main} 86%,${c.text})}
@@ -64,7 +64,8 @@ function page({title,body,image,actions=[],ring=false,time='',tall},c){
 // Close the card for something already answered elsewhere.
 function dismiss(tag){for(const w of [...visible])if(tag&&w.tag===tag&&!w.isDestroyed())w.destroy();}
 // With `actions` the card carries answer buttons, waits longer and stays above full-screen windows.
-function popup({title,body,icon,actions=[],tag,colors,ring,time},onClick){
+// `stay`: how long it is up, for a card that comes back by itself.
+function popup({title,body,icon,actions=[],tag,colors,ring,time,stay},onClick){
   const {BrowserWindow,nativeTheme}=require('electron');
   const asks=actions.length>0,tall=tallFor(body,asks);
   const c=paint(colors,nativeTheme.shouldUseDarkColors);
@@ -100,7 +101,7 @@ function popup({title,body,icon,actions=[],tag,colors,ring,time},onClick){
       if(visible.length>=3)visible.at(-1).destroy();
       visible.unshift(win);arrange();
       win.showInactive();shown=true;resolve('popup');
-      setTimeout(close,asks?45000:15000).unref();
+      setTimeout(close,stay||(asks?45000:15000)).unref();
     });
     const html=page({title,body,image,actions,ring,time,tall},c);
     win.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html)).catch(close);

@@ -3406,7 +3406,7 @@ async function zenTick() {
     zenCover.show(updated, { app: fg.app, title: fg.title, hwnd: fg.hwnd, place: place.name, site: place.site }, { solve: zenPuzzle, focus: focusMainWindow });
   } else {
     hideZenCard();
-    notifier.fire({ title: `Back to ${updated?.title || "your task"}?`, body: `${place.name} is not part of this block.`, kind: "timer-guard", tag: ZEN_CARD,
+    notifier.fire({ title: `Back to ${updated?.title || "your task"}?`, body: `${place.name} is not part of this block.`, kind: "timer-guard", tag: ZEN_CARD, stay: 15_000,
       payload: { session: session.id, place: place.key }, actions: [{ id: "dismiss", label: "Back to it", main: true }, { id: "mine", label: "It’s for this" }] });
   }
 }

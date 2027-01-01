@@ -77,6 +77,7 @@ test('a task that already has its time today is not planned for tomorrow too',as
 });
 test('a receipt says when in words',async t=>{
   await app(t);
+  t.mock.timers.enable({apis:['Date'],now:NOW}); // tomorrow has to be a weekday
   const actions=get('assistant-actions'),day=n=>{const d=new Date();d.setDate(d.getDate()+n);return new Date(+d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
   const reminder={kind:'reminder',title:'Call the bank',starts:day(1)+'T09:00',cadence:'weekdays'};
   assert.equal((await actions.apply(reminder,reminder)).label,'Reminder set · Call the bank · Tomorrow at 09:00, on weekdays');
